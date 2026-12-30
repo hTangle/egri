@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, useRef } from 'react'
 import { Extensions } from './Extensions.tsx'
+import { timeoutDefaults } from '../timeouts.ts'
 import { validAttachment } from '../shared.ts'
 import { FilePlus2 } from 'lucide-react'
 import type { RemoteSession } from '../shared.ts'
@@ -31,13 +32,15 @@ export function WorkspaceTools({
   const [repo, git] = useState<Repo>()
   const [cap, capabilities] = useState<Cap>()
   const [line, command] = useState('git status')
-  const [authorized, allow] = useState('')
+  const { data } = useUI()
+  const [authorized, allow] = useState<{ ticket: string; minutes: number }>()
+  const minutes = authorized?.minutes ?? (data.timeouts ?? timeoutDefaults).readGrantMinutes
   useEffect(() => {
     if (!authorized) return
-    const timer = setTimeout(() => allow(''), 300000)
+    const timer = setTimeout(() => allow(undefined), authorized.minutes * 60000)
     return () => {
       clearTimeout(timer)
-      void nativeRequest('consoleClose', { id: s.id, ticket: authorized }).catch(() => {})
+      void nativeRequest('consoleClose', { id: s.id, ticket: authorized.ticket }).catch(() => {})
     }
   }, [authorized, s.id])
   const [output, print] = useState('')
@@ -58,7 +61,7 @@ export function WorkspaceTools({
   }
   function load(next: typeof tab, native = false) {
     select(next)
-    allow('')
+    allow(undefined)
     print('')
     void perform(async () => {
       if (next === tabs[0]) {
@@ -213,8 +216,8 @@ export function WorkspaceTools({
         <>
           <code>{s.directory}</code>
           <small>
-            单次只读命令 · pwd、ls、cat、git status、git log、git diff（统计）。不运行 Shell 脚本，有效期 5
-            分钟，切换面板或关闭后撤销。
+            单次只读命令 · pwd、ls、cat、git status、git log、git diff（统计）。不运行 Shell 脚本，有效期{' '}
+            {minutes} 分钟，切换面板或关闭后撤销。
           </small>
           {!authorized ? (
             <button
@@ -223,7 +226,10 @@ export function WorkspaceTools({
               onClick={() =>
                 perform(async () =>
                   allow(
-                    (await nativeRequest<{ ticket: string }>('consoleGrant', { id, confirm: true })).ticket,
+                    await nativeRequest<{ ticket: string; minutes: number }>('consoleGrant', {
+                      id,
+                      confirm: true,
+                    }),
                   ),
                 )
               }
@@ -240,7 +246,7 @@ export function WorkspaceTools({
                     const r = await nativeRequest<{ text: string }>('consoleRead', {
                       id,
                       line,
-                      ticket: authorized,
+                      ticket: authorized.ticket,
                     })
                     print('$ ' + line + '\n' + (r.text || '（无输出）'))
                   })

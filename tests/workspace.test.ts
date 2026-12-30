@@ -33,7 +33,17 @@ test('隔离目录内的只读终端、分支切换和受管工作树清理', as
   }
   const grant = { op: 'consoleGrant', id, confirm: true }
   assert.throws(() => runtime.request(grant, () => {}, 'feishu'))
-  const { ticket } = runtime.request(grant) as { ticket: string }
+  const owner = store.accounts.get('admin')!
+  store.accounts.put({ ...owner, timeouts: { ...store.timeouts, readGrantMinutes: 8 } })
+  const before = Date.now()
+  const { ticket, minutes, expires } = runtime.request(grant) as {
+    ticket: string
+    minutes: number
+    expires: number
+  }
+  assert.equal(minutes, 8)
+  assert.ok(expires >= before + 8 * 60000 && expires <= Date.now() + 8 * 60000)
+  store.accounts.put(owner)
   const terminal = { op: 'consoleRead', id, line: 'cat file.md', ticket }
   assert.throws(() => runtime.request(terminal, () => {}, 'feishu'))
   assert.throws(() => runtime.request({ ...terminal, confirm: false }))

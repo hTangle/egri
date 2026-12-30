@@ -40,7 +40,6 @@ type Command = z.infer<typeof scheduleRequest>
 type Run = Schedule['history'][number]
 type Target = (id: string) => RemoteSession
 type Dispatch = (task: Schedule, check: () => void) => Promise<void>
-const grace = 30 * 60000
 const recent = (t: Schedule) => t.history[0]
 const ref = (t: Schedule) => '#' + t.id.slice(0, 8)
 function description(t: Schedule) {
@@ -411,9 +410,10 @@ export class Schedules {
           this.require(task.id, task.revision)
           this.validate(task.session, task.binding)
         }
-        if (Date.now() - planned > grace) {
+        const grace = this.store.timeouts.scheduleGraceMinutes
+        if (Date.now() - planned > grace * 60000) {
           this.require(task.id, task.revision)
-          this.record(task, { at: Date.now(), planned, state: 'missed', reason: '超出 30 分钟补执行窗口' })
+          this.record(task, { at: Date.now(), planned, state: 'missed', reason: '超出 ' + grace + ' 分钟补执行窗口' })
           task.next = undefined
           this.advance(task)
           this.put(task)

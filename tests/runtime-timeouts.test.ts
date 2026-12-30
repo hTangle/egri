@@ -198,3 +198,31 @@ test('旧版执行超时也提供核对提示，打开详情不重试', async (t
   assert.equal(detail().interrupted, true)
   assert.equal(runs.length, 1)
 })
+
+test('审批比无进展时限长也可等待，多项审批全部结束才恢复计时，修改不影响在途请求', async (t) => {
+  const { store, send, runs, advance, detail } = fixture(t)
+  const owner = store.accounts.get('admin')!
+  store.accounts.put({
+    ...owner,
+    timeouts: { ...store.timeouts, approvalMinutes: 4, codingIdleMinutes: 1 },
+  })
+  await send()
+  const { out, signal } = runs[0]
+  const decisions: boolean[] = []
+  out.ask('first', 'Bash', {}, (ok) => decisions.push(ok))
+  advance(45000)
+  out.ask('second', 'Edit', {}, (ok) => decisions.push(ok))
+  assert.match(detail().approvals[0].hint!, /4 分钟/)
+  store.accounts.put(owner)
+  advance(4 * minute - 45000)
+  assert.deepEqual(decisions, [false])
+  assert.equal(detail().deadline, undefined)
+  assert.equal(signal.aborted, false)
+  advance(45000)
+  assert.deepEqual(decisions, [false, false])
+  assert.deepEqual(detail().deadline, { idleMs: minute })
+  advance(minute)
+  await tick()
+  assert.ok(signal.aborted)
+  assert.match(detail().messages.at(-1)!.text, /连续 1 分钟/)
+})

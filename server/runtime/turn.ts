@@ -1,3 +1,4 @@
+import { timeoutDefaults, type TimeoutSettings } from '../../timeouts.ts'
 import { approvalSummary, type ApprovalScope } from '../../shared.ts'
 import { hash } from '../store.ts'
 import { executionDeadline } from '../execution-deadline.ts'
@@ -28,6 +29,7 @@ type Draft = { row: RemoteMessage; timer?: ReturnType<typeof setTimeout>; sent: 
 type Question = { view: RemoteApproval; reply: (answers?: QuestionAnswer[]) => void; callId?: string }
 const maxText = 300000
 type Sink = {
+  timeouts?: TimeoutSettings
   compactModel?: string
   stopOnDenial?: boolean
   journal?: ReturnType<ApprovalJournal['forTurn']>
@@ -66,7 +68,7 @@ export class Turn {
   unanswered = false
   denied = false
   stoppedByDenial = false
-  constructor(sink: Sink, timeout = 120000) {
+  constructor(sink: Sink, timeout = (sink.timeouts ?? timeoutDefaults).approvalMinutes * 60000) {
     this.sink = sink
     this.steps = new Steps(sink.loadStep)
     this.timeout = timeout
@@ -109,9 +111,15 @@ export class Turn {
   }
   startDeadline() {
     if (this.stopped || this.deadline) return
-    this.deadline = executionDeadline('interactive', () => {
-      this.abort('执行超时，连续 30 分钟未收到新的执行进展。')
-    })
+    const settings = this.sink.timeouts ?? timeoutDefaults
+    this.deadline = executionDeadline(
+      'interactive',
+      () => {
+        this.abort('执行超时，连续 ' + settings.codingIdleMinutes + ' 分钟未收到新的执行进展。')
+      },
+      undefined,
+      settings,
+    )
     this.output.activity = this.deadline.progress
   }
   private update(key: string, text: string) {
@@ -255,6 +263,8 @@ export class Turn {
       const hint = [
         scope && approvalSummary(scope),
         this.sink.approvalHint,
+        this.sink.timeouts &&
+          '本次审批有效期 ' + this.sink.timeouts.approvalMinutes + ' 分钟，逾期自动拒绝。',
         tool === 'ExitPlanMode' &&
           '批准后 Claude 将退出计划模式并继续执行，后续权限以 Claude 实际返回为准。',
       ]
@@ -275,7 +285,7 @@ export class Turn {
       }
       const timer = setTimeout(() => this.decide(view.id, false, { source: 'timeout' }), this.timeout)
       this.pending.set(key, { view, respond, timer, callId, until: Date.now() + this.timeout })
-      this.deadline?.progress()
+      this.deadline?.waitingForApproval(true)
       this.sink.event()
     },
     withdraw: (key) => {
@@ -284,6 +294,7 @@ export class Turn {
       if (p) {
         clearTimeout(p.timer)
         this.pending.delete(key)
+        this.deadline?.waitingForApproval(this.pending.size > 0)
         this.closedRequest(p, 'withdrawn')
         this.sink.event()
       }
@@ -320,6 +331,7 @@ export class Turn {
     ensure(match && !this.stopped, '审批已失效或已处理', 409)
     const [key, p] = match
     this.pending.delete(key)
+    this.deadline?.waitingForApproval(this.pending.size > 0)
     clearTimeout(p.timer)
     const expired = via.source === 'timeout' || Date.now() >= p.until
     if (expired) allow = false

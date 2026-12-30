@@ -72,6 +72,7 @@ try {
       'package.json',
       'package-lock.json',
       'shared.ts',
+      'timeouts.ts',
       'usage-stats.ts',
       'team.ts',
       'transcript.ts',

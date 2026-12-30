@@ -302,3 +302,16 @@ test('飞书文本、@、私聊、话题与机器人回环过滤', () => {
   assert.equal(dm.chat, 'private')
   assert.equal(fromFeishu({ sender: { ...sender, sender_type: 'app' }, message }, 'B'), undefined)
 })
+
+test('独立开发执行端领取任务时收到所有者设置的单轮时限', () => {
+  const { hub, store, developer } = fixture()
+  try {
+    const owner = store.accounts.get('admin')!
+    store.accounts.put({ ...owner, timeouts: { ...store.timeouts, workerMaxMinutes: 72 } })
+    const s = hub.create(developer, create)
+    hub.post(hub.get(developer, s.id), '继续开发')
+    assert.equal(hub.claim('dev', dev)?.workerMinutes, 72)
+  } finally {
+    store.db.close()
+  }
+})

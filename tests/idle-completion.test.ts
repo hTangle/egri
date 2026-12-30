@@ -6,7 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { chatCompletion } from '../server/chat-completion.ts'
 
 const minute = 60000
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, teamIdleMinutes = 30) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
   const server = createServer()
   const cancel = new AbortController()
@@ -29,6 +29,7 @@ async function fixture(t: TestContext) {
     undefined,
     undefined,
     true,
+    { requestSeconds: 10, teamIdleMinutes },
   )
   const [req, res] = await request
   req.resume()
@@ -80,4 +81,11 @@ test('用户取消优先于闲置超时，立即关闭兼容模型连接', async
   await wait(20)
   cancel.abort()
   await assert.rejects(response)
+})
+test('团队流式答复按独立的无进展时限停止', { timeout: 5000 }, async (t) => {
+  const { response } = await fixture(t, 3)
+  t.mock.timers.tick(3 * minute)
+  const result = await response
+  assert.equal(result.failure, 'configuredIdle')
+  assert.doesNotMatch(result.error!, /30 分钟/)
 })

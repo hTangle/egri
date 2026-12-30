@@ -1,3 +1,5 @@
+import { useUI } from './ui.tsx'
+import { timeoutDefaults, type TimeoutSettings } from '../timeouts.ts'
 import { useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -6,6 +8,9 @@ import { errorMessage } from './remote.ts'
 
 const endpoint = '/api/runtime/terminal'
 export default function InteractiveTerminal({ id, blocked }: { id: string; blocked: boolean }) {
+  const { data } = useUI()
+  const [grant, setGrant] = useState<TimeoutSettings>()
+  const settings = data.timeouts ?? timeoutDefaults
   const box = useRef<HTMLDivElement>(null)
   const [running, start] = useState(false)
   const [notice, say] = useState('')
@@ -100,11 +105,13 @@ export default function InteractiveTerminal({ id, blocked }: { id: string; block
       term.dispose()
     }
   }, [running, id])
+  const limits = running && grant ? grant : settings
   return (
     <div className="interactive-term">
       <small>
-        独立 Bash，可修改当前项目文件，禁用网络，不加载个人配置。打开期间项目独占。离开面板、断线、15
-        分钟无输入或满 2 小时会结束终端。
+        独立 Bash，可修改当前项目文件，禁用网络，不加载个人配置。打开期间项目独占。 关闭面板、连续{' '}
+        {limits.terminalIdleMinutes} 分钟无输入或 {limits.disconnectSeconds} 秒未收到心跳或输入会结束终端。
+        {limits.terminalMaxMinutes ? '单次最长 ' + limits.terminalMaxMinutes + ' 分钟。' : '不限总时长。'}
       </small>
       {running ? (
         <>
@@ -130,6 +137,7 @@ export default function InteractiveTerminal({ id, blocked }: { id: string; block
           disabled={blocked}
           onClick={() => {
             say('')
+            setGrant(settings)
             start(true)
           }}
         >

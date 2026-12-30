@@ -1,3 +1,4 @@
+import { timeoutDefaults } from '../timeouts.ts'
 import { idleCompletion } from './idle-completion.ts'
 import type { Model } from './hub.ts'
 import type { VisionImage } from '../shared.ts'
@@ -15,6 +16,7 @@ export async function chatCompletion(
   images?: VisionImage[],
   schedule?: ScheduleTool,
   idleOnly = false,
+  timeouts: Pick<typeof timeoutDefaults, 'requestSeconds' | 'teamIdleMinutes'> = timeoutDefaults,
 ) {
   const messages: object[] = [
     { role: 'system', content: system },
@@ -30,8 +32,8 @@ export async function chatCompletion(
         : item,
     ),
   ]
-  if (idleOnly) return idleCompletion(model, name || model.name, messages, signal)
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(120000)])
+  if (idleOnly) return idleCompletion(model, name || model.name, messages, signal, timeouts.teamIdleMinutes)
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeouts.requestSeconds * 1000)])
   const tools = schedule
     ? [
         {

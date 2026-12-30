@@ -228,10 +228,28 @@ export function registerWorkApi(
         () =>
           bot.backend === 'personal'
             ? hub.personal!(
-                { id: job, session: job, agent: 'claude', botModel: bot.model, system, prompt: note },
+                {
+                  id: job,
+                  session: job,
+                  agent: 'claude',
+                  botModel: bot.model,
+                  system,
+                  prompt: note,
+                  timeouts: store.timeouts,
+                },
                 signal,
               )
-            : chatCompletion(hub.model!, bot.model, system, [{ role: 'user', content: note }], signal),
+            : chatCompletion(
+                hub.model!,
+                bot.model,
+                system,
+                [{ role: 'user', content: note }],
+                signal,
+                undefined,
+                undefined,
+                false,
+                store.timeouts,
+              ),
       )
       owner(req)
       ensure(

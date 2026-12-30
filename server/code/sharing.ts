@@ -375,6 +375,7 @@ export class CodeSharing {
               session: key(),
               agent: 'claude',
               group: e.group,
+              timeouts: this.hub.store.timeouts,
               botModel: bot.model,
               system,
               prompt: JSON.stringify({

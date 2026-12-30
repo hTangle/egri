@@ -1,3 +1,4 @@
+import { validTimeouts, type TimeoutSettings } from '../timeouts.ts'
 import { assistantHost } from './assistant-config.ts'
 import { loginToken } from './startup.ts'
 import { activityCommand, webActivity } from './agent-activity.ts'
@@ -155,7 +156,7 @@ const bot = z.object({
 })
 const address = z.object({ session: id, id })
 const result = z.object({
-  failure: z.literal('assistantIdle').optional().catch(undefined),
+  failure: z.enum(['assistantIdle', 'configuredIdle']).optional().catch(undefined),
   usage: z
     .object({
       input: z.int().nonnegative().optional(),
@@ -301,6 +302,7 @@ export function appFor(
     const state = hub.view(user, query.id)
     if (config.runtime && nativeOwner(user)) {
       state.runtime = true
+      if (!hub.demo) state.timeouts = hub.store.timeouts
       state.repositoryAccess = hub.sharing?.snapshot()
       state.groupPending = hub.platformBots.feishu ? hub.store.groupPending(hub.platformBots.feishu) : 0
     }
@@ -309,6 +311,18 @@ export function appFor(
   })
   if (config.runtime) {
     const runtime = config.runtime
+    app.post('/api/timeouts', async (req) => {
+      ensure(!hub.demo && nativeOwner(account(req)), '仅工作台所有者可修改超时设置', 403)
+      const policy = z.custom<TimeoutSettings>(validTimeouts, '超时设置不完整或超出范围')
+      const { previous, next } = z.strictObject({ previous: policy, next: policy }).parse(req.body)
+      hub.store.transaction(() => {
+        ensure(isDeepStrictEqual(previous, hub.store.timeouts), '超时设置已更新，请重新打开设置后再试', 409)
+        const owner = hub.store.accounts.get('admin')!
+        hub.store.accounts.put({ ...owner, timeouts: next })
+      })
+      hub.changed()
+      return { ok: true }
+    })
     app.get('/api/group-memories', async (req) => {
       ensure(nativeOwner(account(req)), '仅工作台所有者可查看群记忆', 403)
       const bot = hub.platformBots.feishu

@@ -1,3 +1,4 @@
+import type { TimeoutSettings } from '../timeouts.ts'
 import { createHmac, randomBytes } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -13,6 +14,7 @@ import { assistantDefaults, type EffectiveLimits, type Job, type Result } from '
 export type Assistant = (
   job: Job & {
     timing?: Pick<EffectiveLimits, 'idleMinutes'>
+    timeouts?: Pick<TimeoutSettings, 'codingIdleMinutes' | 'requestSeconds'>
     group?: boolean
     nativeSkills?: GroupSkillTurn
     mrReview?: true
@@ -54,6 +56,7 @@ export const personalAssistant: Assistant = async (job, signal, progress = () =>
     review ? 'interactive' : idleOnly ? 'idleOnly' : 'assistant',
     () => timeout.abort(),
     timing,
+    job.timeouts,
   )
   try {
     signal.throwIfAborted()

@@ -654,3 +654,16 @@ test('关闭派发及定时管理后拒绝旧卡，保留本机查询权限，�
   assert.equal(f.cards.length, 1)
   assert.equal(f.runtime.index().sessions.length, 0)
 })
+
+test('启动卡展示配置有效期，保存新设置后不能用旧卡延长授权', async (t) => {
+  const f = await setup(t, async () => assert.fail('过期不能启动'))
+  const owner = f.store.accounts.get('admin')!
+  f.store.accounts.put({ ...owner, timeouts: { ...f.store.timeouts, dispatchMinutes: 7 } })
+  f.submit('short-lived', request)
+  await until(() => f.cards.length === 1)
+  assert.match(f.cards[0].content, /7 分钟内有效/)
+  f.store.accounts.put({ ...owner, timeouts: { ...f.store.timeouts, dispatchMinutes: 60 } })
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  t.mock.timers.tick(8 * 60000)
+  assert.equal((await f.decide(0)).toast.type, 'warning')
+})

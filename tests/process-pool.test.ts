@@ -12,7 +12,7 @@ import { pooled } from '../server/runtime/execute.ts'
 import { Turn } from '../server/runtime/turn.ts'
 import type { Prompt } from '../server/runtime/protocol.ts'
 
-function lab(t: TestContext, ttl = 60000, max = 2) {
+function lab(t: TestContext, ttl: number | (() => number) = 60000, max = 2) {
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'egri-process-')))
   const file = join(directory, 'cli.mjs')
   writeFileSync(
@@ -207,4 +207,17 @@ test('回收池仅触及已归还的进程，不向正在使用的 CLI 发送信
   } finally {
     await running.stop()
   }
+})
+
+test('关闭进程复用后不再保留空闲 CLI，重新启用后才缓存', async (t) => {
+  let ttl = 60000
+  const { pool, run } = lab(t, () => ttl)
+  await run('a')
+  assert.ok(pool.idlePid('a'))
+  ttl = 0
+  await run('a')
+  assert.equal(pool.idlePid('a'), undefined)
+  ttl = 60000
+  await run('a')
+  assert.ok(pool.idlePid('a'))
 })

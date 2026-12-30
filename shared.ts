@@ -496,6 +496,7 @@ export type GroupRequest = {
   created: number
 }
 export type Job = {
+  workerMinutes?: number
   idleOnly?: true
   delegated?: boolean
   botModel?: string
@@ -531,6 +532,7 @@ export type Result = {
 }
 export type Project = { name: string; branch: string }
 export type Snapshot = {
+  timeouts?: import('./timeouts.ts').TimeoutSettings
   pictureLimit: number
   repositoryAccess?: { epoch: string; rules: RepositoryAccess[] }
   groupPending?: number

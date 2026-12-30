@@ -171,6 +171,7 @@ export async function reviewPrivate(
             session: s.id,
             agent: 'claude',
             botModel: bot.model,
+            timeouts: hub.store.timeouts,
             system: dispatch.instructions,
             prompt: JSON.stringify({ question: question.body, changes: reviews.map((r) => r.summary) }),
             readAccess: {
@@ -243,6 +244,7 @@ export async function reviewPrivate(
           id: job,
           session: s.id,
           mrReview: true,
+          timeouts: hub.store.timeouts,
           onText,
           agent: 'claude',
           botModel: bot.model,

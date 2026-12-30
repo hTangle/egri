@@ -4,6 +4,7 @@ import { mkdtempSync, rmdirSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { execFileSync } from 'node:child_process'
+import { timeoutDefaults, timeoutBounds } from '../timeouts.ts'
 import type { Agent, Job } from '../shared.ts'
 import { executionDeadline } from './execution-deadline.ts'
 import { failureNotices } from './reply-progress.ts'
@@ -71,12 +72,20 @@ async function run(job: Job) {
   const timer = setInterval(() => void pulse(), 1500)
   const cwd = bot ? mkdtempSync(joinTmp()) : dirs[projects.findIndex((p) => p.name === job.project)]
   const idle = new AbortController()
-  const deadline = bot && job.idleOnly ? executionDeadline('idleOnly', () => idle.abort()) : undefined
+  const kind = bot && job.idleOnly ? 'teamIdleMinutes' : 'workerMaxMinutes'
+  const [min, max] = timeoutBounds[kind]
+  const minutes = job.workerMinutes ?? timeoutDefaults[kind]
+  const duration =
+    Number.isInteger(minutes) && minutes >= min && minutes <= max ? minutes : timeoutDefaults[kind]
+  const deadline =
+    kind === 'teamIdleMinutes'
+      ? executionDeadline('idleOnly', () => idle.abort(), { idleMinutes: duration })
+      : undefined
   try {
     if (!cwd) throw new Error('项目不存在')
     const signal = AbortSignal.any([
       controller.signal,
-      deadline ? idle.signal : AbortSignal.timeout(30 * 60 * 1000),
+      deadline ? idle.signal : AbortSignal.timeout(duration * 60000),
     ])
     const response = await execute(
       job,
@@ -88,8 +97,9 @@ async function run(job: Job) {
       undefined,
       deadline?.progress,
     )
+    const failure = duration === timeoutDefaults.teamIdleMinutes ? 'assistantIdle' : 'configuredIdle'
     const result = idle.signal.aborted
-      ? { error: failureNotices.assistantIdle, failure: 'assistantIdle', usage: response.usage }
+      ? { error: failureNotices[failure], failure, usage: response.usage }
       : response
     if (!controller.signal.aborted) await call('finish', { ...address, result })
   } finally {

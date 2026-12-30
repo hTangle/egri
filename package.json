@@ -22,7 +22,7 @@
     "test:activity": "npm run build && node tests/activity-live.ts",
     "test:model-isolation": "npm run build && node tests/model-isolation-live.ts",
     "test:appearance": "npm run build && node tests/appearance-browser.ts",
-    "test:settings": "npm run build && node tests/settings-browser.ts",
+    "test:settings": "npm run build && node tests/timeout-settings-browser.ts && node tests/settings-browser.ts",
     "test:code": "npm run build && node tests/code-live.ts",
     "test:queue": "npm run build && node tests/queue-live.ts",
     "test:queue-steer": "npm run build && node tests/queue-steer-browser.ts",

@@ -528,7 +528,7 @@ export class Hub {
     const record = { ...edit, id: old?.id ?? key(), digest: token ? hash(token) : old!.digest }
     this.store.transaction(() => {
       if (old?.taskInbox && old.ids.feishu !== record.ids.feishu) delete old.taskInbox.push
-      this.store.accounts.put({ ...record, taskInbox: old?.taskInbox })
+      this.store.accounts.put({ ...record, taskInbox: old?.taskInbox, timeouts: old?.timeouts })
       if (changed || !old || rotate)
         this.store.db.prepare('INSERT INTO team_events(bot,json) VALUES(?,?)').run(
           '',
@@ -1421,6 +1421,7 @@ export class Hub {
       }
       loadingImage = false
       const question = this.store.history(s.id, 1)[0]
+      const timeouts = this.store.timeouts
       const background = !!(s.scheduleId || s.replyTo?.group)
       const idleOnly =
         (bot.backend === 'personal' && question?.source === 'web') ||
@@ -1609,6 +1610,7 @@ export class Hub {
                     onText: preview(turn.input.records.length ? 'count' : 'answer'),
                     schedule,
                     idleOnly,
+                    timeouts,
                     timing: assistantLimits(bot),
                     readAccess: access,
                     id: job,
@@ -1627,6 +1629,7 @@ export class Hub {
                   images,
                   schedule,
                   background,
+                  timeouts,
                 )
           if (this.closing || controller.signal.aborted) return response
           if (
@@ -1666,6 +1669,7 @@ export class Hub {
               schedule,
               cacheScope: cacheScope(this, s, 'answer'),
               idleOnly,
+              timeouts,
               timing: assistantLimits(bot),
               onText: preview('plain'),
               readAccess: access,
@@ -1689,6 +1693,8 @@ export class Hub {
               agent: 'claude',
               group: true,
               idleOnly,
+              timeouts,
+              timing: { idleMinutes: timeouts.teamIdleMinutes },
               system: systemPrompt,
               botModel: bot.model,
               prompt: JSON.stringify(inputs),
@@ -1722,6 +1728,7 @@ export class Hub {
             images,
             schedule,
             background,
+            timeouts,
           ),
         )
         finish(result)
@@ -1823,7 +1830,11 @@ export class Hub {
         this.begin(s)
         const question = this.store.history(s.id, 1)[0]
         const turn = memoryTurn(this, s, bot, question)
-        const timing = s.scheduleId || s.replyTo?.group ? { idleOnly: true as const } : {}
+        const timeouts = this.store.timeouts
+        const timing =
+          s.scheduleId || s.replyTo?.group
+            ? { idleOnly: true as const, workerMinutes: timeouts.teamIdleMinutes }
+            : { workerMinutes: timeouts.workerMaxMinutes }
         if (turn) return this.claimMemory(turn).then((request) => request && { ...request, ...timing })
         return {
           ...timing,
@@ -1865,6 +1876,7 @@ export class Hub {
         id: s.job!,
         session: s.id,
         agent: s.agent,
+        workerMinutes: this.store.timeouts.workerMaxMinutes,
         ...(owner.role === 'dev' ? { delegated: true } : {}),
         settings: s.pending ?? defaults,
         project: s.project,

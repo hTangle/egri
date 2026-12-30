@@ -318,6 +318,6 @@ test('MR 评审和助手无进展时不输出中间内容', async (t) => {
   await port.render({ phase: 'reviewIdle', seconds: 1802, answer: 'PRIVATE' })
   await port.render({ phase: 'assistantIdle', seconds: 1811, answer: 'PRIVATE' })
   assert.match(log[1].body, /连续 30 分钟没有新的模型输出或工具进展/)
-  assert.match(log[0].body, /MR 评审连续 30 分钟/)
+  assert.match(log[0].body, /MR 评审在设定的时间内/)
   assert.doesNotMatch(JSON.stringify(log), /PRIVATE/)
 })

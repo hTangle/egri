@@ -26,7 +26,6 @@ import type { NativeAgent } from './protocol.ts'
 import type { TopicCards } from './topic-cards.ts'
 import { shareableApproval, shareableText } from './steps.ts'
 
-const lifetime = 120000
 type Target = { directory: string; identity: string }
 export type Task = {
   id: string
@@ -59,6 +58,7 @@ export type Task = {
   }
 }
 type Offer = {
+  until: number
   row: Task
   workers?: Worker[]
   pins?: ReviewPin[]
@@ -414,7 +414,9 @@ export class PrivateDispatches {
           created: Date.now(),
         }
         this.rows.put(row)
-        const timer = setTimeout(() => this.cancel(row, 'expired'), lifetime)
+        const minutes = this.hub.store.timeouts.dispatchMinutes
+        const until = row.created + minutes * 60000
+        const timer = setTimeout(() => this.cancel(row, 'expired'), Math.max(0, until - Date.now()))
         timer.unref()
         // Only the live card carries the model's public explanation. The
         // private task record retains agent IDs, not free text.
@@ -459,7 +461,9 @@ export class PrivateDispatches {
                   (pins && adaptiveReview(workers)
                     ? '。初审可按实际发现请同组其他 Agent 交叉复核，每位最多追加一轮，另计用量'
                     : '') +
-                  '。一次批准全部分工，每项独立计量，仅返回一份汇总。不得修改或评论。两分钟内有效。',
+                  '。一次批准全部分工，每项独立计量，仅返回一份汇总。不得修改或评论。' +
+                  minutes +
+                  ' 分钟内有效。',
                 alternatives: [],
               }
             }
@@ -479,7 +483,9 @@ export class PrivateDispatches {
                 (pins ? '\n批准后临时读取上述版本的仓库，结束后清理。只回本人私聊，不发 MR 评论。' : '') +
                 (range ? '\n比较范围 · ' + range : '') +
                 (model ? '\n本机 Gateway · ' + model : '') +
-                '\n新建独立会话，消耗模型额度。两分钟内有效，更换或项目忙时不会自动启动或延期。工具审批被拒绝或超时会停止本次任务。',
+                '\n新建独立会话，消耗模型额度。' +
+                minutes +
+                ' 分钟内有效，更换或项目忙时不会自动启动或延期。工具审批被拒绝或超时会停止本次任务。',
               alternatives: available().map((key) => ({ key, name: remoteAgents[key] })),
             }
           },
@@ -488,7 +494,7 @@ export class PrivateDispatches {
             ensure(
               agent &&
                 this.offers.get(id)?.launch === launch &&
-                Date.now() < row.created + lifetime &&
+                Date.now() < until &&
                 this.matches(row.inbox, row.binding) &&
                 (!!pins ||
                   (identify(target.directory) === target.identity &&
@@ -507,11 +513,13 @@ export class PrivateDispatches {
           },
           failed: () => this.cancel(row, 'closed', '启动卡更新失败。未启动任务，请稍后重新发送需求。'),
         }
-        this.offers.set(id, { row, target, text, timer, launch, range, pins, claudeEffort, workers })
+        this.offers.set(id, { until, row, target, text, timer, launch, range, pins, claudeEffort, workers })
         this.propose(this.offers.get(id)!)
         return (
           (workers ? '并行只读分析 · ' + workers.length + ' 个 Agent' : label(row)) +
-          ' · 等待你在本私聊确认。两分钟内未批准就不会启动。'
+          ' · 等待你在本私聊确认。' +
+          minutes +
+          ' 分钟内未批准就不会启动。'
         )
       },
     }
@@ -525,7 +533,7 @@ export class PrivateDispatches {
       tool: '启动编程任务',
       args: (offer.pins ? target.directory : projectName(target.directory)) + '\n\n' + text,
       decide: async (allow, card) => {
-        ensure(this.offers.get(row.id) === offer && Date.now() < row.created + lifetime, '任务已失效', 409)
+        ensure(this.offers.get(row.id) === offer && Date.now() < offer.until, '任务已失效', 409)
         if (!allow) return this.cancel(row, 'rejected')
         const guard = () =>
           ensure(

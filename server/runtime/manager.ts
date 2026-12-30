@@ -274,7 +274,7 @@ const op = z.discriminatedUnion('op', [
 // tables are independent of the worker and any external hub.
 export class Runtime {
   private links = new SessionLinks()
-  private pool = new ProcessPool()
+  private pool: ProcessPool
   private snapshots: TurnFiles
   readonly schedules: Schedules
   channels?: PrivateEgri
@@ -293,6 +293,7 @@ export class Runtime {
   private events = new EventEmitter()
   constructor(store: Store, options: Options) {
     this.store = store
+    this.pool = new ProcessPool(() => store.timeouts.warmMinutes * 60000)
     this.snapshots = new TurnFiles(store.db)
     this.journal = new ApprovalJournal(store.db)
     this.journal.onChange = store.signalTasks
@@ -613,7 +614,7 @@ export class Runtime {
     try {
       await Promise.all(sessions.map((other) => this.pool.drop(other.id)))
       check()
-      return { directory, check, release }
+      return { directory, check, release, timeouts: this.store.timeouts }
     } catch (e) {
       release()
       throw e
@@ -786,7 +787,8 @@ export class Runtime {
         })
       ensure(s.active, '请先恢复当前会话', 409)
       if (a.op === 'consoleGrant') {
-        const grant = { ticket: randomUUID(), expires: Date.now() + 300000 }
+        const minutes = this.store.timeouts.readGrantMinutes
+        const grant = { ticket: randomUUID(), minutes, expires: Date.now() + minutes * 60000 }
         this.consoles.set(s.id, grant)
         return grant
       }
@@ -1765,6 +1767,7 @@ export class Runtime {
     }
     let compactKey = ''
     const run = new Turn({
+      timeouts: this.store.timeouts,
       compactModel: models.model,
       stopOnDenial: delegated || !!device || s.plugin?.profile === 'pi',
       journal: this.journal.forTurn(id, question.id, source ?? 'web'),

@@ -1,6 +1,7 @@
 import { request as http, type IncomingMessage } from 'node:http'
 import { request as https } from 'node:https'
 import { createInterface } from 'node:readline'
+import { timeoutDefaults } from '../timeouts.ts'
 import type { Result } from '../shared.ts'
 import { executionDeadline } from './execution-deadline.ts'
 import { failureNotices } from './reply-progress.ts'
@@ -64,10 +65,11 @@ export async function idleCompletion(
   name: string,
   messages: object[],
   signal: AbortSignal,
+  idleMinutes = timeoutDefaults.teamIdleMinutes,
 ): Promise<Result> {
   const timeout = new AbortController()
   const active = AbortSignal.any([signal, timeout.signal])
-  const deadline = executionDeadline('idleOnly', () => timeout.abort())
+  const deadline = executionDeadline('idleOnly', () => timeout.abort(), { idleMinutes })
   let response: IncomingMessage | undefined
   try {
     const url = new URL(model.url.replace(/\/$/, '') + '/chat/completions')
@@ -94,8 +96,10 @@ export async function idleCompletion(
     active.throwIfAborted()
     return result
   } catch (error) {
-    if (timeout.signal.aborted && !signal.aborted)
-      return { failure: 'assistantIdle', error: failureNotices.assistantIdle }
+    if (timeout.signal.aborted && !signal.aborted) {
+      const failure = idleMinutes === timeoutDefaults.teamIdleMinutes ? 'assistantIdle' : 'configuredIdle'
+      return { failure, error: failureNotices[failure] }
+    }
     throw error
   } finally {
     deadline.stop()

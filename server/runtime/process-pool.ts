@@ -1,3 +1,4 @@
+import { timeoutDefaults } from '../../timeouts.ts'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
@@ -148,11 +149,14 @@ export class ProcessPool {
   private slots = new Map<string, ProcessLease>()
   private retiring = new Map<string, Promise<void>>()
   private closed = false
-  private ttl: number
+  private ttl: number | (() => number)
   private limit: number
-  constructor(ttl = 600_000, limit = 4) {
+  constructor(ttl: number | (() => number) = timeoutDefaults.warmMinutes * 60000, limit = 4) {
     this.ttl = ttl
     this.limit = limit
+  }
+  private lifetime() {
+    return typeof this.ttl === 'number' ? this.ttl : this.ttl()
   }
   idlePid(key: string) {
     return this.slots.get(key)?.child?.pid
@@ -167,6 +171,7 @@ export class ProcessPool {
       prior.idle = undefined
       const child = prior.child
       if (
+        this.lifetime() > 0 &&
         prior.tag === tag &&
         prior.warm?.id === p.nativeId &&
         child?.stdin.writable &&
@@ -182,7 +187,9 @@ export class ProcessPool {
   }
   put(key: string, lease: ProcessLease, warm: WarmSession) {
     const child = lease.child
+    const ttl = this.lifetime()
     if (
+      ttl === 0 ||
       this.closed ||
       !child?.stdin.writable ||
       child.exitCode !== null ||
@@ -195,7 +202,7 @@ export class ProcessPool {
     lease.idle = () => {
       if (this.slots.get(key) === lease) void this.drop(key)
     }
-    lease.timer = setTimeout(lease.idle, this.ttl)
+    lease.timer = setTimeout(lease.idle, ttl)
     lease.timer.unref()
     this.slots.set(key, lease)
     if (this.slots.size > this.limit) void this.drop(this.slots.keys().next().value!)

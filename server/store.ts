@@ -1,3 +1,4 @@
+import { timeoutDefaults, validTimeouts, type TimeoutSettings } from '../timeouts.ts'
 import { providerStorage } from './provider-storage.ts'
 import type { Work } from './work.ts'
 import { Ledger } from './ledger.ts'
@@ -30,6 +31,7 @@ export const secret = () => randomBytes(32).toString('base64url')
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 
 export type Account = Member & {
+  timeouts?: TimeoutSettings
   digest: string
   taskInbox?: {
     since: number
@@ -77,7 +79,7 @@ export type Conversation = Session & {
   platformJob?: { platform: Platform; sender: string; chat: string }
   pending?: SessionSettings
 }
-export function profile({ digest: _, taskInbox: _inbox, ...rest }: Account): Member {
+export function profile({ digest: _, taskInbox: _inbox, timeouts: _timeouts, ...rest }: Account): Member {
   return { ...rest, ids: rest.ids.feishu ? { feishu: rest.ids.feishu } : {} }
 }
 export function runInfo(settings?: SessionSettings): RunInfo | undefined {
@@ -242,6 +244,10 @@ class Sessions extends Records<Conversation> {
 }
 
 export class Store {
+  get timeouts(): TimeoutSettings {
+    const settings = this.accounts.get('admin')?.timeouts
+    return validTimeouts(settings) ? settings : { ...timeoutDefaults }
+  }
   readonly taskListeners = new Set<() => void>()
   private pendingTasks = false
   // Wait for the transaction and the runtime to finish updating the same turn.

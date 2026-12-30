@@ -6,7 +6,7 @@ Use the default permission mode to review sensitive actions. Full access lets th
 
 ## Long-running tasks
 
-Coding sessions, scheduled coding tasks and reviews have no fixed maximum duration. Egri stops a turn after 30 consecutive minutes without new model output or tool progress. New reasoning and tool argument fragments count as activity without exposing their contents. Heartbeats, retries and usage counters do not reset the timer. Active tasks can continue to consume tokens until they finish or you stop them. Approval deadlines and interactive terminal access are independent.
+Native coding sessions, scheduled coding tasks and reviews have no fixed maximum duration. By default, Egri stops a turn after 30 consecutive minutes without new model output or tool progress. New reasoning and tool argument fragments count as activity without exposing their contents. Heartbeats, retries and usage counters do not reset the timer. Active tasks can continue to consume tokens until they finish or you stop them. Waiting for tool approval pauses this clock. The workbench owner can set [timeouts and terminal access periods](timeouts.md) in Settings.
 
 ## Assistant permissions
 

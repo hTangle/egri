@@ -1,3 +1,4 @@
+import { timeoutDefaults } from '../timeouts.ts'
 import { PageState } from './PageState.tsx'
 import { useEffect, useState } from 'react'
 import { CalendarClock, ArrowUpRight, Pause, Play, Pencil, Trash2, RefreshCw } from 'lucide-react'
@@ -39,7 +40,7 @@ type EditorProps = {
   back: () => void
 }
 function Editor({ task, busy, save, back }: EditorProps) {
-  const { remote } = useUI()
+  const { remote, data } = useUI()
   const s = remote.index?.sessions.find(
     (item) => item.id === task.session && item.active && !item.plugin && !item.archived,
   )
@@ -239,7 +240,8 @@ function Editor({ task, busy, save, back }: EditorProps) {
         </small>
       )}
       <small>
-        时区 {tz}。服务在线时自动执行并使用模型额度，结果发回原会话。会话忙或服务离线时最多顺延 30 分钟。
+        时区 {tz}。服务在线时自动执行并使用模型额度，结果发回原会话。会话忙或服务离线时最多顺延{' '}
+        {(data.timeouts ?? timeoutDefaults).scheduleGraceMinutes} 分钟。
       </small>
       <div className="between">
         <button type="button" className="btn" disabled={busy} onClick={back}>

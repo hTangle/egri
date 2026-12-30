@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   Bell,
+  Timer,
   Check,
   ChevronRight,
   CircleUserRound,
@@ -28,13 +29,14 @@ import {
   type Appearance,
 } from './appearance.ts'
 import './settings-center.css'
+import { TimeoutPanel } from './TimeoutPanel.tsx'
 
 const icons = { light: Sun, dark: Moon, system: Monitor }
 const entries = Object.entries as <T extends Record<string, string>>(object: T) => [keyof T, string][]
 
 export function SettingsCenter() {
   const { data, open, install, go } = useUI()
-  const [appearance, show] = useState(true)
+  const [tab, show] = useState<'appearance' | 'account' | 'timeouts'>('appearance')
   const [saved, save] = useState(true)
   const prefs = useAppearance()
   const change = (patch: Partial<Appearance>) => save(changeAppearance(patch))
@@ -42,16 +44,24 @@ export function SettingsCenter() {
     <Dialog title="设置中心" wide>
       <div className="preferences">
         <nav aria-label="设置分区">
-          <button aria-pressed={appearance} onClick={() => show(true)}>
+          <button aria-pressed={tab === 'appearance'} onClick={() => show('appearance')}>
             <Palette size={17} />
             外观与阅读
           </button>
-          <button aria-pressed={!appearance} onClick={() => show(false)}>
+          <button aria-pressed={tab === 'account'} onClick={() => show('account')}>
             <SlidersHorizontal size={17} />
             账号与工作台
           </button>
+          {data.timeouts && (
+            <button aria-pressed={tab === 'timeouts'} onClick={() => show('timeouts')}>
+              <Timer size={17} />
+              超时设置
+            </button>
+          )}
         </nav>
-        {appearance ? (
+        {tab === 'timeouts' && data.timeouts ? (
+          <TimeoutPanel saved={data.timeouts} />
+        ) : tab === 'appearance' ? (
           <section key="appearance" className="appearance-options">
             <header>
               <h3>界面主题</h3>

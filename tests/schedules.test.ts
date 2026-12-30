@@ -412,3 +412,19 @@ test('预览不写库，原生工具改期保留例外，重启和清空后不�
   assert.deepEqual((f.rows()[0].timing as typeof extras).extraTimes, [])
   assert.equal(f.calls.length, 0)
 })
+
+test('延迟到点任务按配置补执行，超过窗口只记录原因', async (t) => {
+  const f = fixture(t)
+  f.create()
+  const owner = f.store.accounts.get('admin')!
+  f.store.accounts.put({ ...owner, timeouts: { ...f.store.timeouts, scheduleGraceMinutes: 8 } })
+  due(f.store, 10 * 60000)
+  await f.runtime.schedules.tick()
+  assert.equal(f.rows()[0].history[0].state, 'missed')
+  assert.match(f.rows()[0].history[0].reason!, /8 分钟/)
+  assert.equal(f.calls.length, 0)
+  due(f.store, 7 * 60000)
+  await f.runtime.schedules.tick()
+  await settle()
+  assert.equal(f.calls.length, 1)
+})

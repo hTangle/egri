@@ -1,3 +1,4 @@
+import type { TimeoutSettings } from '../../timeouts.ts'
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -89,6 +90,26 @@ export function launchTerminal(cwd: string, cols: number, rows: number) {
   )
 }
 
+// A ping keeps the connection alive. Only terminal input renews the input deadline.
+export function terminalClock(settings: TimeoutSettings) {
+  const started = Date.now()
+  let last = started
+  let alive = started
+  return (event?: object | 'ping') => {
+    const now = Date.now()
+    ensure(now - alive < settings.disconnectSeconds * 1000, '终端连接超时', 403)
+    ensure(now - last < settings.terminalIdleMinutes * 60000, '终端长时间无输入', 403)
+    ensure(
+      !settings.terminalMaxMinutes || now - started < settings.terminalMaxMinutes * 60000,
+      '终端授权已到期',
+      403,
+    )
+    if (!event) return
+    alive = now
+    if (event !== 'ping' && 'data' in event) last = now
+  }
+}
+
 export function registerTerminals(
   app: FastifyInstance,
   runtime: Runtime,
@@ -116,18 +137,10 @@ export function registerTerminals(
         return
       }
       const child = launchTerminal(grant.directory, cols, rows)
-      const started = Date.now()
-      let last = started,
-        alive = started
-      const check = () => {
+      const checkTime = terminalClock(grant.timeouts)
+      const check = (event?: object | 'ping') => {
         grant.check()
-        ensure(
-          Date.now() - alive < 95000 &&
-            Date.now() - last < 15 * 60000 &&
-            Date.now() - started < 2 * 3600000,
-          '终端授权已过期',
-          403,
-        )
+        checkTime(event)
       }
       function stop() {
         if (!active.delete(ticket)) return
@@ -151,10 +164,8 @@ export function registerTerminals(
         digest: owner,
         stop,
         input(v) {
-          check()
-          alive = Date.now()
+          check(v)
           if (v === 'ping') return
-          if ('data' in v) last = alive
           ensure(child.stdin.writable && child.stdin.writableLength < 65536, '终端繁忙', 409)
           child.stdin.write(JSON.stringify(v) + '\n')
         },
