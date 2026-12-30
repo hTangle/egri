@@ -60,7 +60,7 @@ ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:43280:127.0.0.1:43277 user@serv
 
 Keep the tunnel open and visit [127.0.0.1:43280](http://127.0.0.1:43280). Use the server’s administrator key. If you also run Egri locally, use a separate browser profile to keep login cookies apart. Closing the browser or tunnel leaves tasks running while the server process stays online.
 
-For a service manager, build once with `npm run build`, set the working directory to the Egri checkout, and run `node server/native.ts`. Use the intended account’s home and CLI search path. A prebuilt installation can use `npm ci --omit=dev` for runtime dependencies. Rebuild the UI when the source changes.
+For a service manager, build once with `npm run build`, set the working directory to the Egri checkout, and run `node server/native.ts`. Use the intended account’s home and CLI search path. A prebuilt installation can use `ONNXRUNTIME_NODE_INSTALL=skip npm ci --omit=dev` on Linux. Egri uses the bundled CPU runtime for local memory search. The release installer sets this flag to skip the optional GPU download. You can also set it when installing development dependencies. Rebuild the UI when the source changes.
 
 ## Upgrading Egri
 

@@ -167,6 +167,9 @@ export async function prepare(site: Site, bundle: string, commit: string) {
     } else {
       execFileSync('npm', ['ci', '--omit=dev', '--no-fund', '--no-audit'], {
         cwd: folder,
+        // The encoder explicitly uses the bundled CPU runtime. Optional GPU downloads
+        // would introduce a second package source during installation.
+        env: { ...process.env, ONNXRUNTIME_NODE_INSTALL: 'skip' },
         stdio: 'ignore',
         timeout: 300000,
       })
