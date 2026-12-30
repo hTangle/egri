@@ -20,7 +20,14 @@ import {
 } from './repository-defaults.ts'
 import { checkSharedProject, repositoryIdentity } from './projects.ts'
 import { answerFormat, numbered, selectReferences } from './answer.ts'
-import { localVersions, releaseRequest, requestedVersions, matchesRelease } from './snapshot-versions.ts'
+import {
+  localVersions,
+  releaseRequest,
+  requestedVersions,
+  matchesRelease,
+  requestedBranches,
+  matchesBranch,
+} from './snapshot-versions.ts'
 import { evidence } from './repository-search.ts'
 
 export const repositoryEdit = z.strictObject({
@@ -321,8 +328,9 @@ export class CodeSharing {
       )
     }
     const versions = requestedVersions(query)
+    const branches = requestedBranches(query)
     const names = choices.filter((r) => named(query, r))
-    const anchored = !!repo || !!names.length || !!versions.length
+    const anchored = !!repo || !!names.length || !!versions.length || !!branches.length
     const job = key()
     const run = async () => {
       if (target && !choices.some((r) => r.name.toLowerCase() === target.name && (!repo || r === repo)))
@@ -333,6 +341,8 @@ export class CodeSharing {
       if (versions.length > 2 || selected.length * Math.max(1, versions.length) > 4)
         return '请缩小比较范围，每次最多两个版本、四份仓库快照。'
       if (versions.length > 1 && !repo && !names.length) return '请指定要比较的仓库名和两个版本。'
+      if (branches.length > 1) return '请分别指定仓库和一个已授权分支，未使用其他分支推断。'
+      const branch = branches[0]
       const resolved: SharedRepository[] = []
       for (const choice of selected)
         for (const version of versions.length ? versions : [undefined]) {
@@ -340,7 +350,11 @@ export class CodeSharing {
           if ('commit' in choice && version && !matchesRelease(choice, version))
             return '当前授权范围无法核对所问版本，未使用其他版本推断。请联系管理员确认授权的分支或固定版本。'
           const item =
-            'commit' in choice ? choice : await inheritedSnapshot(choice, version).catch(() => undefined)
+            'commit' in choice
+              ? choice
+              : await inheritedSnapshot(choice, version, branch).catch(() => undefined)
+          if (branch && (!item || !matchesBranch(item, branch)))
+            return '无法核对所问分支，未使用其他分支推断。请检查项目授权和当前版本。'
           if (!item)
             return version
               ? '本地无法核对所问版本，未使用其他版本推断。'

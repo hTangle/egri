@@ -226,3 +226,48 @@ test('审批比无进展时限长也可等待，多项审批全部结束才恢�
   assert.ok(signal.aborted)
   assert.match(detail().messages.at(-1)!.text, /连续 1 分钟/)
 })
+
+test('任务中心提前一次提示无进展，真实进展清除提示，审批不触发，过期留下中断证据', async (t) => {
+  const { appFor } = await import('../server/app.ts')
+  const { Hub } = await import('../server/hub.ts')
+  const { runtime, id, store, runs, send, advance } = fixture(t)
+  const app = appFor(new Hub(store), { runtime })
+  const cookies = { egri_native: store.ticket('admin') }
+  const read = async (path = 'task-notices') =>
+    (await app.inject({ url: '/api/' + path, cookies })).json().items
+  try {
+    await send()
+    const out = runs[0].out
+    advance(20 * minute - 1)
+    assert.deepEqual(await read(), [])
+    advance(1)
+    const [first] = await read()
+    assert.match(first.label, /没有新进展/)
+    assert.equal((await read('tasks'))[0].pulse.warning.expires, Date.now() + 10 * minute)
+    out.usage({ input: 12, output: 4 })
+    out.phase?.('retrying')
+    advance(minute)
+    assert.equal((await read())[0].id, first.id)
+    assert.equal((await read('tasks'))[0].pulse.tokens, 16)
+    out.activity!()
+    assert.deepEqual(await read(), [])
+    advance(20 * minute)
+    assert.notEqual((await read())[0].id, first.id)
+    out.ask('req', 'Bash', { command: 'ls' }, () => {})
+    assert.deepEqual(
+      (await read()).map((i: { label: string }) => i.label),
+      ['需要你审批'],
+    )
+    runtime.request({ op: 'decide', id, request: runtime.approvals(id)[0].id, allow: true })
+    assert.deepEqual(await read(), [])
+    advance(30 * minute)
+    await tick()
+    const [row] = await read('tasks')
+    assert.equal(row.issue, '无进展超时')
+    assert.ok(row.recovery)
+    assert.equal((await read()).length, 1)
+    assert.equal(runs.length, 1)
+  } finally {
+    await app.close()
+  }
+})

@@ -18,6 +18,7 @@ export function WorkSteps({
     revision: string
     closed?: boolean
     title: string
+    acceptance?: string
     note?: string
     reply?: string
   }
@@ -43,9 +44,31 @@ export function WorkSteps({
       setBusy(false)
     }
   }
+  const goal = [w.title, w.acceptance && '验收标准：' + w.acceptance].filter(Boolean).join('\n')
+  const verification =
+    '请独立验证这项任务，先检查实际改动，再复现原问题并核对预期结果。只报告执行过的检查、结果和未覆盖风险，不能验证时请说明原因。不修改代码、不提交、不发布。\n\n' +
+    goal
+  const repair =
+    '请先核对已完成的步骤和工作区，避免重复执行。仅修复仍未满足的要求，说明改动和验证方法。\n\n' +
+    goal +
+    (w.verification === 'failed' && w.note ? '\n\n上次验证未通过，以下是核对记录，仅作参考\n' + w.note : '')
+  const current = w.closed
+    ? 4
+    : w.verification === 'passed'
+      ? 3
+      : w.stage === 'verify' || w.phase === 'verify'
+        ? 2
+        : 1
   const idle = !w.closed && !['queued', 'draft', 'running'].includes(w.state)
   return (
     <section className="stack work-steps">
+      <ol className="work-track" aria-label="任务阶段">
+        {['咨询', '开发', '验证', '回复'].map((label, i) => (
+          <li key={label} aria-current={current === i ? 'step' : undefined} data-past={current > i}>
+            {label}
+          </li>
+        ))}
+      </ol>
       <div className="between">
         <strong>
           {phaseLabels[w.phase]}
@@ -129,14 +152,10 @@ export function WorkSteps({
               name="text"
               required
               maxLength={32000}
-              defaultValue={
-                stage === 'verify'
-                  ? '请验证上一轮改动是否解决了原问题。请说明实际验证步骤、结果和未覆盖的风险，不修改代码，不提交或发布。'
-                  : ''
-              }
+              defaultValue={stage === 'verify' ? verification : repair}
             />
           </label>
-          <small>在原开发会话生成草稿，核对后再发送。上一轮已保存的记录将归档。</small>
+          <small>仅在原开发会话生成草稿。请核对内容和权限再发送，上一轮已保存的记录将归档。</small>
           <div className="ops-controls">
             <button className="btn primary" disabled={busy}>
               转到开发草稿

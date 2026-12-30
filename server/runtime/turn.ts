@@ -29,6 +29,7 @@ type Draft = { row: RemoteMessage; timer?: ReturnType<typeof setTimeout>; sent: 
 type Question = { view: RemoteApproval; reply: (answers?: QuestionAnswer[]) => void; callId?: string }
 const maxText = 300000
 type Sink = {
+  attention?(): void
   timeouts?: TimeoutSettings
   compactModel?: string
   stopOnDenial?: boolean
@@ -64,6 +65,8 @@ export class Turn {
   private sink: Sink
   private closed = false
   private timeout: number
+  warning?: { at: number; expires: number }
+  timedOut = false
   failure?: string
   unanswered = false
   denied = false
@@ -115,10 +118,15 @@ export class Turn {
     this.deadline = executionDeadline(
       'interactive',
       () => {
+        this.timedOut = true
         this.abort('执行超时，连续 ' + settings.codingIdleMinutes + ' 分钟未收到新的执行进展。')
       },
       undefined,
       settings,
+      (warning) => {
+        this.warning = warning
+        this.sink.attention?.()
+      },
     )
     this.output.activity = this.deadline.progress
   }

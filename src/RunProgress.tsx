@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Compaction, RemoteMessage, RunProgress } from '../shared.ts'
 import { ArrowUpRight, CircleAlert, Files } from 'lucide-react'
 
-const phases: Record<RunProgress['phase'], string> = {
+export const phases: Record<RunProgress['phase'], string> = {
   starting: '正在启动 Claude Code',
   waiting: '等待模型响应',
   responding: '正在生成回复',

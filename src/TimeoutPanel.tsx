@@ -27,7 +27,10 @@ const groups = [
 const fields: Record<TimeoutKey, [string, string]> = {
   approvalMinutes: ['工具审批', '超时自动拒绝。等待审批期间暂停任务的无进展计时。'],
   dispatchMinutes: ['私聊启动确认', '到期后不启动。更换 Agent 或项目忙碌都不会延期。'],
-  codingIdleMinutes: ['编程与评审无进展', '有新输出或工具进展就重新计时。等待回答也计时，单轮不限总时长。'],
+  codingIdleMinutes: [
+    '编程与评审无进展',
+    '达到无进展时限的三分之二时提醒。新输出或工具进展会重置计时，等待回答也计时，单轮不限总时长。',
+  ],
   terminalIdleMinutes: ['终端无输入', '避免无人使用的终端独占项目。输出和心跳不算输入。'],
   terminalMaxMinutes: ['终端最长使用时间', '限制单次写入授权的持续时间。填 0 取消总时限。'],
   disconnectSeconds: ['终端失联', '浏览器每 30 秒发送心跳。失联后回收终端，关闭面板仍会立即退出。'],

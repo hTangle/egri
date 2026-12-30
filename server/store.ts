@@ -36,6 +36,8 @@ export type Account = Member & {
   taskInbox?: {
     since: number
     read: Record<string, number>
+    followMinutes?: number
+    follow?: Record<string, number>
     push?: {
       mode: 'attention' | 'all'
       binding: string

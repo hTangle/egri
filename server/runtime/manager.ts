@@ -381,6 +381,31 @@ export class Runtime {
       awaitingAnswer: pending.some((a) => !!a.questions) || undefined,
     }
   }
+  taskRecovery(id: string, turn: string) {
+    const session = this.session(id)
+    if (!session.outcome || session.thinking) return
+    const latest = this.store.db
+      .prepare(
+        "SELECT job FROM calls WHERE scope='dev' AND session=? AND source NOT IN ('压缩恢复','恢复续接') ORDER BY started DESC,rowid DESC LIMIT 1",
+      )
+      .get(id)
+    if (latest?.job !== turn) return
+    const { restart, completed, failed, uncertain, approvals, questions } = session.outcome
+    return { restart, completed, failed, uncertain, approvals, questions }
+  }
+  taskPulse(id: string, turn: string) {
+    const active = this.runs.get(id)
+    if (!active || active.id !== turn || active.turn.stopped) return
+    const run = active.turn
+    const u = run.usage
+    return {
+      ...run.progress,
+      warning: run.approvals.length ? undefined : run.warning,
+      remaining: run.remaining?.idleMs,
+      tokens: u?.input != null && u.output != null ? u.input + u.output : undefined,
+      retries: run.compaction?.retries,
+    }
+  }
   private page(id: string, before = Number.MAX_SAFE_INTEGER): MessagePage {
     const rows = this.store.db
       .prepare(
@@ -1815,6 +1840,7 @@ export class Runtime {
     }
     let compactKey = ''
     const run = new Turn({
+      attention: () => this.refresh(id),
       timeouts: this.store.timeouts,
       compactModel: models.model,
       stopOnDenial: delegated || !!device || s.plugin?.profile === 'pi',
@@ -2164,7 +2190,7 @@ export class Runtime {
             : run.denied
               ? 'denied'
               : 'done'
-      this.store.ledger.finish(turnId, result, usage)
+      this.store.ledger.finish(turnId, result, usage, run.timedOut ? 'idle' : undefined)
       if (scheduleId) this.schedules.finish(scheduleId, turnId, result)
       this.channels?.dispatches.complete(s.id, result)
       const prior = s.usage?.cumulative

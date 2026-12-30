@@ -415,6 +415,7 @@ export type Session = {
   codeVersion?: string
   tasks?: {
     id: string
+    acceptance?: string
     origin?: string
     title: string
     done: boolean

@@ -343,3 +343,54 @@
 .task-split.no-results .task-detail {
   display: none;
 }
+
+.task-pulse,
+.task-goal {
+  padding: 12px 14px;
+  background: var(--soft);
+  border-left: 3px solid var(--brand);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.task-pulse {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.task-pulse[data-warning='true'] {
+  background: var(--surface);
+  border-color: #dd922e;
+}
+.task-goal strong {
+  color: var(--brand);
+  margin-right: 6px;
+}
+.work-track {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.work-track li::before {
+  content: '';
+  display: block;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--border);
+  margin-bottom: 6px;
+}
+.work-track li[data-past='true']::before {
+  background: color-mix(in srgb, var(--brand) 50%, var(--surface));
+}
+.work-track li[aria-current]::before {
+  background: var(--brand);
+}
+.work-track li[aria-current] {
+  color: var(--brand);
+  font-weight: 600;
+}

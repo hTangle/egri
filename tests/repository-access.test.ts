@@ -805,3 +805,50 @@ test('默认授权不从父快照读取被排除子仓，阻止敏感内容和�
   }
   assert.equal(await ask('!代码 账单项目 lookupInvoice', group), undefined)
 })
+
+test('按明确分支核实，不把无权分支当作已授权的分支查询', async (t) => {
+  const { p, repo, ask, jobs, save } = setup(t)
+  const { requestedBranches } = await import('../server/code/snapshot-versions.ts')
+  assert.deepEqual(requestedBranches('billing 分支 feature/rate'), ['feature/rate'])
+  assert.deepEqual(requestedBranches('billing branch=fix/order'), ['fix/order'])
+  p.git('branch', 'feature/rate')
+  assert.equal((await save([{ ...repo, branch: 'feature/rate' }])).statusCode, 200)
+  assert.match((await ask('billing 的 feature/rate 分支中 lookupInvoice 是怎么实现的？'))!, /feature\/rate/)
+  assert.match((await ask('billing 分支是feature/rate 的 lookupInvoice 返回什么？'))!, /feature\/rate/)
+  assert.match((await ask('billing 分支：other/rate 的 lookupInvoice 返回什么？'))!, /无法核对所问分支/)
+  assert.equal(jobs.length, 2)
+})
+
+test('接口路径连接不同命名的客户端和服务端，增量更新、删除和按请求排除不污染索引', async (t) => {
+  const { evidence } = await import('../server/code/repository-search.ts')
+  const { indexedTree } = await import('../server/code/source-index.ts')
+  const { p, repo } = setup(t)
+  const two = codeProject()
+  t.after(two.dispose)
+  p.put('web.ts', 'export function sendParcel(){ return fetch("/v7/boxes") }')
+  two.put('routes.ts', 'router.get("/v7/boxes", ship)')
+  const a = { ...repo, commit: p.commit() },
+    b = { ...repo, name: 'service', directory: two.directory, commit: two.commit() }
+  const read = async (excluded: string[] = []) =>
+    (await evidence([a, b], 'sendParcel', new AbortController().signal, () => true, { excluded })).sources
+  const initial = await read()
+  assert.deepEqual(
+    initial.map((s) => s.repository),
+    ['billing', 'service'],
+  )
+  assert.ok(initial[1].passages[0].text.includes('ship'))
+  const copy = await indexedTree(two.directory, b.commit)
+  copy.clear()
+  assert.ok((await indexedTree(two.directory, b.commit)).has('routes.ts'))
+  two.git('mv', 'routes.ts', 'src/ship.ts')
+  two.put('src/ship.ts', 'router.get("/v7/boxes", deliver)')
+  b.commit = two.commit()
+  assert.equal((await read([join(two.directory, 'src')])).length, 1)
+  const next = await read()
+  assert.ok(next[1].passages[0].text.includes('deliver'))
+  assert.equal(next[1].passages[0].path, 'src/ship.ts')
+  assert.ok(!(await indexedTree(two.directory, b.commit)).has('routes.ts'))
+  two.git('rm', '-q', 'src/ship.ts')
+  b.commit = two.commit()
+  assert.equal((await read()).length, 1)
+})

@@ -79,7 +79,7 @@ export function turnUsage(store: Store, target: string, turn: string) {
     row?.reason === 'compact'
       ? store.db
           .prepare(
-            "SELECT state,ended,source FROM calls WHERE session=? AND origin=? AND source IN ('压缩恢复','恢复续接') ORDER BY started DESC,rowid DESC LIMIT 1",
+            "SELECT state,ended,source,reason FROM calls WHERE session=? AND origin=? AND source IN ('压缩恢复','恢复续接') ORDER BY started DESC,rowid DESC LIMIT 1",
           )
           .get(target, turn)
       : undefined
@@ -96,6 +96,16 @@ export function turnUsage(store: Store, target: string, turn: string) {
           .get(target, turn, turn)
   return {
     state: String(final?.state ?? 'interrupted'),
+    issue:
+      final?.reason === 'idle'
+        ? '无进展超时'
+        : final?.state === 'denied'
+          ? '操作未获授权'
+          : final?.state === 'failed'
+            ? '执行失败'
+            : !final || final.state === 'interrupted'
+              ? '执行中断'
+              : undefined,
     started: row ? Number(row.started) : undefined,
     ended: final?.ended ? Number(final.ended) : undefined,
     tokens: totals?.tokens == null ? undefined : Number(totals.tokens),

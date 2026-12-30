@@ -15,6 +15,8 @@ export type TaskNotice = {
   kind: 'attention' | 'failed' | 'done'
   at: number
   read: boolean
+  remindAt?: number
+  again?: boolean
   label: string
   title: string
   target?: string
@@ -24,6 +26,7 @@ function sessionName(s: { title: string; agent: string; id: string }) {
   const name = s.title && safeFact(s.title) ? s.title : '开发会话 #' + s.id.slice(0, 8)
   return s.agent + ' · ' + name
 }
+const defaultFollow = 60
 const retention = 30 * 86400000
 const seen = z.strictObject({
   ids: z
@@ -56,12 +59,18 @@ function project(hub: Hub, runtime: Runtime, user: Member, pushSince?: number) {
     live = false,
   ) {
     if ((!live || pushSince !== undefined) && at < since) return
-    const id = hash(key).slice(0, 32)
+    const original = hash(key).slice(0, 32)
+    // Project a single local follow-up only while the same authorized checkpoint still exists.
+    const due = pushSince === undefined && inbox.read[original] ? inbox.follow?.[original] : undefined
+    const again = due !== undefined && due <= Date.now()
+    const id = again ? hash('follow/' + original).slice(0, 32) : original
     items.push({
       id,
-      at,
+      at: again ? due : at,
       kind,
-      label,
+      again: again || undefined,
+      remindAt: again ? undefined : due,
+      label: again ? '仍待处理 · ' + label : label,
       title: safeFact(title) ? title.slice(0, 80) : '请在原会话核对任务',
       read: !!inbox.read[id],
       ...link,
@@ -106,6 +115,20 @@ function project(hub: Hub, runtime: Runtime, user: Member, pushSince?: number) {
           )
       }
     }
+    const warning = r.pulse?.warning
+    if (warning && !r.paused && r.target && phase === 'running') {
+      const turn = sessions.get(r.target)?.runningTurn
+      if (turn && (kind === 'work' || (kind === 'dev' && !linked.has(turn))))
+        add(
+          'idle/' + turn + '/' + warning.at,
+          warning.at,
+          'attention',
+          '长时间没有新进展，请查看任务',
+          title,
+          { row, target: r.target },
+          true,
+        )
+    }
     if (kind === 'work' && !r.paused && Object.hasOwn(checkpoints, phase)) {
       const w = store.work.get(id)!
       const task =
@@ -116,7 +139,7 @@ function project(hub: Hub, runtime: Runtime, user: Member, pushSince?: number) {
         [row, w.turn, phase, w.changedAt].join('/'),
         at,
         phase === 'blocked' ? 'failed' : phase === 'done' ? 'done' : 'attention',
-        checkpoints[phase as keyof typeof checkpoints],
+        r.issue ? r.issue + '，请核对结果' : checkpoints[phase as keyof typeof checkpoints],
         title,
         pushSince === undefined ? { row } : { row, target: w.target, turn: w.turn },
       )
@@ -211,7 +234,13 @@ function project(hub: Hub, runtime: Runtime, user: Member, pushSince?: number) {
       'dev/' + job + '/' + result.state,
       Number(result.ended),
       done ? 'done' : 'failed',
-      done ? '开发轮次已完成' : result.state === 'interrupted' ? '开发轮次已中断' : '开发轮次未完成',
+      done
+        ? '开发轮次已完成'
+        : call.reason === 'idle'
+          ? '无进展超时，请核对结果'
+          : result.state === 'interrupted'
+            ? '开发轮次已中断'
+            : '开发轮次未完成',
       sessionName(s),
       pushSince === undefined ? { target } : { target, turn: job },
     )
@@ -234,18 +263,49 @@ export function registerTaskNotices(
     return owner(req)
   }
   const delivery = registerTaskPush(app, hub, check, (user, since) => project(hub, runtime, user, since))
-  app.get('/api/task-notices', async (req) => ({
-    items: project(hub, runtime, check(req)),
-    delivery: delivery(),
-  }))
+  app.get('/api/task-notices', async (req, reply) => {
+    const user = check(req)
+    reply.header('Cache-Control', 'private, no-store')
+    return {
+      items: project(hub, runtime, user),
+      delivery: delivery(),
+      followMinutes: store.accounts.get(user.id)!.taskInbox!.followMinutes ?? defaultFollow,
+      serverNow: Date.now(),
+    }
+  })
+  app.post('/api/task-notices/follow', async (req) => {
+    const user = check(req)
+    const { minutes } = z
+      .strictObject({ minutes: z.union([z.literal(0), z.literal(15), z.literal(60), z.literal(240)]) })
+      .parse(req.body)
+    const account = store.accounts.get(user.id)!
+    const inbox = account.taskInbox!
+    if ((inbox.followMinutes ?? defaultFollow) !== minutes) {
+      inbox.followMinutes = minutes
+      delete inbox.follow
+      store.accounts.put(account)
+      store.signalTasks()
+    }
+    return { ok: true }
+  })
   app.post('/api/task-notices', async (req) => {
     const user = check(req)
     const ids = new Set(seen.parse(req.body).ids)
     const account = store.accounts.get(user.id)!
     const inbox = account.taskInbox!
     const now = Date.now()
-    for (const [id, at] of Object.entries(inbox.read)) if (at < now - retention) delete inbox.read[id]
-    for (const item of project(hub, runtime, user)) if (ids.has(item.id)) inbox.read[item.id] = now
+    for (const [id, at] of Object.entries(inbox.read))
+      if (at < now - retention) {
+        delete inbox.read[id]
+        delete inbox.follow?.[id]
+      }
+    const minutes = inbox.followMinutes ?? defaultFollow
+    for (const item of project(hub, runtime, user))
+      if (ids.has(item.id) && !item.read) {
+        inbox.read[item.id] = now
+        if (minutes && !item.again && !item.target && item.row?.startsWith('work/') && item.kind !== 'done')
+          (inbox.follow ??= {})[item.id] = now + minutes * 60000
+      }
     store.accounts.put(account)
     store.signalTasks()
     return { ok: true }

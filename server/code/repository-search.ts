@@ -1,6 +1,7 @@
 import { definitions, secondarySource } from './definitions.ts'
 import { codeLimits, type SharedRepository } from '../../shared.ts'
-import { gitRead, gitRoot } from '../runtime/repository.ts'
+import { indexedTree } from './source-index.ts'
+import { gitRead } from '../runtime/repository.ts'
 import { shareableText } from '../runtime/steps.ts'
 import { relative } from 'node:path'
 import { tree, readDocument, type Document } from './collection.ts'
@@ -28,8 +29,7 @@ export async function repositorySearch(
   if (!words.length) return []
   const key = JSON.stringify([directory, commit, excluded])
   if (!trees.has(key)) {
-    await gitRoot(directory)
-    trees.set(key, await tree(directory, commit))
+    trees.set(key, await indexedTree(directory, commit))
   }
   const files = trees.get(key)!
   // A parent commit may still track the former contents of a now independent
@@ -82,7 +82,11 @@ export async function repositorySearch(
       }
     })
     .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - (b.secondary ? 60 : 0) - (a.score - (a.secondary ? 60 : 0)))
+    .sort(
+      (a, b) =>
+        b.score - (b.secondary ? 60 : 0) - (a.score - (a.secondary ? 60 : 0)) ||
+        a.file.path.localeCompare(b.file.path),
+    )
   const selected = []
   let remaining = codeLimits.bytes
   for (const { file } of ranked) {
@@ -169,6 +173,23 @@ export async function evidence(
     let frontier = found.filter((row) => scope.includes(row.repo)).flatMap((row) => row.parts.slice(0, 2))
     for (let depth = 0; depth < 2 && frontier.length; depth++) {
       const symbols: string[] = []
+      // Exact route strings can connect a web client and service without a shared symbol.
+      for (const part of frontier) {
+        for (const match of part.text.matchAll(
+          /["'\x60](\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+){1,7})["'\x60]/g,
+        )) {
+          const path = match[1]
+          if (
+            symbols.length >= 4 ||
+            path.length > 120 ||
+            known.has(path.toLowerCase()) ||
+            /^\/(?:usr|etc|Users|tmp|home|root|opt|var|proc|dev|data\d*)(\/|$)/i.test(path)
+          )
+            continue
+          known.add(path.toLowerCase())
+          symbols.push(path)
+        }
+      }
       for (const part of frontier) {
         for (const m of part.text.matchAll(/\b[A-Za-z][A-Za-z0-9_]{5,79}\b(?=\s*(?:\(|<|\{|:|,|\.|=))/g)) {
           if (symbols.length >= 12) break
@@ -226,7 +247,7 @@ export async function evidence(
     .slice(0, options.required ? 4 : 3)
   const sources = selected.map(({ repo }) => ({
     repository: repo.name,
-    version: (repo.pinnedFrom ?? repo.branch)?.split('/').at(-1),
+    version: repo.branch ?? repo.pinnedFrom?.split('/').slice(1).join('/'),
     commit: repo.commit,
     passages: [] as Evidence['parts'],
   }))

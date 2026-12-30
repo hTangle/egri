@@ -21,6 +21,8 @@ New turns, launch confirmations and terminals use the saved settings. A running 
 | Team assistant inactivity | 30 min | 1–1,440 min | Limit stalled group and scheduled team replies, including compatible streaming models. |
 | Standalone worker lifetime | 30 min | 1–1,440 min | Limit ordinary jobs claimed by a separately installed worker. Group and scheduled assistant jobs use the team inactivity clock. Upgrade the worker to receive these settings. |
 
+The task center warns after two thirds of the coding inactivity window. With the default settings, the warning appears after 20 minutes and the turn stops after 30 minutes without progress. New output or tool progress clears the warning. A retry signal alone does not extend the deadline. No extra model request or periodic task scan is required.
+
 A tool approval pauses the coding inactivity clock. Once the last pending tool request is decided, withdrawn or expires, the full inactivity window starts again if the turn continues. A question asking for user input is part of the turn and uses the coding inactivity window. Explicit cancellation, loss of permissions and shutdown still take precedence. A prolonged approval can leave a project busy and a prolonged model run can consume additional tokens.
 
 The interactive terminal closes when any enabled terminal limit is reached. The server checks on input and about every two seconds. Closing the panel or losing the login or project authorization can also stop it. A running command may be interrupted and changes already written remain on disk.

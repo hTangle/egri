@@ -34,3 +34,24 @@ export function matchesRelease(repo: SharedRepository, release: string) {
   const label = (repo.pinnedFrom ?? repo.branch)?.split('/').at(-1)
   return label === release || label === 'v' + release
 }
+
+// A named branch constrains the existing grant. Never treat it as a ref to fetch.
+export function requestedBranches(text: string) {
+  const names = new Set<string>()
+  // Prefer an explicit value after the label so "billing 分支 feature/rate" is unambiguous.
+  const prefix =
+    /(?:分支(?:名)?(?:(?:为|是)[：:\s]*|[：:\s]+)|\bbranch(?:\s*[:=]\s*|\s+))[\x60"']?([a-z0-9_][a-z0-9_./-]*)/gi
+  const suffix = /(?<![a-z0-9_./-])[\x60"']?([a-z0-9_][a-z0-9_./-]*)[\x60"']?\s*分支(?!名|为|是|[：:])/gi
+  const rest = text.replace(prefix, (_, value: string) => {
+    names.add(value)
+    return ' '
+  })
+  for (const m of rest.matchAll(suffix)) names.add(m[1])
+  return [...names]
+}
+
+export function matchesBranch(repo: SharedRepository, branch: string) {
+  if (repo.branch)
+    return repo.branch === branch || (!!repo.remote && repo.remote.name + '/' + repo.branch === branch)
+  return repo.pinnedFrom === branch || repo.pinnedFrom?.split('/').slice(1).join('/') === branch
+}

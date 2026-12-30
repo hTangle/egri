@@ -22,6 +22,7 @@ export type Work = {
   item?: string
   note?: string
   reply?: string
+  returnedAt?: number
   closed?: boolean
   changedAt?: number
   resumedAt?: number

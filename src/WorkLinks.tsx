@@ -6,6 +6,9 @@ import { useUI } from './ui.tsx'
 
 type Link = Progress & {
   writer?: string
+  acceptance?: string
+  canReturn?: boolean
+  returnedAt?: number
   backend: string
   id: string
   revision: string
@@ -315,7 +318,8 @@ export function WorkLinks({
               e.preventDefault()
               const f = new FormData(e.currentTarget)
               const button = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('name')
-              const close = button === 'close'
+              const returnReply = button === 'return'
+              const close = button === 'close' || returnReply
               if (button === 'pass' || button === 'fail') {
                 if (!String(f.get('note') ?? '').trim()) return notify('请先填写核对结果')
                 if (
@@ -325,7 +329,7 @@ export function WorkLinks({
                     revision: w.revision,
                     passed: button === 'pass',
                     note: f.get('note'),
-                    reply: f.get('reply'),
+                    reply: f.get('reply') || (button === 'pass' && w.canReturn ? f.get('note') : ''),
                   })
                 ) {
                   reload()
@@ -333,7 +337,16 @@ export function WorkLinks({
                 }
                 return
               }
-              if (close && !confirm('确认已核对本轮结果，并将关联的待办标为完成？')) return
+              if (returnReply && !String(f.get('reply') ?? '').trim()) return notify('请先填写要回传的回复')
+              if (
+                close &&
+                !confirm(
+                  returnReply
+                    ? '确认将回复显示在本人原网页咨询，并将任务标为完成？不会发送到其他平台。'
+                    : '确认已核对本轮结果，并将关联的待办标为完成？',
+                )
+              )
+                return
               if (
                 await act('work', {
                   op: 'save',
@@ -342,10 +355,11 @@ export function WorkLinks({
                   note: f.get('note'),
                   reply: f.get('reply'),
                   close,
+                  returnReply,
                 })
               ) {
                 updated?.()
-                notify(close ? '已回填任务' : '已保存到本机')
+                notify(returnReply ? '回复已回传到原网页咨询' : close ? '已回填任务' : '已保存到本机')
                 reload()
               }
             }}
@@ -354,6 +368,7 @@ export function WorkLinks({
               核对结果
               <textarea
                 name="note"
+                readOnly={!!w.returnedAt}
                 defaultValue={w.note}
                 maxLength={3000}
                 placeholder="记录改动、验证结果或仍需跟进的事项"
@@ -373,16 +388,21 @@ export function WorkLinks({
               对外回复草稿
               <textarea
                 name="reply"
+                readOnly={!!w.returnedAt}
                 defaultValue={w.reply}
                 maxLength={6000}
                 placeholder="仅填写可以对外分享的信息"
               />
             </label>
             <small>
-              结果和草稿仅保存在本机交接记录，不会自动发送给模型。复制后请核对接收人，自行决定是否发送。
+              {w.returnedAt
+                ? '回复已回传，仅本人原网页咨询可见。'
+                : w.canReturn && w.verification === 'passed' && !w.closed
+                  ? '空白回复已用核对结果预填，可编辑后回传。仅本人原网页咨询可见，不会外发或加入模型上下文。'
+                  : '结果和草稿仅保存在本机交接记录，不会自动发送给模型。'}
             </small>
             <div className="ops-controls">
-              {w.writer && (
+              {w.writer && !w.returnedAt && (
                 <button
                   type="button"
                   className="btn"
@@ -424,12 +444,20 @@ export function WorkLinks({
                   {writing ? '起草中…' : '用核对结果起草回复'}
                 </button>
               )}
-              <button className="btn">保存草稿</button>
+              {!w.returnedAt && <button className="btn">保存草稿</button>}
+              {!w.closed && w.canReturn && w.state === 'done' && w.verification === 'passed' && (
+                <button name="return" className="btn primary">
+                  回传原咨询并完成
+                </button>
+              )}
               {w.state === 'done' &&
                 !w.closed &&
                 ((w.stage !== 'verify' && !w.previous?.some((r) => r.stage === 'verify')) ||
                   w.verification === 'passed') && (
-                  <button name="close" className="btn primary">
+                  <button
+                    name="close"
+                    className={w.canReturn && w.verification === 'passed' ? 'btn' : 'btn primary'}
+                  >
                     回填并完成
                   </button>
                 )}

@@ -597,3 +597,101 @@ test('未打开工作台也能收到开发进度和审批提醒，已处理的�
   assert.equal(reports.filter((r) => r.text.includes('开发任务执行中')).length, 1)
   assert.equal(outbox.pending().length, 0)
 })
+
+test('原咨询只投影已确认的回复，不写入历史，防止跨会话、过期、改写和撤权后访问', async (t) => {
+  const { store, s, target, ask, get, post, send, close, bot, hub } = fixture()
+  t.after(close)
+  await ask({ egriTask: 'track', title: '校正格式', acceptance: '金额保留两位小数' })
+  const task = store.sessions.get(s.id)!.tasks![0].id
+  assert.equal((await get()).json().items[0].acceptance, '金额保留两位小数')
+  const { id } = (
+    await post({ op: 'draft', source: s.id, task, target, text: 'fix', epoch: '', access: '' })
+  ).json()
+  const feed = async (source = s.id) => (await get('task-followup?source=' + source)).json().items
+  const current = async () => (await get('work?id=' + id)).json().items[0].revision
+  const act = async (values: object) => post({ id, revision: await current(), ...values })
+  const finish = {
+    op: 'save',
+    close: true,
+    returnReply: true,
+    note: 'private note',
+    reply: '已核对两位小数',
+  }
+  await send()
+  assert.equal((await act(finish)).statusCode, 409)
+  assert.equal((await feed())[0].phase, 'verify')
+  await act({ op: 'next', stage: 'verify', text: 'check' })
+  await send()
+  assert.equal((await act(finish)).statusCode, 409)
+  await act({ op: 'verdict', passed: true, note: '内部验证', reply: '未确认的草稿' })
+  assert.ok(!(await get('task-followup?source=' + s.id)).body.includes('未确认的草稿'))
+  assert.equal((await act({ ...finish, reply: '/Users/example/private/notes.txt' })).statusCode, 400)
+  assert.equal((await act(finish)).statusCode, 200)
+  assert.equal((await act({ ...finish, reply: 'changed' })).statusCode, 409)
+  assert.equal((await feed())[0].response, finish.reply)
+  assert.ok(!JSON.stringify(await feed()).includes('private note'))
+  assert.ok(!JSON.stringify(store.history(s.id)).includes(finish.reply))
+  const other = hub.create(store.accounts.get('admin')!, { bot: bot.id })
+  assert.deepEqual(await feed(other.id), [])
+  store.sessions.put({ ...store.sessions.get(s.id)!, inbox: 'feishu' })
+  assert.deepEqual(await feed(), [])
+  store.sessions.put({ ...store.sessions.get(s.id)!, inbox: undefined, codeVersion: 'changed' })
+  assert.deepEqual(await feed(), [])
+})
+
+test('已读交接只跟进一次，认领幂等，阶段改变或关闭后不再催办，不额外调用模型', async (t) => {
+  const { app, store, s, target, ask, get, post, send, close, calls } = fixture()
+  t.after(close)
+  await ask({ egriTask: 'track', title: '检查金额' })
+  const task = store.sessions.get(s.id)!.tasks![0].id
+  const { id } = (
+    await post({ op: 'draft', source: s.id, task, target, text: 'fix', epoch: '', access: '' })
+  ).json()
+  const notices = async () => (await get('task-notices')).json().items
+  const mark = (n: string) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/task-notices',
+      cookies: { egri_native: store.ticket('admin') },
+      payload: { ids: [n] },
+    })
+  const policy = (minutes: number, user = 'admin') =>
+    app.inject({
+      method: 'POST',
+      url: '/api/task-notices/follow',
+      cookies: { egri_native: store.ticket(user) },
+      payload: { minutes },
+    })
+  assert.equal((await policy(15, 'secondary')).statusCode, 403)
+  assert.equal((await policy(5)).statusCode, 400)
+  assert.equal((await get('task-notices')).json().followMinutes, 60)
+  assert.equal((await policy(15)).statusCode, 200)
+  await send()
+  const original = (await notices())[0]
+  const before = Date.now()
+  assert.equal((await mark(original.id)).statusCode, 200)
+  const read = (await notices())[0]
+  assert.ok(read.read && read.remindAt >= before + 15 * 60000 && read.remindAt <= Date.now() + 15 * 60000)
+  await mark(original.id)
+  assert.equal((await notices())[0].remindAt, read.remindAt)
+  const account = store.accounts.get('admin')!
+  account.taskInbox!.follow![original.id] = Date.now() - 1
+  store.accounts.put(account)
+  const follow = (await notices())[0]
+  assert.ok(follow.again && !follow.read && follow.id !== original.id)
+  await mark(follow.id)
+  assert.equal((await notices())[0].read, true)
+  assert.equal((await notices())[0].remindAt, undefined)
+  assert.equal(Object.keys(store.accounts.get('admin')!.taskInbox!.follow!).length, 1)
+  const revision = (await get('work?id=' + id)).json().items[0].revision
+  await post({ id, revision, op: 'next', stage: 'verify', text: 'check' })
+  assert.deepEqual(await notices(), [])
+  await send()
+  const verify = (await notices())[0]
+  assert.ok(!verify.again && !verify.read)
+  await mark(verify.id)
+  await policy(0)
+  assert.equal((await notices())[0].remindAt, undefined)
+  assert.equal((await notices())[0].read, true)
+  assert.equal(calls(), 1)
+})

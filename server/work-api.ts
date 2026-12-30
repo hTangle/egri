@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Member } from '../shared.ts'
+import { privateOutput } from './bot-privacy.ts'
 import { hideLocalPaths } from './assistant-paths.ts'
 import { nativeOwner } from './runtime/http.ts'
 import { ensure, type Hub } from './hub.ts'
@@ -50,6 +51,7 @@ const input = z.discriminatedUnion('op', [
     note: z.string().trim().max(3000),
     reply: z.string().trim().max(6000),
     close: z.boolean(),
+    returnReply: z.boolean().optional(),
   }),
 ])
 export function registerWorkApi(
@@ -112,6 +114,71 @@ export function registerWorkApi(
     )
     return { ok: true }
   })
+  // This is an owner-only projection. No result is appended to messages or sent to a model.
+  function privateWeb(s: ReturnType<Hub['get']> | undefined) {
+    return (
+      !!s &&
+      s.owner === 'admin' &&
+      !s.archived &&
+      !s.inbox &&
+      !s.groupRoom &&
+      !s.groupOrigin &&
+      !s.agent &&
+      !s.replyTo &&
+      !s.links.length &&
+      !s.scheduleId &&
+      !s.code &&
+      !s.codeVersion &&
+      !s.teamSources?.length &&
+      !!s.bot &&
+      !!store.bots.get(s.bot)?.enabled &&
+      store.bots.get(s.bot)?.backend === 'personal'
+    )
+  }
+  app.get('/api/task-followup', async (req, reply) => {
+    const user = owner(req)
+    reply.header('Cache-Control', 'private, no-store')
+    const { source } = z.strictObject({ source: id }).parse(req.query)
+    const s = hub.get(user, source)
+    if (!privateWeb(s)) return { items: [] }
+    const targets = new Map(
+      runtime
+        .index()
+        .sessions.filter((t) => !t.archived)
+        .map((t) => [t.id, t]),
+    )
+    const work = store.work.all().filter((w) => w.source === source && w.state !== 'removed')
+    const linked = new Set(work.map((w) => w.task))
+    const pending = (s.tasks ?? [])
+      .filter((t) => !t.done && !t.paused && !t.origin && !linked.has(t.id))
+      .map((t) => ({
+        id: 'todo/' + t.id,
+        title: t.title,
+        phase: 'todo',
+        step: '已跟踪，可在任务中心转到开发会话',
+        at: t.updated ?? s.updated,
+      }))
+    const items = work.flatMap((w) => {
+      if (w.group || !available(store, w)) return []
+      const target = targets.get(w.target)
+      if (!target || target.links.length || w.route !== routeKey(target)) return []
+      const p = workProgress(store, w)
+      if ((p.paused && p.phase !== 'pending' && !w.closed) || (w.closed && !w.returnedAt)) return []
+      const task = s.tasks?.find((t) => t.id === w.task)
+      const warning = w.turn && runtime.taskPulse(w.target, w.turn)?.warning
+      return [
+        {
+          id: w.id,
+          title: task?.title ?? '咨询交接',
+          phase: p.phase,
+          step: warning ? '长时间没有新进展，请查看任务' : p.step,
+          at: w.returnedAt ?? w.changedAt ?? p.at,
+          response: w.closed && w.returnedAt ? w.reply : undefined,
+        },
+      ]
+    })
+    return { items: [...items, ...pending].sort((a, b) => b.at - a.at) }
+  })
   app.get('/api/work', async (req, reply) => {
     reply.header('Cache-Control', 'private, no-store')
     const user = owner(req)
@@ -154,6 +221,14 @@ export function registerWorkApi(
             ...(detail
               ? {
                   ...progress,
+                  acceptance: s?.tasks?.find((t) => t.id === w.task)?.acceptance,
+                  canReturn:
+                    privateWeb(s) &&
+                    !w.group &&
+                    !targets.get(w.target)!.archived &&
+                    !targets.get(w.target)!.links.length &&
+                    w.route === routeKey(targets.get(w.target)!),
+                  returnedAt: w.returnedAt,
                   stage: w.stage ?? 'develop',
                   verification: w.verification,
                   previous: w.previous?.map((r) => ({
@@ -385,6 +460,7 @@ export function registerWorkApi(
       const s = w.source ? hub.get(user, w.source) : undefined
       const target = runtime.detail(w.target).session
       const task = s?.tasks?.find((t) => t.id === w.task)
+      ensure(!w.returnedAt, '回复已经回填，不能修改已确认的内容', 409)
       if (a.op !== 'save') ensure(!w.closed && !task?.done, '原任务已结束', 409)
       if (a.op === 'watch') {
         if (task && s) {
@@ -475,6 +551,29 @@ export function registerWorkApi(
         hub.changed()
         return { ok: true }
       }
+      if (a.returnReply) {
+        ensure(
+          a.close &&
+            !w.closed &&
+            !task?.done &&
+            w.stage === 'verify' &&
+            w.verification === 'passed' &&
+            privateWeb(s) &&
+            !w.group &&
+            !target.archived &&
+            !target.links.length &&
+            w.route === routeKey(target),
+          '请核对验证状态和原咨询权限，仅本人未同步的网页咨询可回传',
+          409,
+        )
+        ensure(
+          a.reply &&
+            shareableText('任务回复', a.reply) &&
+            !privateOutput(a.reply, store.bots.get(w.bot)) &&
+            hideLocalPaths(a.reply, hub.personalRoots) === a.reply,
+          '请填写可分享的回复，移除本机路径和私密内容',
+        )
+      }
       if (a.close) {
         ensure(
           (w.stage !== 'verify' && !w.previous?.some((r) => r.stage === 'verify')) ||
@@ -498,6 +597,7 @@ export function registerWorkApi(
         revision: key(),
         note: a.note,
         reply: a.reply,
+        returnedAt: a.returnReply ? Date.now() : undefined,
         closed: a.close || w.closed,
       })
       hub.changed()

@@ -64,6 +64,7 @@ export async function inheritedRepositories(runtime: Runtime, rules: SharedRepos
 export async function inheritedSnapshot(
   repo: Inherited,
   version?: string,
+  branch?: string,
 ): Promise<SharedRepository | undefined> {
   const { directory } = repo
   await gitRoot(directory)
@@ -74,6 +75,12 @@ export async function inheritedSnapshot(
     )
     if (new Set(matches.map((v) => v.commit)).size !== 1) return
     return { ...access, commit: matches[0].commit, pinnedFrom: matches[0].name }
+  }
+  if (branch) {
+    const ref = (await gitRead(directory, ['symbolic-ref', '-q', 'HEAD'])).trim()
+    if (ref !== 'refs/heads/' + branch) return
+    const commit = (await gitRead(directory, ['rev-parse', '--verify', ref + '^{commit}'])).trim()
+    return { ...access, commit, pinnedFrom: 'heads/' + branch }
   }
   const commit = (await gitRead(directory, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim()
   return { ...access, commit }

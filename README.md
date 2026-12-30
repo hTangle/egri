@@ -71,6 +71,8 @@ Code access in group chats is read-only. Pin a repository to a commit or follow 
 Track follow-ups, coding tasks, approvals, verification runs, and schedules in one place. Filter by status, source, or keyword, then open a task to return to its original conversation.
 
 - **Task tracking.** Ask the assistant to remember a task and check its progress from another conversation. Pausing tracking leaves the underlying work running.
+- **Verification and replies.** Carry the acceptance criteria into a development draft. Inspect the result, start a separate verification turn, then confirm the outcome. A failed check can become a repair draft. Send a reviewed reply back to the original private web consultation without copying the development transcript.
+- **Follow-up.** See live tool counts, reported tokens and stalled runs. After you read a handoff notice, the workspace can remind you once if the same action is still pending. Choose 15 minutes, one hour (default), four hours or off in task notifications. This uses task events and a local timer with no model calls.
 - **Notifications.** See what needs your attention in the workspace. Enable private Feishu notifications for progress, failures, and results even when your browser is closed, or limit them to failures and requests for action.
 - **Schedules.** Tell the assistant what to run and when in an authorized Feishu direct message or coding thread. Use the workspace to inspect past runs, pause a schedule, or cancel it.
 - **Token usage.** Explore input and output tokens, cache hit rates, and usage trends by time, model, agent, and message source. Egri flags incomplete usage reports and counts cached tokens only once.

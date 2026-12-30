@@ -25,6 +25,10 @@ export type TaskRow = {
   partial?: boolean
   next?: number
   epoch?: string
+  acceptance?: string
+  pulse?: ReturnType<Runtime['taskPulse']>
+  recovery?: ReturnType<Runtime['taskRecovery']>
+  issue?: string
 }
 
 const waiting = (t?: RemoteSession) => !!(t?.pending || t?.awaitingAnswer)
@@ -68,11 +72,15 @@ export function listTasks(
       kind: 'work',
       title: task?.title ?? (w.group ? '群写入申请' : t.title),
       task: w.task,
+      acceptance: task?.acceptance,
       source: w.source,
       target: w.target,
       agent: t.agent,
       phase,
       paused: !w.closed && p.paused,
+      pulse: phase === 'running' && w.turn ? runtime.taskPulse(w.target, w.turn) : undefined,
+      recovery: phase === 'blocked' && w.turn ? runtime.taskRecovery(w.target, w.turn) : undefined,
+      issue: w.verification === 'failed' ? '验证未通过' : w.turn ? p.rounds.at(-1)?.issue : undefined,
       remembered: memoryFlag(hub, s, task),
       at: p.at,
       started: p.rounds.at(-1)?.started,
@@ -110,6 +118,7 @@ export function listTasks(
         task: task.id,
         kind: 'todo',
         epoch: s.codeVersion,
+        acceptance: task.acceptance,
         title: task.title,
         phase: task.done ? 'done' : 'todo',
         paused: !task.done && task.paused,
@@ -227,6 +236,12 @@ export function listTasks(
       ended: usage?.ended,
       tokens: usage?.tokens,
       partial: usage?.partial,
+      pulse:
+        phase === 'running' && t.runningTurn && !turns.has(t.runningTurn)
+          ? runtime.taskPulse(t.id, t.runningTurn)
+          : undefined,
+      recovery: phase === 'blocked' && last ? runtime.taskRecovery(t.id, String(last.job)) : undefined,
+      issue: phase === 'blocked' ? usage?.issue : undefined,
       step: queued
         ? '队列 ' + t.queuedCount + ' 条' + (t.queuePaused ? ' · 已暂停' : '')
         : phase === 'done'
@@ -238,7 +253,16 @@ export function listTasks(
     .map((r) => ({
       ...r,
       title: credential.test(r.title) ? '请在原会话核对任务' : r.title.slice(0, 240),
-      step: r.step ?? (r.paused ? nextStep.paused : nextStep[r.phase]),
+      step:
+        r.phase === 'pending'
+          ? nextStep.pending
+          : r.paused
+            ? nextStep.paused
+            : r.pulse?.warning
+              ? '长时间没有新进展，请查看执行现场'
+              : r.issue
+                ? r.issue + ' · ' + nextStep[r.phase]
+                : (r.step ?? nextStep[r.phase]),
     }))
     .sort((a, b) => b.at - a.at)
 }

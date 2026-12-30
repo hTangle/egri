@@ -114,7 +114,9 @@ try {
       assert.equal(store.work.all().length, 1)
       const work = store.work.all()[0]
       assert.ok(work.closed && work.verification === 'passed' && work.previous?.length === 1 && work.reply)
+      assert.ok(work.returnedAt)
       assert.ok(store.sessions.get(s.id)?.tasks?.[0].done)
+      assert.ok(!store.history(s.id).some((m) => m.body === work.reply))
       const usage = store.ledger.report('*').today
       assert.equal(usage.running, 0)
       assert.equal(usage.n, live ? 5 : 6)

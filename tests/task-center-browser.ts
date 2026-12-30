@@ -103,6 +103,13 @@ try {
     await text.waitFor()
     assert.match(await text.inputValue(), /验证方法/)
     await btn('任务提醒').click()
+    const follow = page.getByLabel('跟进提醒')
+    assert.equal(await follow.inputValue(), '60')
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/task-notices/follow') && r.ok()),
+      follow.selectOption('15'),
+    ])
+    await page.locator('[aria-label="跟进提醒"] option[value="15"]:checked').waitFor({ state: 'attached' })
     const mode = page.getByLabel('私聊提醒范围')
     assert.equal(await mode.inputValue(), 'off')
     await mode.selectOption('all')
@@ -118,7 +125,7 @@ try {
     .getByText(/已跟踪「/)
     .first()
     .waitFor()
-  await btn('任务中心').click()
+  await page.locator('.task-followup article > button').filter({ hasText: '待安排' }).click()
   const first = page.locator('.task-row').first()
   const search = page.getByLabel('搜索任务')
   if (!remote) {
@@ -185,7 +192,9 @@ try {
   }
   await run('verify')
   await visitNotice('开发已结束，请验证')
+  await page.locator('.work-track [aria-current="step"]').filter({ hasText: '验证' }).waitFor()
   await btn('发起验证').click()
+  assert.match(await page.getByLabel('验证要求').inputValue(), /税率/)
   await page
     .getByLabel('验证要求')
     .fill('请用 Bash 仅执行一次 python3 check.py，原样回复实际结果，不要修改文件。')
@@ -209,11 +218,23 @@ try {
   await btn('任务提醒').click()
   await page.locator('.notice-list button').filter({ hasText: '验证已通过，请核对回复' }).click()
   page.on('dialog', (d) => d.accept())
+  assert.match(await page.getByLabel('对外回复草稿').inputValue(), /税率已校正/)
+  await page.getByLabel('对外回复草稿').fill('')
   await btn('用核对结果起草回复').click()
   await page.waitForFunction(
     () => !!document.querySelector<HTMLTextAreaElement>('textarea[name=reply]')?.value,
   )
-  await btn('回填并完成').click()
+  const responseText = await page.getByLabel('对外回复草稿').inputValue()
+  await btn('回传原咨询并完成').click()
+  await page.getByText('已回填', { exact: true }).first().waitFor()
+  await btn('查看原咨询').click()
+  await page.locator('.task-response').waitFor()
+  assert.equal(await page.locator('.task-response').textContent(), responseText)
+  await page.reload()
+  await page.locator('.task-response').waitFor()
+  await page.setViewportSize({ width: 390, height: 820 })
+  assert.ok(await page.locator('.task-followup').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await page.locator('.task-followup article > button').click()
   await page.getByText('已回填', { exact: true }).first().waitFor()
   await page.setViewportSize({ width: 390, height: 820 })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)

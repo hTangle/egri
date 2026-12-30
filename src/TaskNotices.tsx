@@ -100,6 +100,8 @@ function PrivatePush({ delivery, refresh }: { delivery: TaskDelivery; refresh: (
 
 export default function TaskNotices() {
   const { go, selectRemote, notify } = useUI()
+  const [minutes, setMinutes] = useState<number>()
+  const [saving, setSaving] = useState(false)
   const [delivery, setDelivery] = useState<TaskDelivery>()
   const [items, setItems] = useState<TaskNotice[]>([])
   const [opened, open] = useState(false)
@@ -131,6 +133,7 @@ export default function TaskNotices() {
     let busy = false,
       again = false
     let known = new Set<string>()
+    let reminder: number | undefined
     let retry: number | undefined
     let stream: EventSource | undefined
     async function load() {
@@ -143,17 +146,30 @@ export default function TaskNotices() {
       try {
         const res = await fetch(path, { signal, cache: 'no-store' })
         if (res.status === 401 || res.status === 403) {
+          window.clearTimeout(reminder)
           setItems([])
           open(false)
           stream?.close()
           return
         }
         if (!res.ok) throw Error()
-        const { items: next, delivery } = (await res.json()) as {
+        const {
+          items: next,
+          delivery,
+          followMinutes,
+          serverNow,
+        } = (await res.json()) as {
+          followMinutes?: number
+          serverNow: number
           items: TaskNotice[]
           delivery?: TaskDelivery
         }
         if (signal.aborted) return
+        window.clearTimeout(reminder)
+        const due = next.reduce((t, item) => Math.min(t, item.remindAt ?? Infinity), Infinity)
+        if (Number.isFinite(due) && Number.isFinite(serverNow))
+          reminder = window.setTimeout(() => void load(), Math.max(250, due - serverNow))
+        setMinutes(followMinutes)
         setDelivery(delivery)
         setItems(next)
         ready(true)
@@ -197,7 +213,10 @@ export default function TaskNotices() {
       stream?.close()
       if (signal.aborted) return
       stream = new EventSource(path + '/events')
-      stream.onmessage = () => void load()
+      stream.onmessage = () => {
+        window.dispatchEvent(new Event('egri-task-change'))
+        void load()
+      }
       stream.onerror = () => {
         disconnect(true)
         if (stream?.readyState === EventSource.CLOSED && retry === undefined && !signal.aborted)
@@ -214,6 +233,7 @@ export default function TaskNotices() {
     window.addEventListener('pageshow', resume)
     return () => {
       controller.abort()
+      window.clearTimeout(reminder)
       window.clearTimeout(retry)
       stream?.close()
       window.removeEventListener('online', connect)
@@ -235,6 +255,23 @@ export default function TaskNotices() {
       refresh.current()
     } catch {
       notify('未能保存已读状态，请稍后再试')
+    }
+  }
+  async function follow(value: number) {
+    setSaving(true)
+    try {
+      const res = await fetch(path + '/follow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ minutes: value }),
+      })
+      if (!res.ok) throw Error()
+      setMinutes(value)
+      refresh.current()
+    } catch {
+      notify('未能保存跟进提醒，请稍后再试')
+    } finally {
+      setSaving(false)
     }
   }
   function visit(item: TaskNotice) {
@@ -310,6 +347,27 @@ export default function TaskNotices() {
                 )}
               </div>
               <small>保留最近 30 天的任务动态，已处理的审批和过期步骤会自动移除。</small>
+              {minutes !== undefined && (
+                <section className="private-push">
+                  <div className="between">
+                    <strong>助手跟进</strong>
+                    <select
+                      aria-label="跟进提醒"
+                      value={minutes}
+                      disabled={saving}
+                      onChange={(e) => void follow(Number(e.target.value))}
+                    >
+                      <option value="0">关闭</option>
+                      <option value="15">15 分钟后</option>
+                      <option value="60">1 小时后</option>
+                      <option value="240">4 小时后</option>
+                    </select>
+                  </div>
+                  <small>
+                    交接任务已读后仍待验证、核对、回复或修复时，工作台再提醒一次。更改设置会清除正在等待的跟进。
+                  </small>
+                </section>
+              )}
               {delivery && (
                 <PrivatePush
                   key={delivery.revision}

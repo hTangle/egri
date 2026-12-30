@@ -41,6 +41,7 @@ import { ThreadBar, SyncStatus, UserText, useDraft } from './ThreadUI.tsx'
 import { Badge, Brand, CopyButton, Dialog, Logo, Stats, time, useUI } from './ui.tsx'
 import { RunControls } from './SessionSettings.tsx'
 import { AssistantUsage, MemoryUsage } from './AgentMemory.tsx'
+import { TaskFollowup } from './TaskFollowup.tsx'
 import { BotActions } from './BotActions.tsx'
 import { SessionBotModel } from './BotModel.tsx'
 import { Evidence, ProjectButton } from './ProjectSources.tsx'
@@ -1002,6 +1003,14 @@ export default function Chat({
               {data.messages.map((m, index) => (
                 <Turn key={m.id} index={index} m={m} s={s} name={name} />
               ))}
+              {s.bot &&
+                !s.archived &&
+                !s.inbox &&
+                !s.groupRoom &&
+                !s.links.length &&
+                data.runtime &&
+                data.me.id === 'admin' &&
+                s.owner === 'admin' && <TaskFollowup key={s.id} source={s.id} />}
               {busy && (
                 <div className="pending">
                   <LoaderCircle size={16} className="spin" />

@@ -1,0 +1,50 @@
+.task-followup {
+  margin: 16px auto;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  min-width: 0;
+}
+.task-followup article {
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.task-followup article > button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  color: var(--brand);
+}
+.task-followup strong {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.task-followup small,
+.task-followup summary {
+  display: block;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.task-followup summary {
+  cursor: pointer;
+}
+.task-followup footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.task-response {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  margin-top: 10px;
+  max-height: 35dvh;
+  overflow: auto;
+}

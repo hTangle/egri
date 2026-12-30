@@ -23,6 +23,8 @@ import { PrivateResults, WorkLinks } from './WorkLinks.tsx'
 import { CallsPanel, Panel, usePanel } from './Operations.tsx'
 import type { TaskRow } from '../server/task-center.ts'
 import { phaseLabels } from '../server/work-progress.ts'
+import { DeadlineStatus, phases } from './RunProgress.tsx'
+import { useTaskEvents } from './task-events.ts'
 import './task-center.css'
 
 const types = {
@@ -34,7 +36,7 @@ const types = {
   schedule: ['定时任务', CalendarClock],
 } as const
 const status = (r: TaskRow) =>
-  r.phase === 'pending'
+  r.phase === 'pending' || (r.pulse?.warning && !r.paused)
     ? '待处理'
     : r.paused || r.phase === 'paused'
       ? '已暂停'
@@ -66,6 +68,48 @@ function TaskDetail({ r, reload }: { r: TaskRow; reload: () => void }) {
   }
   return (
     <div className="stack">
+      {r.pulse && !r.paused && (
+        <section className="task-pulse" data-warning={!!r.pulse.warning} aria-label="执行现场">
+          <strong>
+            {r.pulse.warning
+              ? '暂时没有新进展'
+              : r.pulse.phase === 'starting'
+                ? '任务运行中'
+                : phases[r.pulse.phase]}
+          </strong>
+          <small>
+            本轮已执行 {r.pulse.steps} 步
+            {r.pulse.tokens != null ? ' · 已上报 ' + r.pulse.tokens.toLocaleString() + ' tokens' : ''}
+            {!!r.pulse.retries && ' · 压缩重试 ' + r.pulse.retries + ' 次'}
+          </small>
+          {r.pulse.warning && r.pulse.remaining != null && <DeadlineStatus idleMs={r.pulse.remaining} />}
+          {r.pulse.warning && r.target && (
+            <button className="link" onClick={() => selectRemote(r.target!)}>
+              查看执行现场 <ArrowUpRight size={14} />
+            </button>
+          )}
+        </section>
+      )}
+      {r.recovery && (
+        <section className="task-pulse" data-warning="true">
+          <strong>{r.recovery.restart ? '服务重启时中断' : r.issue || '执行中断'} · 未自动重发</strong>
+          <small>
+            已完成 {r.recovery.completed} 步 · 失败 {r.recovery.failed} 步 · 结果未知 {r.recovery.uncertain}{' '}
+            步
+          </small>
+          {!!(r.recovery.approvals + r.recovery.questions) && (
+            <small>
+              中断时有 {r.recovery.approvals} 个审批、{r.recovery.questions} 个问题待处理
+            </small>
+          )}
+          <small>已经写入的变更可能保留，请先核对文件与执行记录。</small>
+        </section>
+      )}
+      {r.acceptance && (
+        <div className="task-goal">
+          <strong>验收标准</strong> {r.acceptance}
+        </div>
+      )}
       {r.remembered !== undefined && (
         <div className="task-recall">
           <button className="link" onClick={() => change({ remembered: !r.remembered })}>
@@ -85,7 +129,7 @@ function TaskDetail({ r, reload }: { r: TaskRow; reload: () => void }) {
           {handoff && (
             <ToDevelopment
               session={{ id: r.source!, codeVersion: r.epoch }}
-              text={r.title}
+              text={r.title + (r.acceptance ? '\n\n验收标准\n' + r.acceptance : '')}
               from="task"
               origin={r.task}
               dismiss={() => transfer(false)}
@@ -172,6 +216,7 @@ function TaskDetail({ r, reload }: { r: TaskRow; reload: () => void }) {
 export default function TaskCenter({ initial }: { initial?: string }) {
   const { data, remote, open, go } = useUI()
   const { info, error, reload } = usePanel<{ items: TaskRow[] }>('tasks')
+  useTaskEvents(reload)
   const [query, search] = useState('')
   const [kind, category] = useState('')
   const [filter, show] = useState('全部')
@@ -208,6 +253,7 @@ export default function TaskCenter({ initial }: { initial?: string }) {
     .sort(
       (a, b) =>
         Number(b.phase === 'pending') - Number(a.phase === 'pending') ||
+        Number(!!b.pulse?.warning && !b.paused) - Number(!!a.pulse?.warning && !a.paused) ||
         priority.indexOf(status(a)) - priority.indexOf(status(b)),
     )
   function clearFilters() {
@@ -217,6 +263,10 @@ export default function TaskCenter({ initial }: { initial?: string }) {
     show('全部')
   }
   const active = visible.find((r) => keyOf(r) === chosen)
+  // Follow an open detail through an automatic phase change. Manual filters clear the selection.
+  useEffect(() => {
+    if (chosen && !active && filter !== '全部' && rows.some((r) => keyOf(r) === chosen)) show('全部')
+  }, [chosen, active, filter, rows])
   const first = visible[0] && keyOf(visible[0])
   useEffect(() => {
     if (!chosen && first && window.matchMedia('(min-width: 821px)').matches) choose(first)
@@ -337,7 +387,11 @@ export default function TaskCenter({ initial }: { initial?: string }) {
                       </small>
                     </span>
                     <em data-state={status(r)}>
-                      {r.paused && r.phase !== 'pending' ? '暂停跟踪' : phaseLabels[r.phase]}
+                      {r.paused && r.phase !== 'pending'
+                        ? '暂停跟踪'
+                        : r.pulse?.warning
+                          ? '需关注'
+                          : phaseLabels[r.phase]}
                     </em>
                   </button>
                 )
