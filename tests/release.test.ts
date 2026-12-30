@@ -33,7 +33,7 @@ test('旧标签页能跨多版加载延迟资源，仅继承最近 12 版清单�
   let parent = ''
   for (let i = 1; i <= 14; i++) {
     const commit = i.toString(16).padStart(12, '0') + 'a'.repeat(28)
-    const id = 'egri-' + commit.slice(0, 12)
+    const id = (i <= 7 ? 'previous-' : 'egri-') + commit.slice(0, 12)
     const folder = join(root, 'releases', id)
     const assets = ['Manage-' + i + '.js', 'existing.css']
     mkdirSync(join(folder, 'node_modules'), { recursive: true })
@@ -42,6 +42,7 @@ test('旧标签页能跨多版加载延迟资源，仅继承最近 12 版清单�
       writeFileSync(join(folder, 'dist/assets', name), String(i))
     writeFileSync(join(folder, 'release.json'), JSON.stringify({ format: 1, id, commit, parent, assets }))
     writeFileSync(join(folder, 'release.sha256'), manifest(folder))
+    if (i === 7) assert.throws(() => verify(folder), /元数据/)
     parent = id
   }
   const dest = join(root, 'new')

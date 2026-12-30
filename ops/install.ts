@@ -63,16 +63,24 @@ export function manifest(folder: string) {
     .join('')
 }
 export function verify(folder: string) {
+  return readRelease(folder, false)
+}
+function readRelease(folder: string, assetsOnly: boolean) {
   const text = readFileSync(join(folder, 'release.sha256'), 'utf8')
   const name = basename(folder)
   if (text !== manifest(folder)) throw Error('发布清单校验失败 ' + name)
   directory(join(folder, 'node_modules'))
   const r: Release = JSON.parse(readFileSync(join(folder, 'release.json'), 'utf8'))
+  // A verified parent may predate a package rename. Follow those links only
+  // for lazy assets, never as candidates for activation or rollback.
+  const id = name.replace(/-drill$/, '')
+  const prefix = assetsOnly ? /^[a-z][a-z0-9-]{0,31}-[a-f0-9]{12}$/ : /^egri-[a-f0-9]{12}$/
   if (
     r.id !== name ||
     r.format !== 1 ||
     !/^[a-f0-9]{40}$/.test(r.commit) ||
-    name.replace(/-drill$/, '') !== 'egri-' + r.commit.slice(0, 12)
+    !prefix.test(id) ||
+    !id.endsWith('-' + r.commit.slice(0, 12))
   )
     throw Error('不支持的版本元数据')
   return r
@@ -91,7 +99,7 @@ export function retainAssets(root: string, before: Release, folder: string) {
     if (!source.parent || depth + 1 === limit) break
     const parent = join(root, 'releases', validName(source.parent))
     if (!existsSync(parent)) break
-    source = verify(directory(parent))
+    source = readRelease(directory(parent), true)
   }
 }
 // npm records the application's own name twice in v3 locks. Keep every
