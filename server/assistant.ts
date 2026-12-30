@@ -50,13 +50,9 @@ export const personalAssistant: Assistant = async (job, signal, progress = () =>
   const customIdle = timing.idleMinutes !== assistantDefaults.idleMinutes
   const timeout = new AbortController()
   const active = AbortSignal.any([signal, timeout.signal])
-  let reviewTimeout: Result['reviewTimeout']
   const deadline = executionDeadline(
     review ? 'interactive' : idleOnly ? 'idleOnly' : 'assistant',
-    (reason) => {
-      if (review) reviewTimeout = reason === 'idle' ? 'reviewIdle' : 'reviewLimit'
-      timeout.abort()
-    },
+    () => timeout.abort(),
     timing,
   )
   try {
@@ -90,13 +86,13 @@ export const personalAssistant: Assistant = async (job, signal, progress = () =>
       return {
         ...(result.usage ? { usage: result.usage } : {}),
         failure: idleOnly ? (customIdle ? 'configuredIdle' : 'assistantIdle') : 'timeout',
-        ...(reviewTimeout ? { reviewTimeout } : {}),
+        ...(review ? { reviewTimeout: 'reviewIdle' as const } : {}),
         error: idleOnly
           ? customIdle
             ? '连续 ' + timing.idleMinutes + ' 分钟没有新的模型输出或工具进展，已停止本轮，未自动重发。'
             : failureNotices.assistantIdle
-          : reviewTimeout
-            ? failureNotices[reviewTimeout]
+          : review
+            ? failureNotices.reviewIdle
             : failureNotices.timeout,
       }
     return result

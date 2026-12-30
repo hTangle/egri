@@ -4,6 +4,10 @@ Choose Claude Code, Codex, OpenCode or a trusted [ACP adapter](acp-plugins.md) w
 
 Use the default permission mode to review sensitive actions. Full access lets the CLI change files or run commands under your OS identity. Stopping a turn does not undo work already performed. Inspect the changes before resuming.
 
+## Long-running tasks
+
+Coding sessions, scheduled coding tasks and reviews have no fixed maximum duration. Egri stops a turn after 30 consecutive minutes without new model output or tool progress. New reasoning and tool argument fragments count as activity without exposing their contents. Heartbeats, retries and usage counters do not reset the timer. Active tasks can continue to consume tokens until they finish or you stop them. Approval deadlines and interactive terminal access are independent.
+
 ## Assistant permissions
 
 Open the personal assistant’s capabilities and permissions panel to check effective tool availability. The owner can configure read-only shell access, local skills, scheduling, dispatch and context limits. Shell access requires a working isolation backend. A local skill can describe an action even when execution is unavailable. The environment tool also requires an [operator plugin](integrations.md) and an explicit environment identifier in the current request.

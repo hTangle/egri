@@ -107,16 +107,12 @@ export class Turn {
       this.steps.settled
     )
   }
-  startDeadline(mode: 'interactive' | 'scheduled') {
+  startDeadline() {
     if (this.stopped || this.deadline) return
-    this.deadline = executionDeadline(mode === 'scheduled' ? 'idleOnly' : mode, (reason) => {
-      this.abort(
-        reason === 'idle'
-          ? '执行超时，连续 30 分钟未收到新的执行进展。'
-          : '执行超时，已达到单轮 2 小时上限。',
-      )
+    this.deadline = executionDeadline('interactive', () => {
+      this.abort('执行超时，连续 30 分钟未收到新的执行进展。')
     })
-    if (mode === 'scheduled') this.output.activity = this.deadline.progress
+    this.output.activity = this.deadline.progress
   }
   private update(key: string, text: string) {
     if (this.stopped || !text) return

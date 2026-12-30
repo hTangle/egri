@@ -56,7 +56,7 @@ for (const kind of [
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() })
     const review = kind === 'stalled' || kind === 'progress'
     const idleOnly = kind.startsWith('private-') || kind.startsWith('group-')
-    const succeeds = kind.endsWith('-progress')
+    const succeeds = kind === 'progress' || kind.endsWith('-progress')
     const events = succeeds
       ? [
           retry,
@@ -75,17 +75,7 @@ for (const kind of [
           retry,
           { type: 'result', result: '完成' },
         ]
-      : kind === 'progress'
-        ? Array.from({ length: 6 }, (_, i) => [
-            retry,
-            delta(
-              i % 2
-                ? { type: 'text_delta', text: 'PRIVATE_TEXT' }
-                : { type: 'thinking_delta', thinking: 'PRIVATE_THINKING' },
-            ),
-            { type: 'assistant', message: { content: [] } },
-          ]).flat()
-        : [...heartbeat, retry]
+      : [...heartbeat, retry]
     writeFileSync(
       join(dir, 'claude'),
       [
@@ -116,8 +106,7 @@ for (const kind of [
         steps.push(step)
         if (succeeds) {
           if (step === retryingModel) t.mock.timers.tick(20 * minute)
-        } else
-          t.mock.timers.tick(kind === 'progress' ? 20 * minute : review || idleOnly ? 15 * minute : minute)
+        } else t.mock.timers.tick(review || idleOnly ? 15 * minute : minute)
       },
     )
     if (succeeds) {
@@ -128,11 +117,8 @@ for (const kind of [
     }
     assert.equal(result.failure, idleOnly ? 'assistantIdle' : 'timeout')
     if (idleOnly) assert.match(result.error!, /连续 30 分钟/)
-    assert.equal(
-      result.reviewTimeout,
-      kind === 'progress' ? 'reviewLimit' : review ? 'reviewIdle' : undefined,
-    )
-    assert.equal(steps.length, kind === 'progress' ? 6 : 2)
+    assert.equal(result.reviewTimeout, review ? 'reviewIdle' : undefined)
+    assert.equal(steps.length, 2)
     assert.ok(steps.every((step) => step === retryingModel || step === '调用 Read'))
     assert.doesNotMatch(JSON.stringify(result), /PRIVATE/)
   })
@@ -144,13 +130,12 @@ test('网页咨询与私聊共用空闲计时，进展可跨越旧总时限，�
   const timing = { idleMinutes: 4 }
   const web = executionDeadline('idleOnly', (reason) => reasons.push(reason), timing)
   const coding = executionDeadline('interactive', (reason) => reasons.push(reason), timing)
-  assert.equal(coding.remaining().limitMs, 7200000)
-  assert.equal(coding.remaining().idleMs, 1800000)
-  assert.equal(web.remaining().limitMs, undefined)
+  assert.deepEqual(coding.remaining(), { idleMs: 30 * minute })
+  assert.deepEqual(web.remaining(), { idleMs: 4 * minute })
   t.mock.timers.tick(3 * minute)
-  assert.equal(web.remaining().idleMs, minute)
+  assert.equal(web.remaining()?.idleMs, minute)
   web.progress()
-  assert.equal(web.remaining().idleMs, 4 * minute)
+  assert.equal(web.remaining()?.idleMs, 4 * minute)
   t.mock.timers.tick(4 * minute - 1)
   assert.deepEqual(reasons, [])
   t.mock.timers.tick(1)

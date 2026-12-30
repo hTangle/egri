@@ -312,14 +312,12 @@ test('本机咨询识别连续无 HTTP 状态的 Claude 重试，限流与短暂
   assert.equal((await run([429])).answer, '已恢复')
 })
 
-test('MR 评审分别说明无进展和单轮超时，不输出中间内容', async (t) => {
+test('MR 评审和助手无进展时不输出中间内容', async (t) => {
   const { send, log } = fixture(t)
   const port = send.progress!({ platform: 'feishu', chat: 'owner', group: false })
   await port.render({ phase: 'reviewIdle', seconds: 1802, answer: 'PRIVATE' })
-  await port.render({ phase: 'reviewLimit', seconds: 7202, answer: 'PRIVATE' })
   await port.render({ phase: 'assistantIdle', seconds: 1811, answer: 'PRIVATE' })
-  assert.match(log[2].body, /连续 30 分钟没有新的模型输出或工具进展/)
-  assert.match(log[0].body, /连续 30 分钟/)
-  assert.match(log[1].body, /2 小时上限/)
+  assert.match(log[1].body, /连续 30 分钟没有新的模型输出或工具进展/)
+  assert.match(log[0].body, /MR 评审连续 30 分钟/)
   assert.doesNotMatch(JSON.stringify(log), /PRIVATE/)
 })

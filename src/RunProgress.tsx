@@ -86,17 +86,11 @@ export function CompactStatus({
     </div>
   )
 }
-export function DeadlineStatus({ limitMs, idleMs }: { limitMs?: number; idleMs?: number }) {
-  const idle = idleMs !== undefined && (limitMs === undefined || idleMs < limitMs)
-  const remaining = -useElapsed(-(idle ? idleMs : (limitMs ?? 0)), true)
-  const left = Math.max(0, remaining)
+export function DeadlineStatus({ idleMs }: { idleMs: number }) {
+  const left = Math.max(0, -useElapsed(-idleMs, true))
   return (
     <small className="deadline-status" data-soon={left <= 300000}>
-      {left === 0
-        ? '正在核对执行状态'
-        : idle
-          ? '若无新进展，' + duration(left) + ' 后停止'
-          : '距单轮上限 ' + duration(left)}
+      {left === 0 ? '正在核对执行状态' : '若无新进展，' + duration(left) + ' 后停止'}
     </small>
   )
 }

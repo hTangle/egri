@@ -50,7 +50,7 @@ test('网页工具持续推进可跨过半小时，重复快照、计量和空�
   out.step('lookup', { status: 'completed', output: 'ok', durationMs: 300 })
   out.phase?.('retrying')
   assert.deepEqual(detail().progress, { phase: 'retrying', elapsedMs: 87 * minute, steps: 1 })
-  assert.deepEqual(detail().deadline, { idleMs: minute, limitMs: 33 * minute })
+  assert.deepEqual(detail().deadline, { idleMs: minute })
   out.usage({ input: 100, output: 10 })
   out.delta('empty', ' ')
   out.steering?.()
@@ -69,7 +69,7 @@ test('网页工具持续推进可跨过半小时，重复快照、计量和空�
   assert.equal(runs.length, 1)
 })
 
-test('网页流式回答有进展也最多运行两小时，正在执行的工具标记为中断', async (t) => {
+test('网页流式任务越过两小时，最后一次工具进展后连续空闲 30 分钟才中断', async (t) => {
   const { send, runs, advance, detail } = fixture(t, 'codex')
   await send()
   const { out, signal } = runs[0]
@@ -78,12 +78,16 @@ test('网页流式回答有进展也最多运行两小时，正在执行的工�
     out.delta('chunk', '进展' + n)
   }
   out.step('tool', { name: '文件变更' })
-  advance(20 * minute - 1)
+  advance(20 * minute + 1)
+  assert.equal(signal.aborted, false)
+  assert.deepEqual(detail().deadline, { idleMs: 10 * minute - 1 })
+  out.activity!()
+  advance(30 * minute - 1)
   assert.equal(signal.aborted, false)
   advance(1)
   await tick()
   assert.ok(signal.aborted)
-  assert.match(detail().messages.at(-1)!.text, /2 小时上限/)
+  assert.match(detail().messages.at(-1)!.text, /连续 30 分钟/)
   assert.equal(detail().messages.find((m) => m.step)?.step?.status, 'interrupted')
 })
 
@@ -125,20 +129,25 @@ test('飞书编程话题按有效进展续期，心跳和计量不续期，超�
   assert.ok(detail().queue?.paused)
   assert.equal(runs.length, 1)
 })
-test('飞书编程话题持续执行工具也在两小时停止', async (t) => {
+test('飞书编程话题持续执行工具超过两小时，正常完成且只执行一次', async (t) => {
   const { send, runs, detail, advance } = fixture(t)
   await send('feishu')
-  const { out, signal } = runs[0]
-  for (let i = 0; i < 5; i++) {
+  const { out, signal, end } = runs[0]
+  for (let i = 0; i < 8; i++) {
     advance(20 * minute)
+    assert.equal(signal.aborted, false)
     out.step('read', { name: 'Read', output: String(i) })
   }
-  advance(20 * minute - 1)
-  assert.equal(signal.aborted, false)
-  advance(1)
+  assert.deepEqual(detail().deadline, { idleMs: 30 * minute })
+  out.step('read', { status: 'completed' })
+  out.finish('answer', '完成')
+  end()
   await tick()
-  assert.equal(signal.aborted, true)
-  assert.match(detail().messages.at(-1)!.text, /2 小时上限/)
+  advance(31 * minute)
+  assert.equal(signal.aborted, false)
+  assert.equal(detail().deadline, undefined)
+  assert.equal(detail().messages.at(-1)!.text, '完成')
+  assert.equal(runs.length, 1)
 })
 
 test('定时编程可持续超过两小时，仅在最后进展满 30 分钟时停止，未启动第二次', async (t) => {

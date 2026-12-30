@@ -99,6 +99,9 @@ try {
   assert.equal([...attempts].filter((url) => new URL(url).searchParams.has('retry')).length, 1)
   await page.unroute(resources)
   await open()
+  await dialog.getByText('查看固定限制与隐私保护', { exact: true }).click()
+  await dialog.getByText(/编程和评审不限总时长，连续 30 分钟/).waitFor()
+  await dialog.getByText('查看固定限制与隐私保护', { exact: true }).click()
   assert.equal(await page.evaluate(() => performance.timeOrigin), start)
   assert.equal(await field('Bash 超时').inputValue(), '120')
   for (const [key, value] of [

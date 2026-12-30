@@ -122,7 +122,7 @@ export function AssistantCapabilities({ bot, change }: { bot: Bot; change: (next
         <details className="capability-policy">
           <summary>查看固定限制与隐私保护</summary>
           <ul>
-            <li>交互式编程与评审单独计时，连续 30 分钟无进展或单轮达到 2 小时停止。</li>
+            <li>编程和评审不限总时长，连续 30 分钟没有新的模型输出或工具进展时停止。</li>
             <li>
               禁止使用 MCP 和直接写入。本机 Bash 命令最多 4,000 字符。单次查询的原始输出超过 512,000
               字符时会中止，请缩小查询范围。返回结果会过滤疑似凭据，回复会隐藏本机路径。

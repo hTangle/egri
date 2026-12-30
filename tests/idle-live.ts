@@ -109,7 +109,7 @@ try {
     const row = () => tasks().find((t) => t.session === id)!
     if (!id.startsWith('private:')) {
       const { deadline } = rt.detail(id)
-      assert.ok(deadline?.idleMs && deadline.limitMs === undefined)
+      assert.ok(deadline?.idleMs && !Object.hasOwn(deadline, 'limitMs'))
     }
     await until(() => row().status !== 'active')
     assert.equal(row().status, 'completed')

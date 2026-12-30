@@ -515,7 +515,7 @@ export type Result = {
   usage?: TurnUsage
   answer?: string
   error?: string
-  reviewTimeout?: 'reviewIdle' | 'reviewLimit'
+  reviewTimeout?: 'reviewIdle'
   failure?:
     | 'connection'
     | 'timeout'
@@ -1066,7 +1066,7 @@ export type TurnOutcome = {
   files?: number
 }
 export type RemoteDetail = MessagePage & {
-  deadline?: { limitMs?: number; idleMs?: number }
+  deadline?: { idleMs: number }
   outcome?: TurnOutcome
   isolatedReview?: boolean
   mergeRequests?: { repo: string; number: number; url: string }[]

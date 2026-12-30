@@ -52,7 +52,6 @@ function card(view: ReplyView, group?: boolean) {
     configuredIdle: ['长时间无进展', failureNotices.configuredIdle],
     assistantIdle: ['长时间无进展', failureNotices.assistantIdle],
     reviewIdle: ['评审无进展', failureNotices.reviewIdle],
-    reviewLimit: ['评审超时', failureNotices.reviewLimit],
     limited: ['模型服务限流', failureNotices.limited],
     image: ['图片读取失败', failureNotices.image],
   }[phase]
