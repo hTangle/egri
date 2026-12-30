@@ -260,6 +260,10 @@ export class PrivateDispatches {
     }
   }
 
+  pendingProject(directory: string) {
+    return [...this.offers.values()].some((offer) => offer.target.directory === directory)
+  }
+
   available() {
     return this.runtime.privateTargets().agents.length > 0
   }

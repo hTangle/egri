@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, Copy, Ellipsis, Folder, History, SquarePen } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, Ellipsis, Folder, History, SquarePen, Trash2 } from 'lucide-react'
 import { needsAction } from './sessions.ts'
 import type { SidebarSection } from './sessions.ts'
 import { QuickMenu } from './SessionRow.tsx'
@@ -13,6 +13,7 @@ export function ProjectBar({
   selected,
   toggle,
   create,
+  remove,
   order,
 }: {
   block: SidebarSection
@@ -20,6 +21,7 @@ export function ProjectBar({
   selected?: boolean
   toggle: () => void
   create: (section: SidebarSection, history?: boolean) => void
+  remove?: () => void
   order: RowOrder
 }) {
   const { data, copy, open } = useUI()
@@ -95,6 +97,15 @@ export function ProjectBar({
             </button>
           )}
           <MoveActions order={order} />
+          {remove && (
+            <>
+              <hr />
+              <button className="remove-project" onClick={remove}>
+                <Trash2 />
+                删除项目
+              </button>
+            </>
+          )}
         </QuickMenu>
       )}
     </div>

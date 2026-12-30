@@ -49,7 +49,7 @@ try {
     await groups.first().waitFor()
     assert.equal(await page.locator('.turns .me').count(), counts.length)
     assert.deepEqual(
-      await groups.locator('.step-toggle span').allTextContents(),
+      await groups.locator('.step-toggle span:not(.step-collapse)').allTextContents(),
       counts.map((n) => n + ' 步'),
     )
     assert.ok((await page.locator('.thread-name').innerText()).includes(title))
@@ -58,7 +58,27 @@ try {
     assert.equal(await longest.locator('.step-line').count(), 434)
     await longest.locator('.step-line').last().click()
     await longest.locator('.step-block pre').filter({ hasText: '执行结果 3/434' }).waitFor()
-    await longest.locator('.step-toggle').click()
+    const header = longest.locator('.step-toggle')
+    const stream = page.locator('.stream:has(.step-group)')
+    const inView = async () => {
+      const area = await stream.boundingBox()
+      const rect = await header.boundingBox()
+      assert.ok(
+        area && rect && rect.y >= area.y - 1 && rect.y + rect.height <= area.y + area.height + 1,
+        JSON.stringify({ area, rect }),
+      )
+    }
+    await inView()
+    await longest
+      .locator('.step-line')
+      .nth(219)
+      .evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await inView()
+    const close = await header.getByText('收起').boundingBox()
+    assert.ok(close)
+    await page.mouse.click(close.x + close.width / 2, close.y + close.height / 2)
+    await longest.locator('.step-line').first().waitFor({ state: 'detached' })
+    await inView()
     const single = groups.nth(4)
     await single.locator('.step-line').click()
     await single.locator('.step-block pre').filter({ hasText: '执行结果 5/1' }).waitFor()

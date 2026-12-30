@@ -396,6 +396,21 @@
   padding: 6px 10px;
   gap: 8px;
 }
+.turns .step-group .step-toggle[aria-expanded='true'] {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: 0 1px var(--border);
+}
+.turns .step-group .step-toggle[aria-expanded='true']:hover {
+  background: var(--wash);
+}
+.step-toggle .step-collapse {
+  margin-left: auto;
+  color: var(--brand);
+  white-space: nowrap;
+}
 .step-toggle svg:nth-child(2) {
   color: var(--brand);
 }

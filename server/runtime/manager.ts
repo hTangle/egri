@@ -109,6 +109,8 @@ type Options = {
   roots: string[]
   chooseProject?: (authorize: () => void) => Promise<{ directory?: string }>
   addProject?: (directory: string) => { directory: string }
+  removableProjects?: () => string[]
+  removeProject?: (directory: string) => void
   files: Partial<Record<NativeAgent, string>>
   run?: Execute
   snapshots?: boolean
@@ -184,6 +186,7 @@ const op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('index') }),
   z.strictObject({ op: z.literal('documentSessions'), path: z.string().refine(legacyDocument) }),
   z.strictObject({ op: z.literal('chooseProject') }),
+  z.strictObject({ op: z.literal('removeProject'), directory: z.string().min(1).max(4096), confirm: z.literal(true) }),
   z.strictObject({ op: z.literal('addProject'), directory: z.string().min(1).max(4096) }),
   z.strictObject({ op: z.literal('agents'), id: z.literal('local') }),
   z.strictObject({ op: z.literal('nativeHistory'), ...source }),
@@ -473,6 +476,7 @@ export class Runtime {
           playground: this.options.playground,
           canPickProject: !!this.options.chooseProject,
           canEnterProject: !!this.options.addProject,
+          removableProjects: this.options.removableProjects?.(),
         },
       ],
       sessions: this.sessions
@@ -620,6 +624,45 @@ export class Runtime {
       throw e
     }
   }
+  private removeProject(directory: string) {
+    this.available(directory)
+    const remove = this.options.removeProject
+    ensure(remove && this.options.removableProjects?.().includes(directory), '项目已移除或由启动配置指定', 409)
+    ensure(!this.channels?.dispatches?.pendingProject(directory), '请先处理项目的启动确认', 409)
+    const sessions = this.sessions.all().filter((s) => s.directory === directory)
+    const scheduled = new Set(
+      this.store.db
+        .prepare(
+          "SELECT json_extract(json,'$.session') AS session FROM runtime_schedules WHERE json_extract(json,'$.status') IN ('active','paused')",
+        )
+        .all()
+        .map((row) => row.session),
+    )
+    for (const s of sessions) {
+      ensure(
+        !s.thinking &&
+          !s.pending &&
+          !this.runs.has(s.id) &&
+          !this.checking.has(s.id) &&
+          !this.discovering.has(s.id) &&
+          !this.queue.get(s.id),
+        '请先等项目任务和审批结束，并处理队列',
+        409,
+      )
+      ensure(!this.store.reviewDrafts.get(s.id), '请先处理项目的审核草稿', 409)
+      ensure(!scheduled.has(s.id), '请先取消项目关联的定时任务', 409)
+      ensure(!this.channels?.links(s.id).length, '请先关闭项目会话的同步', 409)
+    }
+    // Check and unregister synchronously so a new turn cannot start between them.
+    remove(directory)
+    for (const s of sessions) {
+      this.consoles.delete(s.id)
+      void this.pool.drop(s.id)
+      this.events.emit(s.id)
+    }
+    this.store.signalTasks()
+    return { ok: true }
+  }
   private async documentSessions(path: string, authorize: () => void) {
     const checked = new Set<string>()
     const ids: string[] = []
@@ -655,6 +698,11 @@ export class Runtime {
     if (a.op === 'documentSessions') {
       ensure(!source, '请在工作台打开项目文档', 403)
       return this.documentSessions(a.path, authorize)
+    }
+    if (a.op === 'removeProject') {
+      ensure(!source && this.options.removeProject, '仅工作台所有者可移除已添加的本机项目', 403)
+      authorize()
+      return this.removeProject(a.directory)
     }
     if (a.op === 'addProject') {
       ensure(!source && this.options.addProject, '此设备未开放手动添加项目', 403)
@@ -1301,7 +1349,7 @@ export class Runtime {
       authorize()
       ensure(!this.closing, '本机服务正在关闭', 503)
       this.available(directory)
-      ensure(validRoot(directory), '项目目录已变更', 409)
+      ensure(this.options.roots.includes(directory) && validRoot(directory), '项目目录已变更', 409)
     }
     guard()
     return { target: { agent, directory, file }, guard, plugin }

@@ -1,6 +1,7 @@
 import { toolStatus as labels } from '../shared.ts'
 import { approvalSummary } from '../shared.ts'
 import { useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   ChevronRight,
   CircleCheck,
@@ -233,9 +234,18 @@ export function ExecutionSteps({
       <button
         className="step-toggle"
         aria-expanded={open}
-        onClick={() => {
-          toggle(!open)
-          if (!open) void read()
+        onClick={(event) => {
+          if (!open) {
+            toggle(true)
+            void read()
+            return
+          }
+          // Keep the collapsed summary at the pinned header's position.
+          const button = event.currentTarget
+          const stream = button.closest('.stream')
+          const top = button.getBoundingClientRect().top
+          flushSync(() => toggle(false))
+          if (stream) stream.scrollTop += button.getBoundingClientRect().top - top
         }}
       >
         <ChevronRight size={15} />
@@ -246,6 +256,7 @@ export function ExecutionSteps({
         </span>
         {running && <LoaderCircle className="spin" size={14} />}
         {!!failed && <span className="step-failed">{failed} 步未成功</span>}
+        {open && <span className="step-collapse">收起</span>}
         {!open && last && (
           <small className="step-latest">
             {running ? '正在执行' : '最近'} · {last.step?.name} {preview(last)}

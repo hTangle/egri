@@ -401,4 +401,45 @@ test('服务器目录由所有者显式添加，校验真实路径，受限启�
   assert.deepEqual(make(false).index().machines[0].roots, [first])
   const { id } = runtime.request(spawn) as { id: string }
   assert.equal(runtime.detail(id).session.directory, project)
+  assert.deepEqual(runtime.index().machines[0].removableProjects, [project])
+  const remove = { op: 'removeProject', directory: project, confirm: true }
+  assert.equal((await post('runtime', remove, guest)).statusCode, 403)
+  assert.throws(() => runtime.request({ ...remove, confirm: false }))
+  assert.throws(() => runtime.request(remove, () => {}, 'feishu'), /所有者/)
+  assert.throws(
+    () =>
+      runtime.request(remove, () => {
+        throw Error('已撤销')
+      }),
+    /已撤销/,
+  )
+  assert.throws(() => runtime.request({ ...remove, directory: first }), /启动配置/)
+  const terminal = await runtime.terminal(id, () => {})
+  assert.throws(() => runtime.request(remove), /终端/)
+  terminal.release()
+  const setBusy = store.db.prepare(
+    "UPDATE runtime_sessions SET json=json_set(json,'$.thinking',json(?)) WHERE id=?",
+  )
+  setBusy.run('true', id)
+  assert.throws(() => runtime.request(remove), /任务和审批/)
+  setBusy.run('false', id)
+  store.db
+    .prepare("INSERT INTO runtime_schedules(id,json) VALUES('test',?)")
+    .run(JSON.stringify({ id: 'test', status: 'paused', session: id }))
+  assert.throws(() => runtime.request(remove), /定时任务/)
+  store.db.prepare("DELETE FROM runtime_schedules WHERE id='test'").run()
+  runtime.request({ op: 'rename', id, title: '保留项目会话' })
+  assert.deepEqual(runtime.request(remove), { ok: true })
+  assert.throws(() => runtime.detail(id), /未注册/)
+  assert.throws(() => runtime.request(spawn), /目录不可用/)
+  assert.deepEqual(make().index().machines[0].roots, [first])
+  assert.deepEqual(runtime.privateTargets().roots, [first])
+  assert.equal(
+    runtime.index().sessions.some((s) => s.id === id),
+    false,
+  )
+  runtime.request(op)
+  assert.equal(runtime.detail(id).session.title, '保留项目会话')
+  rmSync(project, { recursive: true })
+  assert.deepEqual(runtime.request(remove), { ok: true })
 })

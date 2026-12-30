@@ -1324,6 +1324,7 @@ export class Hub {
       return
     const permissions = assistantTools(bot)
     if (!Object.values(permissions).some(Boolean)) return
+    const roots = permissions.bash ? [...this.personalRoots] : []
     const job = s.job
     const valid = () => {
       const current = this.store.sessions.get(s.id)
@@ -1335,6 +1336,7 @@ export class Hub {
         current?.job !== job ||
         current.archived ||
         current.owner !== 'admin' ||
+        roots.some((root) => !this.personalRoots?.includes(root)) ||
         current.bot !== bot.id ||
         current.scheduleId ||
         current.codeVersion ||
@@ -1364,7 +1366,7 @@ export class Hub {
     return valid()
       ? {
           question: question.body,
-          roots: permissions.bash ? [...this.personalRoots] : [],
+          roots,
           permissions,
           limits: assistantLimits(bot),
           valid,

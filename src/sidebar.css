@@ -375,6 +375,9 @@
   border-radius: 6px;
   font-size: 13px;
 }
+.side-menu .remove-project {
+  color: var(--danger);
+}
 .side-menu button:is(:hover, :focus-visible) {
   background: var(--wash);
   outline: 0;

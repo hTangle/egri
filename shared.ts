@@ -677,6 +677,7 @@ export type RemoteMachine = {
   playground?: string
   canPickProject?: boolean
   canEnterProject?: boolean
+  removableProjects?: string[]
 }
 export const queueLimit = 12
 export type FollowUp = {

@@ -58,6 +58,7 @@ export function localProjects(
 ) {
   const saved = new Records<{ id: string }>(store.db, 'chosen_projects')
   const roots = [...new Set(initial.map((p) => projectPath(p, root, home)))]
+  const startup = new Set(roots)
   if (restore)
     for (const { id } of saved.all()) {
       try {
@@ -124,5 +125,19 @@ export function localProjects(
         choosing = false
       }
     })
-  return { roots, chooseProject, addProject: restore && allowInput ? addProject : undefined }
+  // Removal only unregisters a directory. Keep native history and files intact.
+  const removableProjects = () => roots.filter((path) => !startup.has(path))
+  function removeProject(directory: string) {
+    const index = roots.indexOf(directory)
+    ensure(index >= 0 && !startup.has(directory) && saved.get(directory), '项目已移除或由启动配置指定', 409)
+    saved.delete(directory)
+    roots.splice(index, 1)
+  }
+  return {
+    roots,
+    chooseProject,
+    addProject: restore && allowInput ? addProject : undefined,
+    removableProjects,
+    removeProject,
+  }
 }

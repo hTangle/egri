@@ -269,9 +269,55 @@ try {
   await row(titles[0]).click()
   await list.waitFor({ state: 'hidden' })
   assert.equal(page.url().split('#remote/')[1], ids[0])
+  await btn('切换会话').click()
+  await list.waitFor()
+  await btn('项目操作 · notes').click()
+  page.once('dialog', async (dialog) => {
+    await dialog.dismiss()
+  })
+  await btn('删除项目').click()
+  assert.ok(runtime.index().machines[0].roots.includes(extra))
+  await btn('项目操作 · notes').click()
+  page.once('dialog', async (dialog) => {
+    assert.ok(dialog.message().includes(extra))
+    await dialog.accept()
+  })
+  await btn('删除项目').click()
+  await btn('项目操作 · notes').waitFor({ state: 'detached' })
+  assert.ok(!runtime.index().machines[0].roots.includes(extra))
+  assert.ok(existsSync(extra))
+  assert.equal(page.url().split('#remote/')[1], ids[0])
+  await page.setViewportSize({ width: 1360, height: 860 })
+  const pickNotes = async () => {
+    await btn('添加项目').click()
+    await page.waitForFunction(
+      (p) => document.querySelector<HTMLSelectElement>('#work-directory')?.value === p,
+      extra,
+    )
+  }
+  await pickNotes()
+  await btn('启动会话').click()
+  await dialog.waitFor({ state: 'detached' })
+  const noteId = page.url().split('#remote/')[1]
+  assert.equal(runtime.detail(noteId).session.directory, extra)
+  const notes = page.locator('.project-head').filter({ hasText: 'notes' })
+  await notes.hover()
+  await btn('项目操作 · notes').click()
+  page.once('dialog', async (d) => {
+    await d.accept()
+  })
+  await btn('删除项目').click()
+  await btn('项目操作 · notes').waitFor({ state: 'detached' })
+  assert.ok(!page.url().includes(noteId))
+  await pickNotes()
+  await btn('关闭').click()
+  assert.equal(runtime.detail(noteId).session.directory, extra)
+  await page.reload()
+  await notes.hover()
+  await btn('项目操作 · notes').waitFor()
   assert.deepEqual(errors, [])
   console.log(
-    '侧栏通过双栏导航、项目与置顶拖动、批量折叠、最近筛选、平台来信隔离、新建、原生历史、快捷搜索、草稿、重命名、归档恢复、刷新和窄屏检查。',
+    '侧栏通过双栏导航、项目删除与恢复、项目与置顶拖动、批量折叠、最近筛选、平台来信隔离、新建、原生历史、快捷搜索、草稿、重命名、归档恢复、刷新和窄屏检查。',
   )
 } finally {
   await browser.close()

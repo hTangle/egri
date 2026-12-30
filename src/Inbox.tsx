@@ -91,6 +91,11 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
   const recent = list.find((b) => b.key === 'bots' || b.key === 'recent')
   const projects = list.filter((b) => b !== pins && b !== recent && b.key !== 'flat')
   const byProject = prefs.layout === 'projects'
+  const removable = new Set(
+    !readOnly && data.runtime && !data.demo
+      ? remote.index?.machines.find((m) => m.id === 'local')?.removableProjects
+      : undefined,
+  )
   const scoped = byProject ? undefined : projects.find((block) => block.key === scope)
   const projectKeys = projects.map((b) => b.key)
   const orderProject = useOrder(projectKeys, prefs.projectOrder ?? [], (projectOrder) =>
@@ -189,6 +194,36 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
       pickFolder(false)
     }
   }
+  async function removeProject(block: SidebarSection) {
+    const directory = block.start?.directory
+    if (!directory || picking) return
+    const affected =
+      remote.index?.sessions.filter((s) => s.machine === 'local' && s.directory === directory) ?? []
+    if (
+      !window.confirm(
+        '从工作台删除项目「' +
+          block.title +
+          '」？\n' +
+          directory +
+          '\n\n保留磁盘文件和 ' +
+          affected.length +
+          ' 个会话的历史，重新添加原目录后可恢复。独立分享链接仍然有效。',
+      )
+    )
+      return
+    pickFolder(true)
+    try {
+      await remote.api.request('removeProject', { directory, confirm: true })
+      if (scope === block.key) setScope(undefined)
+      if (affected.some((s) => 'remote/' + s.id === active)) select('')
+      remote.refresh()
+      notify('已从工作台移除项目，文件和会话历史已保留')
+    } catch (e) {
+      notify(errorMessage(e))
+    } finally {
+      pickFolder(false)
+    }
+  }
   function rowButton(row: Entry, pinnedSection = false) {
     return (
       <SessionRow
@@ -259,6 +294,11 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
                   }
             }
             create={create}
+            remove={
+              block.start?.device === 'local' && removable.has(block.start.directory ?? '')
+                ? () => void removeProject(block)
+                : undefined
+            }
             order={orderProject(key)}
           />
         )}
