@@ -1,0 +1,191 @@
+import assert from 'node:assert/strict'
+import { realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { test, type TestContext } from 'node:test'
+import { setImmediate as tick } from 'node:timers/promises'
+import { scheduleBinding } from '../shared.ts'
+import { Store, key, secret } from '../server/store.ts'
+import { Runtime } from '../server/runtime/manager.ts'
+import type { Output } from '../server/runtime/protocol.ts'
+
+const minute = 60000
+function fixture(t: TestContext, agent: 'claude' | 'codex' | 'opencode' = 'claude') {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() })
+  const directory = realpathSync(tmpdir())
+  const store = new Store(':memory:', secret())
+  const runs: { out: Output; signal: AbortSignal; end: (reason?: string) => void }[] = []
+  const runtime = new Runtime(store, {
+    roots: [directory],
+    files: { [agent]: 'fake' },
+    run: async (_, p, out, signal) => {
+      out.native(p.nativeId ?? key())
+      return new Promise((resolve) => {
+        runs.push({ out, signal, end: resolve })
+        signal.addEventListener('abort', () => resolve('CLI 已取消'), { once: true })
+      })
+    },
+  })
+  const id = (runtime.request({ op: 'spawn', id: 'local', agent, directory }) as { id: string }).id
+  const detail = () => runtime.detail(id)
+  const send = (source?: 'feishu') =>
+    runtime.request({ op: 'send', id, text: '测试', delivery: 'queue' }, undefined, source)
+  t.after(async () => {
+    await runtime.shutdown()
+    store.db.close()
+  })
+  return { runtime, id, store, detail, send, runs, advance: (ms: number) => t.mock.timers.tick(ms) }
+}
+
+test('网页工具持续推进可跨过半小时，重复快照、计量和空白不延长空闲期限，超时后暂停排队', async (t) => {
+  const { send, runs, advance, detail } = fixture(t)
+  await send()
+  await send()
+  const { out, signal } = runs[0]
+  advance(29 * minute)
+  out.step('lookup', { name: 'Bash', input: { command: 'pwd' } })
+  advance(29 * minute)
+  assert.equal(signal.aborted, false)
+  out.step('lookup', { status: 'completed', output: 'ok' })
+  advance(29 * minute)
+  out.step('lookup', { status: 'completed', output: 'ok', durationMs: 300 })
+  out.phase?.('retrying')
+  assert.deepEqual(detail().progress, { phase: 'retrying', elapsedMs: 87 * minute, steps: 1 })
+  assert.deepEqual(detail().deadline, { idleMs: minute, limitMs: 33 * minute })
+  out.usage({ input: 100, output: 10 })
+  out.delta('empty', ' ')
+  out.steering?.()
+  advance(minute - 1)
+  assert.equal(signal.aborted, false)
+  advance(1)
+  await tick()
+  assert.ok(signal.aborted)
+  assert.match(detail().messages.at(-1)!.text, /连续 30 分钟/)
+  assert.ok(detail().interrupted)
+  assert.equal(detail().progress, undefined)
+  assert.equal(detail().deadline, undefined)
+  assert.deepEqual(detail().outcome?.steps, [{ name: 'Bash', status: 'completed' }])
+  assert.equal(detail().outcome?.elapsedMs, 88 * minute)
+  assert.ok(detail().queue?.paused)
+  assert.equal(runs.length, 1)
+})
+
+test('网页流式回答有进展也最多运行两小时，正在执行的工具标记为中断', async (t) => {
+  const { send, runs, advance, detail } = fixture(t, 'codex')
+  await send()
+  const { out, signal } = runs[0]
+  for (let n = 0; n < 5; n++) {
+    advance(20 * minute)
+    out.delta('chunk', '进展' + n)
+  }
+  out.step('tool', { name: '文件变更' })
+  advance(20 * minute - 1)
+  assert.equal(signal.aborted, false)
+  advance(1)
+  await tick()
+  assert.ok(signal.aborted)
+  assert.match(detail().messages.at(-1)!.text, /2 小时上限/)
+  assert.equal(detail().messages.find((m) => m.step)?.step?.status, 'interrupted')
+})
+
+test('审批仍为两分钟，网页审批和新答复刷新空闲计时，完成后回收时钟', async (t) => {
+  const { send, runs, advance, detail } = fixture(t, 'opencode')
+  await send()
+  const { out, signal, end } = runs[0]
+  advance(29 * minute)
+  const decisions: boolean[] = []
+  out.ask('approve', 'Edit', {}, (allow) => decisions.push(allow))
+  advance(2 * minute - 1)
+  assert.equal(detail().approvals.length, 1)
+  advance(1)
+  assert.deepEqual(decisions, [false])
+  assert.equal(signal.aborted, false)
+  out.finish('answer', '结束')
+  end()
+  await tick()
+  advance(180 * minute)
+  assert.equal(signal.aborted, false)
+  assert.equal(detail().session.thinking, false)
+})
+
+test('飞书编程话题按有效进展续期，心跳和计量不续期，超时后暂停队列', async (t) => {
+  const { send, runs, detail, advance } = fixture(t)
+  await send('feishu')
+  await send()
+  const { out, signal } = runs[0]
+  advance(29 * minute)
+  out.delta('response', '新的进展')
+  advance(29 * minute)
+  assert.equal(signal.aborted, false)
+  out.usage({ input: 123 })
+  out.phase?.('waiting')
+  advance(minute)
+  await tick()
+  assert.equal(signal.aborted, true)
+  assert.match(detail().messages.at(-1)!.text, /连续 30 分钟/)
+  assert.ok(detail().queue?.paused)
+  assert.equal(runs.length, 1)
+})
+test('飞书编程话题持续执行工具也在两小时停止', async (t) => {
+  const { send, runs, detail, advance } = fixture(t)
+  await send('feishu')
+  const { out, signal } = runs[0]
+  for (let i = 0; i < 5; i++) {
+    advance(20 * minute)
+    out.step('read', { name: 'Read', output: String(i) })
+  }
+  advance(20 * minute - 1)
+  assert.equal(signal.aborted, false)
+  advance(1)
+  await tick()
+  assert.equal(signal.aborted, true)
+  assert.match(detail().messages.at(-1)!.text, /2 小时上限/)
+})
+
+test('定时编程可持续超过两小时，仅在最后进展满 30 分钟时停止，未启动第二次', async (t) => {
+  const { store, runtime, id, runs, detail, advance } = fixture(t)
+  const quote = '每天上午 10 点帮我检查最新提交'
+  const tool = runtime.schedules.agent(
+    id,
+    scheduleBinding(detail().session),
+    key(),
+    quote,
+    'Asia/Shanghai',
+    () => {},
+  )
+  assert.ok(!tool.call({ action: 'create', text: '检查最新提交', cron: '0 10 * * *', quote }).error)
+  store.db.prepare("UPDATE runtime_schedules SET json=json_set(json,'$.next',?)").run(Date.now() - 1)
+  await runtime.schedules.tick()
+  assert.equal(runs.length, 1)
+  const { out, signal } = runs[0]
+  advance(29 * minute)
+  out.delta('progress', '在继续')
+  assert.equal(signal.aborted, false)
+  advance(29 * minute)
+  out.step('read', { name: 'Read', status: 'running' })
+  advance(29 * minute)
+  out.step('read', { status: 'completed', output: 'ok' })
+  advance(29 * minute)
+  out.activity!()
+  advance(29 * minute)
+  out.usage({ input: 50, output: 10 })
+  out.phase?.('retrying')
+  out.delta('empty', ' ')
+  assert.deepEqual(detail().deadline, { idleMs: minute })
+  assert.equal(signal.aborted, false)
+  advance(minute - 1)
+  assert.equal(signal.aborted, false)
+  advance(1)
+  await tick()
+  assert.equal(signal.aborted, true)
+  assert.match(detail().messages.at(-1)!.text, /连续 30 分钟/)
+  assert.equal(runs.length, 1)
+})
+
+test('旧版执行超时也提供核对提示，打开详情不重试', async (t) => {
+  const { send, runs, detail } = fixture(t)
+  await send()
+  runs[0].end('执行超时，已停止本轮任务')
+  await tick()
+  assert.equal(detail().interrupted, true)
+  assert.equal(runs.length, 1)
+})

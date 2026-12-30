@@ -1,0 +1,336 @@
+import { brand } from '../shared.ts'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Bell, BellRing, CircleCheck, CircleAlert } from 'lucide-react'
+import { Dialog, useUI } from './ui.tsx'
+import type { TaskDelivery } from '../server/task-push.ts'
+import type { TaskNotice } from '../server/task-notices.ts'
+import './task-notices.css'
+
+const path = '/api/task-notices'
+const systemKey = 'egri.task-notifications'
+const supported = window.isSecureContext && 'Notification' in window
+function enabled() {
+  try {
+    return supported && Notification.permission === 'granted' && localStorage.getItem(systemKey) === 'on'
+  } catch {
+    return false
+  }
+}
+
+const pushModes = { off: '关闭', attention: '仅失败和待处理', all: '进度、待处理和结果' }
+function PrivatePush({ delivery, refresh }: { delivery: TaskDelivery; refresh: () => void }) {
+  const { notify } = useUI()
+  const [mode, choose] = useState(delivery.mode)
+  const [busy, save] = useState(false)
+  async function apply() {
+    save(true)
+    try {
+      const response = await fetch(path + '/feishu', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode, revision: delivery.revision }),
+      })
+      if (response.ok) notify(mode === 'off' ? '飞书私聊提醒已关闭' : '飞书私聊提醒已开启，仅发送新动态')
+      else notify((await response.json()).error || '未能保存私聊提醒设置')
+    } catch {
+      notify('保存失败，请检查网络后重试')
+    } finally {
+      refresh()
+      save(false)
+    }
+  }
+  return (
+    <section className="private-push" aria-label="飞书私聊提醒">
+      <div className="between">
+        <strong>飞书私聊提醒</strong>
+        <small>{delivery.changed ? '已暂停' : pushModes[delivery.mode]}</small>
+      </div>
+      {delivery.changed && <small>接入或账号已变化，请核对绑定后重新开启。</small>}
+      {delivery.available ? (
+        <>
+          <small>
+            网页关闭后仍会通知本人。选择「进度、待处理和结果」会发送任务标题和结果摘录，已同步飞书的任务不重复发送。
+          </small>
+          <div className="push-choice">
+            <select
+              aria-label="私聊提醒范围"
+              value={mode}
+              disabled={busy}
+              onChange={(e) => choose(e.target.value as TaskDelivery['mode'])}
+            >
+              {Object.entries(pushModes).map(([key, title]) => (
+                <option key={key} value={key}>
+                  {title}
+                </option>
+              ))}
+            </select>
+            <button
+              className="btn primary"
+              disabled={busy || (!delivery.changed && mode === delivery.mode)}
+              onClick={apply}
+            >
+              {busy ? '保存中…' : '保存设置'}
+            </button>
+          </div>
+          {delivery.last && (
+            <small>
+              最近投递 · {new Date(delivery.last.at).toLocaleString('zh-CN')} ·{' '}
+              {delivery.last.state === 'sent'
+                ? '已送达'
+                : delivery.last.state === 'failed'
+                  ? '失败'
+                  : '未确认'}
+            </small>
+          )}
+        </>
+      ) : (
+        <>
+          <small>请在「平台接入」关联本人飞书账号，并启用自动回复的个人助手。</small>
+          {delivery.changed && (
+            <button className="link" disabled={busy} onClick={apply}>
+              关闭私聊提醒
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+export default function TaskNotices() {
+  const { go, selectRemote, notify } = useUI()
+  const [delivery, setDelivery] = useState<TaskDelivery>()
+  const [items, setItems] = useState<TaskNotice[]>([])
+  const [opened, open] = useState(false)
+  const refresh = useRef(() => {})
+  function showNotices() {
+    open(true)
+    refresh.current()
+  }
+  useEffect(() => {
+    window.addEventListener('egri:open-notices', showNotices)
+    return () => window.removeEventListener('egri:open-notices', showNotices)
+  }, [])
+  const [loaded, ready] = useState(false)
+  const [offline, disconnect] = useState(false)
+  const [system, setSystem] = useState(enabled)
+  const unread = items.filter((t) => !t.read)
+
+  useEffect(() => {
+    const title = document.title
+    if (unread.length) document.title = '(' + unread.length + ') ' + title
+    return () => {
+      document.title = title
+    }
+  }, [unread.length])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    let busy = false,
+      again = false
+    let known = new Set<string>()
+    let retry: number | undefined
+    let stream: EventSource | undefined
+    async function load() {
+      if (signal.aborted) return
+      if (busy) {
+        again = true
+        return
+      }
+      busy = true
+      try {
+        const res = await fetch(path, { signal, cache: 'no-store' })
+        if (res.status === 401 || res.status === 403) {
+          setItems([])
+          open(false)
+          stream?.close()
+          return
+        }
+        if (!res.ok) throw Error()
+        const { items: next, delivery } = (await res.json()) as {
+          items: TaskNotice[]
+          delivery?: TaskDelivery
+        }
+        if (signal.aborted) return
+        setDelivery(delivery)
+        setItems(next)
+        ready(true)
+        disconnect(false)
+        const fresh = next.filter((t) => !t.read && !known.has(t.id))
+        known = new Set(next.map((t) => t.id))
+        const latest = fresh.find((t) => t.kind !== 'done') ?? fresh[0]
+        if (!latest) return
+        if (document.hidden && enabled()) {
+          try {
+            const n = new Notification(brand.name + ' · ' + latest.label, {
+              icon: brand.icon,
+              body: '请打开工作台查看任务提醒。',
+              tag: 'egri-' + latest.id,
+            })
+            n.onclick = () => {
+              window.focus()
+              open(true)
+              n.close()
+            }
+          } catch {
+            setSystem(false)
+          }
+        }
+      } catch {
+        if (!signal.aborted) {
+          disconnect(true)
+          if (retry === undefined) retry = window.setTimeout(connect, 8000)
+        }
+      } finally {
+        busy = false
+        if (again) {
+          again = false
+          void load()
+        }
+      }
+    }
+    function connect() {
+      window.clearTimeout(retry)
+      retry = undefined
+      stream?.close()
+      if (signal.aborted) return
+      stream = new EventSource(path + '/events')
+      stream.onmessage = () => void load()
+      stream.onerror = () => {
+        disconnect(true)
+        if (stream?.readyState === EventSource.CLOSED && retry === undefined && !signal.aborted)
+          retry = window.setTimeout(connect, 8000)
+      }
+    }
+    function resume() {
+      if (!document.hidden) void load()
+    }
+    refresh.current = load
+    connect()
+    window.addEventListener('online', connect)
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('pageshow', resume)
+    return () => {
+      controller.abort()
+      window.clearTimeout(retry)
+      stream?.close()
+      window.removeEventListener('online', connect)
+      window.removeEventListener('pageshow', resume)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [])
+  async function acknowledge(rows: TaskNotice[]) {
+    try {
+      const ids = rows.map((t) => t.id)
+      for (let i = 0; i < ids.length; i += 500) {
+        const res = await fetch(path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: ids.slice(i, i + 500) }),
+        })
+        if (!res.ok) throw Error()
+      }
+      refresh.current()
+    } catch {
+      notify('未能保存已读状态，请稍后再试')
+    }
+  }
+  function visit(item: TaskNotice) {
+    if (!item.read) void acknowledge([item])
+    open(false)
+    if (item.target) selectRemote(item.target)
+    else go('tasks', item.row)
+  }
+  async function toggle() {
+    try {
+      if (!system && (await Notification.requestPermission()) !== 'granted') {
+        notify('未获系统通知权限，工作台内仍会提醒')
+        return
+      }
+      localStorage.setItem(systemKey, system ? 'off' : 'on')
+      setSystem(!system)
+    } catch {
+      notify('此浏览器无法启用系统通知')
+    }
+  }
+  return (
+    <>
+      <button
+        className="task-bell"
+        aria-label="任务提醒"
+        aria-haspopup="dialog"
+        data-hint={unread.length ? '任务提醒 · ' + unread.length + ' 条未读' : '任务提醒'}
+        onClick={showNotices}
+      >
+        {unread.length ? <BellRing size={18} /> : <Bell size={18} />}
+        {!!unread.length && <b>{unread.length > 99 ? '99+' : unread.length}</b>}
+      </button>
+      {opened &&
+        createPortal(
+          <Dialog title="任务提醒" onDismiss={() => open(false)}>
+            <div className="body stack task-notices">
+              <div className="between">
+                <b>{!loaded ? '正在读取提醒…' : unread.length ? unread.length + ' 条未读' : '暂无未读'}</b>
+                <button className="link" disabled={!unread.length} onClick={() => void acknowledge(unread)}>
+                  全部已读
+                </button>
+              </div>
+              {offline && <small role="status">提醒连接中断，正在重连…</small>}
+              <div className="notice-list">
+                {items.map((item) => {
+                  const Icon =
+                    item.kind === 'done' ? CircleCheck : item.kind === 'failed' ? CircleAlert : Bell
+                  return (
+                    <button
+                      key={item.id}
+                      data-kind={item.kind}
+                      data-read={item.read}
+                      onClick={() => visit(item)}
+                    >
+                      <Icon size={18} />
+                      <span>
+                        <strong>{item.label}</strong>
+                        <small>{item.title}</small>
+                      </span>
+                      <time>
+                        {new Date(item.at).toLocaleString('zh-CN', {
+                          month: 'numeric',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </time>
+                    </button>
+                  )
+                })}
+                {loaded && !items.length && !offline && (
+                  <p className="muted">任务完成、失败或需要你处理时，会在这里提醒。</p>
+                )}
+              </div>
+              <small>保留最近 30 天的任务动态，已处理的审批和过期步骤会自动移除。</small>
+              {delivery && (
+                <PrivatePush
+                  key={delivery.revision}
+                  delivery={delivery}
+                  refresh={() => refresh.current()}
+                />
+              )}
+              {supported ? (
+                <div className="between">
+                  <small>网页在后台时，系统通知只显示状态。</small>
+                  <button className="link" onClick={toggle}>
+                    {system ? '关闭' : '开启'}系统通知
+                  </button>
+                </div>
+              ) : (
+                <small>当前浏览器不支持系统通知。你仍可通过飞书接收提醒。</small>
+              )}
+            </div>
+          </Dialog>,
+          document.body,
+        )}
+    </>
+  )
+}

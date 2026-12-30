@@ -1,0 +1,141 @@
+/* Palette for the shell, lazy panels, dialogs and menus rendered in portals. */
+:root,
+[data-accent='jade'] {
+  --solid: #087b73;
+  --accent-bright: #61dbc7;
+}
+[data-accent='ocean'] {
+  --solid: #2561c7;
+  --accent-bright: #8dbbff;
+}
+[data-accent='iris'] {
+  --solid: #7051c8;
+  --accent-bright: #bda6ff;
+}
+[data-accent='amber'] {
+  --solid: #b14b12;
+  --accent-bright: #ffb475;
+}
+:root[data-theme] {
+  color-scheme: light;
+  --text: #192c39;
+  --ink: var(--text);
+  --muted: #586b7b;
+  --paper: #fff;
+  --surface: #f7f9fb;
+  --wash: #eef2f5;
+  --border: #e0e6eb;
+  --line-strong: #c2cdd6;
+  --danger: #b33c37;
+  --warning: #995014;
+  --success: #097556;
+  --info: #275ab7;
+  --reading-size: 15px;
+  --focus-ring: color-mix(in srgb, var(--brand) 16%, transparent);
+  --turn-gap: 26px;
+  --nav: #132b36;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --text: #e2eaf2;
+  --muted: #a2b4c4;
+  --paper: #14202b;
+  --surface: #101a24;
+  --wash: #1e2e3d;
+  --border: #2e4050;
+  --line-strong: #516273;
+  --danger: #ff9992;
+  --warning: #ffc17a;
+  --success: #66ddb6;
+  --info: #91beff;
+  --nav: #0b141d;
+  --panel-shadow: 0 3px 16px #0002;
+}
+:root[data-size='small'] {
+  --reading-size: 14px;
+}
+:root[data-size='large'] {
+  --reading-size: 17px;
+}
+:root[data-spacing='compact'] {
+  --turn-gap: 15px;
+}
+:root[data-theme],
+.accent-options [data-accent] {
+  --brand: var(--solid);
+  --solid-hover: color-mix(in srgb, var(--solid), black 14%);
+  --soft: color-mix(in srgb, var(--brand) 10%, var(--paper));
+  --accent-line: color-mix(in srgb, var(--brand) 40%, var(--border));
+  --success-soft: color-mix(in srgb, var(--success) 10%, var(--paper));
+  --warning-soft: color-mix(in srgb, var(--warning) 10%, var(--paper));
+  --info-soft: color-mix(in srgb, var(--info) 10%, var(--paper));
+  --danger-soft: color-mix(in srgb, var(--danger) 10%, var(--paper));
+  --success-line: color-mix(in srgb, var(--success) 40%, var(--border));
+  --warning-line: color-mix(in srgb, var(--warning) 40%, var(--border));
+  --info-line: color-mix(in srgb, var(--info) 40%, var(--border));
+  --danger-line: color-mix(in srgb, var(--danger) 40%, var(--border));
+  accent-color: var(--solid);
+  color: var(--text);
+}
+:root[data-theme='dark'],
+[data-theme='dark'] .accent-options [data-accent] {
+  --brand: var(--accent-bright);
+  accent-color: var(--brand);
+}
+body,
+dialog {
+  background: var(--paper);
+}
+:root[data-theme] .toast {
+  background: var(--text);
+  color: var(--paper);
+  z-index: 65;
+}
+.workspace > .toast {
+  top: auto;
+  bottom: max(16px, env(safe-area-inset-bottom));
+}
+:root[data-theme='dark'] dialog::backdrop {
+  background: #02060b9c;
+}
+:root[data-theme='dark'] img[alt='Codex'] {
+  filter: invert(1);
+}
+:root[data-theme] .mast .tabs-main button[aria-current] {
+  color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 14%, var(--nav));
+}
+.mast .preferences-open {
+  width: 36px;
+  height: 38px;
+  border-radius: 9px;
+}
+@media (min-width: 801px) {
+  .workspace .mast {
+    background: var(--nav);
+  }
+}
+@media (max-width: 800px) {
+  .mast .preferences-open:hover {
+    background: var(--wash);
+  }
+}
+@media (max-width: 398px) {
+  .workspace .mast,
+  .mast .mast-tools {
+    gap: 3px;
+  }
+  .workspace .mast {
+    padding-inline: 9px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

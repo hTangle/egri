@@ -1,0 +1,599 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { scheduleBinding } from '../shared.ts'
+import { join } from 'node:path'
+import { realpathSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { setImmediate as tick } from 'node:timers/promises'
+import { Store, secret } from '../server/store.ts'
+import { FeishuOutbox } from '../server/feishu-outbox.ts'
+import { setTimeout as delay } from 'node:timers/promises'
+import { Hub } from '../server/hub.ts'
+import { Runtime } from '../server/runtime/manager.ts'
+import { appFor } from '../server/app.ts'
+import { workProgress } from '../server/work-progress.ts'
+import { trackingForTurn } from '../server/assistant-tracking.ts'
+
+function fixture() {
+  const store = new Store(':memory:', secret())
+  const directory = realpathSync(tmpdir())
+  const hub = new Hub(store)
+  let answer = '',
+    calls = 0
+  hub.personal = async (job) => {
+    calls++
+    assert.match(job.system!, /egriTask/)
+    return { answer }
+  }
+  const runtime = new Runtime(store, {
+    roots: [directory],
+    files: { claude: 'stub' },
+    run: async (_, p, o) => {
+      o.native('task-test')
+      if (p.text === '测试审批') {
+        await tick()
+        await tick()
+        await new Promise<void>((done) =>
+          o.ask('request', 'Write', { file: 'never-publish-this-command' }, () => done()),
+        )
+      }
+      o.finish('reply', 'protected-' + p.text)
+      o.usage({ input: 32, output: 8, cacheRead: 12 })
+    },
+  })
+  const app = appFor(hub, { runtime })
+  const admin = store.accounts.get('admin')!
+  store.accounts.put({ ...admin, id: 'secondary', role: 'admin', digest: 'secondary' })
+  const bot = hub.saveBot(admin, {
+    id: '',
+    name: '个人助手',
+    enabled: true,
+    users: [],
+    prompt: '',
+    skills: [],
+    rules: [],
+    backend: 'personal',
+  })
+  const s = hub.create(admin, { bot: bot.id })
+  const target = (
+    runtime.request({ op: 'spawn', id: 'local', agent: 'claude', directory }) as { id: string }
+  ).id
+  const cookies = { egri_native: store.ticket('admin') }
+  const get = (url = 'tasks') => app.inject({ url: '/api/' + url, cookies })
+  const post = (payload: object) => app.inject({ method: 'POST', url: '/api/work', cookies, payload })
+  const ask = async (payload: object) => {
+    answer = JSON.stringify(payload)
+    hub.post(store.sessions.get(s.id)!, '请跟进任务')
+    await tick()
+    assert.equal(store.sessions.get(s.id)!.job, undefined)
+    return store.history(s.id).at(-1)?.body
+  }
+  const send = async () => {
+    const draft = runtime.detail(target).reviewDraft!
+    await runtime.request({ op: 'send', id: target, reviewRevision: draft.revision, text: draft.text })
+    await tick()
+  }
+  const close = async () => {
+    await app.close()
+    store.db.close()
+  }
+  return { hub, store, s, target, runtime, app, get, post, ask, send, close, calls: () => calls, bot }
+}
+test('任务中心仅向本人开放，跟踪动作只用该轮回答，跨会话和过期请求无效', async (t) => {
+  const { store, s, app, get, ask, calls, close } = fixture()
+  t.after(close)
+  assert.equal((await app.inject({ url: '/api/tasks' })).statusCode, 401)
+  assert.equal(
+    (await app.inject({ url: '/api/tasks', cookies: { egri_native: store.ticket('secondary') } }))
+      .statusCode,
+    403,
+  )
+  assert.match((await ask({ egriTask: 'track', title: '修复加法' }))!, /已跟踪/)
+  assert.match((await ask({ egriTask: 'track', title: '修复加法' }))!, /已在跟踪/)
+  assert.equal((await get()).json().items.length, 1)
+  assert.match((await ask({ egriTask: 'pause', ref: 1 }))!, /已暂停/)
+  assert.equal((await get()).json().items[0].paused, true)
+  const before = trackingForTurn(store, store.sessions.get(s.id)!)
+  assert.match((await ask({ egriTask: 'resume', ref: 1 }))!, /已恢复/)
+  assert.match(before.apply('{"egriTask":"pause","ref":1}', true), /未更改/)
+  assert.match((await ask({ egriTask: 'pause', ref: 1, source: 'other' }))!, /未更改/)
+  assert.equal(calls(), 5)
+  assert.equal(store.sessions.get(s.id)!.tasks![0].paused, false)
+  assert.equal(store.ledger.report('dev').today.n, 0)
+  store.sessions.put({ ...store.sessions.get(s.id)!, groupRoom: true })
+  assert.equal((await get()).json().items.length, 0)
+})
+test('咨询交接按真实轮次跟踪，失败须重修，验证通过方可回填，不复制开发正文', async (t) => {
+  const { store, s, target, ask, get, post, send, close, bot } = fixture()
+  t.after(close)
+  await ask({ egriTask: 'track', title: '修复加法' })
+  const task = store.sessions.get(s.id)!.tasks![0].id
+  const { id } = (
+    await post({ op: 'draft', source: s.id, task, target, text: 'fix', access: '', epoch: '' })
+  ).json()
+  const notices = async () => (await get('task-notices')).json().items
+  const info = async () => (await get('work?id=' + id)).json().items[0]
+  const action = async (payload: object) => post({ id, revision: (await info()).revision, ...payload })
+  assert.equal((await action({ op: 'next', stage: 'verify', text: 'test' })).statusCode, 409)
+  await send()
+  assert.equal((await get()).json().items.length, 1)
+  assert.equal((await info()).phase, 'verify')
+  assert.equal((await notices()).length, 1)
+  assert.equal((await notices())[0].label, '开发已结束，请验证')
+  assert.equal((await action({ op: 'watch', paused: true })).statusCode, 200)
+  assert.deepEqual(await notices(), [])
+  assert.equal((await action({ op: 'watch', paused: false })).statusCode, 200)
+  assert.deepEqual(await notices(), [])
+  assert.match((await ask({ egriTask: 'status' }))!, /待验证/)
+  const next = { op: 'next', id, revision: (await info()).revision, stage: 'verify', text: 'check' }
+  assert.equal((await post(next)).statusCode, 200)
+  assert.equal((await post(next)).statusCode, 409)
+  await send()
+  assert.equal((await info()).phase, 'confirm')
+  assert.equal((await notices())[0].label, '验证已结束，请核对结果')
+  assert.ok(!(await get('task-notices')).body.includes('protected-'))
+  assert.equal((await info()).result, 'protected-check')
+  assert.equal((await info()).previous[0].result, 'protected-fix')
+  const closeTask = { op: 'save', close: true, note: 'verified', reply: 'safe' }
+  assert.equal((await action(closeTask)).statusCode, 409)
+  const verdict = { op: 'verdict', passed: false, note: 'test failed', reply: '' }
+  assert.equal((await action(verdict)).statusCode, 200)
+  assert.equal((await info()).phase, 'blocked')
+  assert.equal((await notices())[0].kind, 'failed')
+  assert.equal((await action(closeTask)).statusCode, 409)
+  for (const stage of ['develop', 'verify']) {
+    assert.equal((await action({ op: 'next', stage, text: 'again-' + stage })).statusCode, 200)
+    await send()
+  }
+  assert.equal((await action({ ...verdict, note: 'passed', passed: true })).statusCode, 200)
+  assert.equal((await info()).phase, 'reply')
+  assert.equal((await notices())[0].kind, 'attention')
+  assert.equal((await action(closeTask)).statusCode, 200)
+  assert.equal((await info()).phase, 'done')
+  assert.equal((await notices())[0].kind, 'done')
+  assert.equal((await info()).previous[1].note, 'test failed')
+  assert.equal((await get()).json().items[0].tokens, 160)
+  assert.equal(store.sessions.get(s.id)!.tasks![0].done, true)
+  assert.equal(JSON.stringify(store.history(s.id)).includes('protected-'), false)
+  assert.equal((await get()).body.includes('protected-'), false)
+  store.bots.put({ ...store.bots.get(bot.id)!, enabled: false })
+  assert.equal(await info(), undefined)
+  assert.deepEqual(await notices(), [])
+  assert.equal(
+    (await get()).json().items.some((r: { id: string }) => r.id === id),
+    false,
+  )
+})
+test('重启中断或没有结算的轮次不标完成，不自动重跑，不虚报用量', async (t) => {
+  const { store, s, bot, target, close } = fixture()
+  t.after(close)
+  const w = {
+    id: 'x',
+    turn: 'missing',
+    state: 'started' as const,
+    bot: bot.id,
+    source: s.id,
+    target,
+    route: '',
+    revision: 'x',
+    created: Date.now(),
+  }
+  const p = workProgress(store, w)
+  assert.equal(p.phase, 'blocked')
+  assert.equal(p.rounds[0].tokens, undefined)
+  assert.equal(store.ledger.report('dev').today.n, 0)
+})
+
+test('压缩和恢复续接与原开发轮次合计，只压缩成功不能视为恢复成功', async (t) => {
+  const { store, close, s, target, bot } = fixture()
+  t.after(close)
+  const w = {
+    id: 'x',
+    turn: 'original',
+    state: 'started' as const,
+    bot: bot.id,
+    source: s.id,
+    target,
+    route: '',
+    revision: 'x',
+    created: Date.now(),
+  }
+  const base = { scope: 'dev', session: target, agent: 'claude' }
+  store.ledger.start({ ...base, job: 'original', source: '网页开发' })
+  store.ledger.finish('original', 'failed', { input: 12, output: 2 }, 'compact')
+  store.ledger.start({ ...base, job: 'compressed', origin: 'original', source: '压缩恢复' })
+  store.ledger.finish('compressed', 'done', { input: 15, output: 5 })
+  assert.equal(workProgress(store, w).phase, 'blocked')
+  store.ledger.start({ ...base, job: 'resume', origin: 'original', source: '恢复续接' })
+  assert.equal(workProgress(store, w).phase, 'running')
+  store.ledger.finish('resume', 'done', { input: 21, output: 1 })
+  const p = workProgress(store, w)
+  assert.equal(p.phase, 'verify')
+  assert.equal(p.rounds[0].tokens, 56)
+})
+test('定时任务跟随已有管理入口暂停和取消，读取列表没有模型调用', async (t) => {
+  const { store, target, runtime, get, close } = fixture()
+  t.after(close)
+  const tool = runtime.schedules.agent(
+    target,
+    scheduleBinding(runtime.detail(target).session),
+    'test-turn',
+    '计划任务',
+    'Asia/Shanghai',
+    () => {},
+  )
+  assert.ok(!tool.call({ action: 'create', text: '计划任务', quote: '计划任务', afterMinutes: 60 }).error)
+  const first = async () => (await get()).json().items[0]
+  assert.equal((await first()).phase, 'planned')
+  for (const action of ['pause', 'cancel']) {
+    const { id, revision } = JSON.parse(
+      String(store.db.prepare('SELECT json FROM runtime_schedules').get()?.json),
+    )
+    runtime.request({ op: 'schedule', action, id, revision })
+    if (action === 'pause') assert.equal((await first()).phase, 'paused')
+  }
+  assert.equal(await first(), undefined)
+  assert.equal(store.ledger.report('*').today.n, 0)
+})
+test('真实 SQLite 重新打开后中断的交接仍需人工跟进，审批失效且不重复执行', async (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'egri-job-restart-')))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const db = join(dir, 'tasks.sqlite'),
+    token = secret()
+  let invokes = 0
+  const start = () => {
+    const store = new Store(db, token)
+    const runtime = new Runtime(store, {
+      roots: [dir],
+      files: { claude: 'stub' },
+      run: async () => {
+        invokes++
+      },
+    })
+    const hub = new Hub(store)
+    const app = appFor(hub, { runtime })
+    return { store, hub, app, runtime }
+  }
+  const before = start()
+  try {
+    const admin = before.store.accounts.get('admin')!
+    const bot = before.hub.saveBot(admin, {
+      id: '',
+      name: '问答',
+      enabled: true,
+      users: [],
+      prompt: '',
+      skills: [],
+      rules: [],
+      backend: 'faq',
+    })
+    const s = before.hub.create(admin, { bot: bot.id })
+    const { id } = before.runtime.request({
+      op: 'spawn',
+      id: 'local',
+      agent: 'claude',
+      directory: dir,
+    }) as { id: string }
+    before.store.work.put({
+      id: 'link',
+      bot: bot.id,
+      source: s.id,
+      revision: 'rev',
+      route: '',
+      target: id,
+      turn: 'step',
+      state: 'started',
+      created: Date.now(),
+    })
+    before.store.ledger.start({
+      scope: 'dev',
+      session: id,
+      agent: 'claude',
+      job: 'step',
+      source: '网页开发',
+    })
+    before.store.db
+      .prepare(
+        "INSERT INTO runtime_approval_audit(request,session,turn,origin,digest,created) VALUES('r',?,'step','web','digest',?)",
+      )
+      .run(id, Date.now())
+    assert.equal(workProgress(before.store, before.store.work.get('link')!).phase, 'pending')
+  } finally {
+    await before.app.close()
+    before.store.db.close()
+  }
+  const after = start()
+  try {
+    const cookies = { egri_native: after.store.ticket('admin') }
+    for (let i = 0; i < 2; i++) {
+      const res = await after.app.inject({ url: '/api/tasks', cookies })
+      assert.equal(res.json().items[0].phase, 'blocked')
+      assert.equal(res.json().items.length, 1)
+    }
+    assert.equal(
+      after.store.db.prepare("SELECT result FROM runtime_approval_audit WHERE request='r'").get()?.result,
+      'closed',
+    )
+    const notices = (await after.app.inject({ url: '/api/task-notices', cookies })).json().items
+    assert.equal(notices.length, 1)
+    assert.equal(notices[0].kind, 'failed')
+    assert.equal(
+      (
+        await after.app.inject({
+          url: '/api/task-notices',
+          method: 'POST',
+          cookies,
+          payload: { ids: [notices[0].id] },
+        })
+      ).statusCode,
+      200,
+    )
+    assert.equal(invokes, 0)
+  } finally {
+    await after.app.close()
+    after.store.db.close()
+  }
+  const next = start()
+  try {
+    const cookies = { egri_native: next.store.ticket('admin') }
+    assert.equal((await next.app.inject({ url: '/api/task-notices', cookies })).json().items[0].read, true)
+  } finally {
+    await next.app.close()
+    next.store.db.close()
+  }
+})
+
+test('任务提醒只供本人读取，按实际轮次去重，批量已读不覆盖新事件', async (t) => {
+  const { store, target, app, close, get } = fixture()
+  t.after(close)
+  const url = '/api/task-notices',
+    cookies = { egri_native: store.ticket('admin') }
+  const secondary = { egri_native: store.ticket('secondary') }
+  for (const path of [url, url + '/events']) {
+    assert.equal((await app.inject({ url: path })).statusCode, 401)
+    assert.equal((await app.inject({ url: path, cookies: secondary })).statusCode, 403)
+  }
+  const finish = (job: string, state: string) => {
+    store.ledger.start({ scope: 'dev', job, session: target, agent: 'claude', source: '网页开发' })
+    store.ledger.finish(job, state)
+  }
+  const notices = async () => (await get('task-notices')).json().items
+  assert.deepEqual(await notices(), [])
+  finish('completed', 'done')
+  const a = (await notices())[0]
+  assert.ok(!a.read && a.kind === 'done' && a.target === target)
+  finish('failed', 'failed')
+  const payload = { ids: [a.id, '1'.repeat(32)] }
+  assert.equal((await app.inject({ method: 'POST', url, cookies: secondary, payload })).statusCode, 403)
+  for (let n = 0; n < 2; n++)
+    assert.equal((await app.inject({ method: 'POST', url, cookies, payload })).statusCode, 200)
+  assert.deepEqual(
+    (await notices()).map((r: { kind: string; read: boolean }) => [r.kind, r.read]),
+    [
+      ['failed', false],
+      ['done', true],
+    ],
+  )
+  assert.deepEqual(Object.keys(store.accounts.get('admin')!.taskInbox!.read), [a.id])
+  assert.ok(!(await get('state')).body.includes('taskInbox'))
+  assert.equal(store.ledger.report('dev').today.n, 2)
+})
+
+test('任务记忆跨网页咨询只读，关闭、暂停、撤销、切换助手或群聊均不召回', async (t) => {
+  const { store, bot, s, hub, app, ask, get, close } = fixture()
+  t.after(close)
+  hub.personalMemory = true
+  store.bots.put({ ...store.bots.get(bot.id)!, privateMemory: 'manual' })
+  const user = store.accounts.get('admin')!
+  const other = hub.create(user, { bot: bot.id })
+  const tracked = '修复税率问题'
+  await ask({ egriTask: 'track', title: tracked })
+  const row = (await get()).json().items[0]
+  assert.equal(row.remembered, false)
+  const change = async (body: object) =>
+    (
+      await app.inject({
+        method: 'POST',
+        url: '/api/task',
+        cookies: { egri_native: store.ticket('admin') },
+        payload: { id: s.id, task: row.id, ...body },
+      })
+    ).statusCode
+  const turn = () => trackingForTurn(store, store.sessions.get(other.id)!, hub)
+  assert.ok(!turn().instructions.includes(tracked))
+  assert.equal(await change({ remembered: true }), 200)
+  assert.ok(turn().instructions.includes(tracked))
+  assert.match(turn().apply('{"egriTask":"status","ref":1}', true), /修复税率问题.*待安排/)
+  assert.match(turn().apply('{"egriTask":"pause","ref":1}', true), /未更改/)
+  for (const fields of [
+    { groupRoom: true },
+    { links: [{ group: true }] },
+    { inbox: 'feishu' },
+    { owner: 'secondary' },
+    { bot: 'other' },
+    { teamSources: ['x'] },
+    { codeVersion: 'old' },
+  ]) {
+    assert.ok(
+      !trackingForTurn(store, { ...other, ...fields } as typeof other, hub).instructions.includes(tracked),
+    )
+  }
+  assert.equal(await change({ paused: true }), 200)
+  assert.ok(!turn().instructions.includes(tracked))
+  assert.equal(await change({ paused: false }), 200)
+  const before = turn()
+  store.bots.put({ ...store.bots.get(bot.id)!, privateMemory: 'off' })
+  assert.ok(!turn().instructions.includes(tracked))
+  assert.ok(!before.apply('{"egriTask":"status"}', true).includes(tracked))
+  assert.equal(await change({ remembered: false }), 200)
+  assert.equal(await change({ remembered: true }), 403)
+  store.bots.put({ ...store.bots.get(bot.id)!, privateMemory: 'auto' })
+  assert.ok(!turn().instructions.includes(tracked))
+  const created = trackingForTurn(store, store.sessions.get(s.id)!, hub)
+  assert.match(created.apply('{"egriTask":"track","title":"跟进账单"}', true), /已记住任务/)
+  assert.match(turn().instructions, /跟进账单/)
+  store.sessions.put({ ...store.sessions.get(s.id)!, archived: true })
+  assert.ok(!turn().instructions.includes('跟进账单'))
+})
+
+function inboxFixture() {
+  const f = fixture()
+  const { hub, bot, store, target, app, get } = f
+  const reports: { owner: string; text: string; uuid?: string }[] = []
+  let online = true
+  hub.platformBots.feishu = bot.id
+  const bind = (feishu: string) => store.accounts.put({ ...store.accounts.get('admin')!, ids: { feishu } })
+  bind('ou_owner')
+  const outbox = (hub.outbox = new FeishuOutbox(
+    store,
+    () => 'isolated',
+    () => online,
+  ))
+  hub.topicPort = () => ({
+    start: async () => assert.fail('禁止开话题'),
+    reply: async () => assert.fail('禁止在会话内发送'),
+    ownerReport: async (owner, text, uuid) => {
+      reports.push({ owner, text, uuid })
+    },
+  })
+  const status = async () => (await get('task-notices')).json().delivery
+  const set = async (mode: string, user = 'admin', revision?: string) =>
+    app.inject({
+      url: '/api/task-notices/feishu',
+      method: 'POST',
+      cookies: { egri_native: store.ticket(user) },
+      payload: { mode, revision: revision ?? (await status()).revision },
+    })
+  const finish = (job: string, source = '网页开发', state = 'done') => {
+    store.ledger.start({ scope: 'dev', job, session: target, agent: 'claude', source })
+    store.ledger.finish(job, state)
+  }
+  const flush = async () => {
+    await tick()
+    await tick()
+    await tick()
+  }
+  return {
+    ...f,
+    status,
+    set,
+    bind,
+    finish,
+    flush,
+    outbox,
+    reports,
+    network: (up: boolean) => {
+      online = up
+      outbox.wake()
+    },
+  }
+}
+test('私聊通知仅本人开启，不追发、不重复、不投递话题，离线重连复查绑定', async (t) => {
+  const { status, set, bind, finish, flush, network, outbox, store, reports, close } = inboxFixture()
+  t.after(async () => {
+    outbox.close()
+    await close()
+  })
+  const initial = await status()
+  assert.equal(initial.mode, 'off')
+  assert.equal(initial.available, true)
+  finish('old')
+  await flush()
+  assert.equal(reports.length, 0)
+  assert.equal((await set('all', 'secondary')).statusCode, 403)
+  assert.equal((await set('all')).statusCode, 200)
+  assert.equal((await set('off', 'admin', initial.revision)).statusCode, 409)
+  await delay(5)
+  finish('topic', '飞书话题')
+  finish('delegated', '私聊派发')
+  finish('one')
+  await flush()
+  assert.equal(reports.length, 1)
+  assert.equal(reports[0].owner, 'ou_owner')
+  assert.ok(reports[0].uuid)
+  assert.match(reports[0].text, /已完成/)
+  store.signalTasks()
+  await flush()
+  assert.equal(reports.length, 1)
+  network(false)
+  finish('offline')
+  await flush()
+  assert.equal(outbox.pending().length, 1)
+  network(true)
+  await flush()
+  assert.equal(reports.length, 2)
+  assert.equal((await status()).last.state, 'sent')
+  network(false)
+  finish('change')
+  await flush()
+  bind('ou_other')
+  network(true)
+  await flush()
+  assert.equal(reports.length, 2)
+  assert.equal(outbox.pending().length, 0)
+  assert.equal((await status()).changed, true)
+})
+test('任务私聊按范围投递，开发结果只摘录末次答复，不发送凭据或原始审批', async (t) => {
+  const { set, finish, flush, reports, close, runtime, target, outbox, calls } = inboxFixture()
+  t.after(async () => {
+    outbox.close()
+    await close()
+  })
+  assert.equal((await set('attention')).statusCode, 200)
+  await delay(5)
+  finish('skip')
+  finish('failed', '网页开发', 'failed')
+  await flush()
+  assert.equal(reports.length, 1)
+  assert.match(reports[0].text, /未完成/)
+  assert.equal((await set('all')).statusCode, 200)
+  await delay(5)
+  await runtime.request({ op: 'send', id: target, text: '工作台检查' })
+  await flush()
+  assert.match(reports.at(-1)!.text, /结果摘录[^]*protected-工作台检查/)
+  await runtime.request({ op: 'send', id: target, text: '查看 /home/someone/work/foo.ts 和 src/foo.ts:12' })
+  await flush()
+  assert.doesNotMatch(reports.at(-1)!.text, /someone/)
+  assert.match(reports.at(-1)!.text, /src\/foo.ts:12/)
+  await runtime.request({ op: 'send', id: target, text: '密码不可共享' })
+  await flush()
+  assert.match(reports.at(-1)!.text, /工作台查看完整结果/)
+  assert.ok(!JSON.stringify(reports).includes('密码不可共享'))
+  assert.equal(calls(), 0)
+  assert.equal(outbox.pending().length, 0)
+  assert.equal((await set('off')).statusCode, 200)
+  const count = reports.length
+  finish('later')
+  await flush()
+  assert.equal(reports.length, count)
+})
+
+test('未打开工作台也能收到开发进度和审批提醒，已处理的审批不在重连后补送', async (t) => {
+  const { set, reports, flush, runtime, target, outbox, network, close } = inboxFixture()
+  t.after(async () => {
+    outbox.close()
+    await close()
+  })
+  assert.equal((await set('all')).statusCode, 200)
+  await delay(5)
+  for (const offline of [false, true]) {
+    network(!offline)
+    await runtime.request({ op: 'send', id: target, text: '测试审批' })
+    await flush()
+    await flush()
+    const [a] = runtime.approvals(target)
+    assert.ok(a)
+    if (!offline) {
+      assert.match(reports[0].text, /开发任务执行中/)
+      assert.match(reports[1].text, /需要你审批/)
+      assert.ok(!reports[1].text.includes('never-publish'))
+    }
+    await runtime.request({ op: 'decide', id: target, request: a.id, allow: false })
+    await flush()
+    network(true)
+    await flush()
+  }
+  assert.equal(reports.filter((r) => r.text.includes('需要你审批')).length, 1)
+  assert.equal(reports.filter((r) => r.text.includes('开发任务执行中')).length, 1)
+  assert.equal(outbox.pending().length, 0)
+})

@@ -1,0 +1,156 @@
+.follow-ups {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--paper);
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.follow-head,
+.follow-head button,
+.follow-ups li,
+.follow-text,
+.follow-ups form div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.follow-head {
+  padding: 6px 12px;
+  background: var(--wash);
+  border-radius: 12px;
+  color: var(--brand);
+}
+.follow-head strong {
+  font-weight: 600;
+}
+.follow-head button {
+  min-height: 24px;
+}
+.follow-head button[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.follow-head span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.follow-head .link {
+  margin-left: auto;
+  font-size: 12px;
+}
+.follow-ups.held .follow-head {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.follow-ups p {
+  color: var(--warning);
+  padding: 5px 12px;
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.follow-ups ol {
+  margin: 0;
+  padding: 2px 9px;
+  list-style: none;
+  max-height: min(180px, 26dvh);
+  overflow: auto;
+}
+.follow-ups li {
+  padding: 3px;
+  gap: 2px;
+}
+.follow-ups li + li {
+  border-top: 1px solid var(--border);
+}
+.follow-text {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  gap: 10px;
+  line-height: 1.55;
+  min-height: 28px;
+  text-align: left;
+}
+.follow-text small {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.follow-text span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.follow-text[aria-expanded='true'] {
+  align-items: baseline;
+}
+.follow-text[aria-expanded='true'] span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.follow-ups .follow-send {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.follow-ups .follow-send:hover:not(:disabled) {
+  background: var(--soft);
+}
+.follow-ups .icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.follow-ups form {
+  width: 100%;
+}
+.follow-ups form div {
+  justify-content: end;
+}
+.follow-ups form textarea {
+  width: 100%;
+  resize: vertical;
+  font-size: 13px;
+}
+.follow-ups form .btn {
+  font-size: 12px;
+  min-height: 26px;
+  padding: 4px 10px;
+}
+.compose-bar .submit.enqueue {
+  width: auto;
+  gap: 5px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+@media (max-width: 560px) {
+  .follow-ups .follow-send {
+    min-height: 32px;
+    padding: 0 5px;
+  }
+  .follow-ups .follow-send svg {
+    display: none;
+  }
+  .follow-text {
+    gap: 5px;
+  }
+  .follow-head span {
+    display: none;
+  }
+  .follow-ups .icon {
+    width: 32px;
+    height: 32px;
+  }
+  .follow-ups ol {
+    max-height: min(156px, 25dvh);
+  }
+  .compose-bar .submit.enqueue {
+    padding: 0 8px;
+  }
+}

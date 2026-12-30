@@ -1,0 +1,53 @@
+.platform-heading,
+.platform-fields,
+.platform-buttons,
+.platform-keys {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.platform-fields {
+  align-items: flex-end;
+}
+.platform-fields label,
+.platform-keys label,
+.platform-buttons .btn {
+  min-width: 0;
+  flex: 1;
+}
+.platform-fields button {
+  min-height: 38px;
+  flex: none;
+}
+.platform-setup input,
+.platform-setup select {
+  min-width: 0;
+  width: 100%;
+}
+.platform-setup summary {
+  cursor: pointer;
+  color: var(--brand);
+  font-size: 13px;
+}
+.platform-setup details p {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 9px 0;
+}
+.platform-setup .danger {
+  color: var(--danger);
+}
+.platform-setup small {
+  color: var(--muted);
+  line-height: 1.55;
+}
+@media (max-width: 540px) {
+  .platform-keys {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .platform-buttons .btn {
+    padding: 0 6px;
+  }
+}

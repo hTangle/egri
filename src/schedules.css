@@ -1,0 +1,102 @@
+.schedules .between > strong {
+  margin-right: auto;
+}
+.schedules .between {
+  gap: 8px;
+}
+.schedules small,
+.schedule-context {
+  display: block;
+  line-height: 1.6;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.schedules .schedule-empty {
+  padding: 30px 0;
+  display: grid;
+  justify-items: center;
+  gap: 13px;
+  text-align: center;
+}
+.schedule-empty p {
+  margin: 0;
+  color: var(--muted);
+}
+.schedule-empty svg {
+  color: var(--brand);
+}
+.schedule-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
+  gap: 10px;
+}
+.schedules :is(select, textarea, input) {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.schedule-card {
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 15px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.schedule-card .between span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.schedule-card .between span[data-active='true'] {
+  color: var(--brand);
+}
+.schedule-card .link {
+  text-align: left;
+  justify-content: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.schedule-card .link svg {
+  flex: none;
+}
+.schedule-card summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+}
+.schedule-text {
+  max-height: 150px;
+  white-space: pre-wrap;
+  overflow: auto;
+  font-size: 14px;
+}
+.schedule-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 9px;
+}
+.schedule-actions button {
+  gap: 5px;
+  border-radius: 7px;
+  padding: 5px 7px;
+}
+.schedule-actions svg {
+  width: 14px;
+  height: 14px;
+}
+.schedule-actions button:hover {
+  background: var(--wash);
+}
+.schedule-actions button:last-child {
+  margin-left: auto;
+  color: var(--danger);
+}
+@media (max-width: 540px) {
+  .schedules :is(select, input, textarea) {
+    font-size: 16px;
+  }
+}

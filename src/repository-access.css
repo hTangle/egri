@@ -1,0 +1,91 @@
+.repo-list,
+.repo-item,
+.repo-editor {
+  min-width: 0;
+}
+.repo-list {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.repo-list:empty {
+  display: none;
+}
+.repo-item + .repo-item {
+  border-top: 1px solid var(--border);
+}
+.repo-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 10px;
+  font-size: 13px;
+  text-align: left;
+  background: transparent;
+}
+.repo-row:hover,
+.repo-row[aria-expanded='true'] {
+  background: var(--wash);
+}
+.repo-row strong {
+  flex: 1;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.repo-row span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.repo-row .visible {
+  color: var(--brand);
+  font-weight: 600;
+}
+.repo-editor {
+  padding: 10px 14px 14px;
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+.repo-path,
+.repo-members label {
+  overflow-wrap: anywhere;
+}
+.repo-editor .icon {
+  height: 24px;
+  width: 24px;
+}
+.repo-members {
+  display: grid;
+  gap: 8px;
+  max-height: 162px;
+  overflow: auto;
+}
+.repo-editor [role='alert'] {
+  color: var(--warning);
+}
+.repo-note {
+  display: flex;
+  gap: 6px;
+}
+.repo-note svg {
+  margin-top: 3px;
+  flex: none;
+}
+.repo-editor > *,
+.repo-editor label,
+.repo-editor select {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.repo-editor select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.repo-remotes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

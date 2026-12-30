@@ -1,0 +1,124 @@
+.peer-thread {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.peer-thread header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.peer-thread header .link {
+  margin-left: auto;
+}
+.peer-history {
+  overflow: auto;
+  flex: 1;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  padding: 20px;
+}
+.peer-history section,
+.peer-thread footer {
+  width: min(100%, 900px);
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.peer-history article {
+  margin-block: 18px;
+  white-space: pre-wrap;
+}
+.peer-history article[data-role='user'] {
+  padding: 12px 16px;
+  background: var(--soft);
+  border-radius: 14px 4px 14px 14px;
+  margin-left: auto;
+  max-width: 85%;
+  width: fit-content;
+}
+.peer-history article[data-role='agent'] {
+  white-space: normal;
+}
+.peer-history article[data-role='error'] {
+  color: var(--warning);
+}
+.peer-history article[data-role='tool'] {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.peer-thread footer {
+  padding: 10px 18px 18px;
+  overflow: auto;
+  max-height: 55%;
+  display: grid;
+  gap: 10px;
+}
+.peer-compose,
+.peer-approval {
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  box-shadow: 0 3px 16px #14334409;
+}
+.peer-compose textarea {
+  resize: vertical;
+  width: 100%;
+  border: none;
+  outline: none;
+  min-height: 65px;
+  font: inherit;
+  box-shadow: none;
+}
+.peer-compose:focus-within {
+  border-color: var(--brand);
+}
+.peer-compose small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--brand);
+}
+.peer-approval {
+  background: var(--wash);
+}
+.peer-approval pre {
+  max-height: 22vh;
+  overflow: auto;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 650px) {
+  .peer-thread header {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .peer-thread footer {
+    padding: 8px;
+  }
+  .peer-compose {
+    padding: 9px;
+  }
+  .peer-history {
+    padding: 14px;
+  }
+}
+
+.peer-byline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.peer-byline time {
+  font-size: 12px;
+  color: var(--muted);
+}
+.peer-byline span {
+  color: var(--brand);
+  font-size: 12px;
+}

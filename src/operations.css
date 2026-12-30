@@ -1,0 +1,72 @@
+.ops {
+  margin: 12px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ops .records-list {
+  padding: 14px;
+  max-height: 65vh;
+  overflow: auto;
+}
+.ops .records-head,
+.ops-controls,
+.ops .between {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ops .records-head {
+  justify-content: space-between;
+}
+.ops-item {
+  border-top: 1px solid var(--border);
+  padding: 10px 0;
+}
+.ops small,
+.ops-item p {
+  color: var(--muted);
+  line-height: 1.65;
+  margin: 5px 0;
+}
+.ops-summary {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+}
+.ops input,
+.ops select {
+  min-width: 0;
+  max-width: 100%;
+}
+.ops summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 600;
+}
+.ops textarea {
+  min-height: 90px;
+  resize: vertical;
+  width: 100%;
+}
+.ops pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 230px;
+  overflow: auto;
+}
+
+.analysis-count {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.analysis-count progress {
+  flex: 1;
+  min-width: 40px;
+  height: 7px;
+  accent-color: var(--accent, var(--brand));
+}

@@ -1,0 +1,175 @@
+.bot-tabs button {
+  white-space: nowrap;
+  min-width: 0;
+  padding: 0 2px;
+}
+.bot-tabs button:last-child {
+  flex: 1.5;
+}
+.memory-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.memory-body .group {
+  display: grid;
+  gap: 12px;
+}
+.memory-body .group input {
+  margin-top: 7px;
+}
+.memory-body .between {
+  gap: 10px;
+}
+.memory-body small,
+.memory-usage {
+  color: var(--muted);
+  font-size: 12px;
+}
+.memory-tools,
+.memory-tip strong,
+.memory-usage .link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.memory-tip {
+  background: var(--wash);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.memory-usage {
+  margin: 6px 0;
+}
+.memory-usage .memory-tip {
+  margin-top: 6px;
+}
+.memory-activity {
+  margin-bottom: 8px;
+  max-height: 30vh;
+  overflow: auto;
+}
+.memory-activity .between {
+  gap: 6px;
+}
+.memory-activity .icon {
+  margin-left: auto;
+}
+.group-review textarea {
+  padding: 8px;
+  resize: vertical;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+@media (max-width: 420px) {
+  .bot-tabs button {
+    font-size: 11px;
+  }
+  .memory-body .group select {
+    min-width: 0;
+  }
+}
+.assistant-usage {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.7;
+}
+.assistant-usage summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.assistant-usage summary:hover {
+  color: var(--ink);
+}
+
+.memory-reviews article {
+  border-top: 1px solid var(--border);
+  padding: 8px 0 4px;
+}
+.memory-reviews dl {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 6px 0 10px;
+}
+.memory-reviews dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.memory-reviews dd {
+  margin: 2px 0 0;
+}
+.memory-reviews .memory-tools {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+@media (max-width: 520px) {
+  .memory-reviews dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}
+
+.memory-scope,
+.memory-scope label,
+.memory-scope button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.memory-scope {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+.memory-scope select {
+  padding: 3px 4px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font-size: inherit;
+  width: auto;
+  cursor: pointer;
+}
+.memory-scope button {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.private-skill {
+  margin-top: 10px;
+}
+.private-skill .memory-tools {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.private-skill textarea {
+  resize: vertical;
+}
+.relation-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.relation-fields small {
+  grid-column: 1/-1;
+}
+.memory-body .group .check input {
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .relation-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

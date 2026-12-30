@@ -1,0 +1,105 @@
+import type { Store } from './store.ts'
+import type { Work } from './work.ts'
+
+export const stageNames = { develop: '开发', verify: '验证' } as const
+export const nextStep = {
+  draft: '打开开发会话，核对草稿后发送',
+  queued: '等待前一轮结束',
+  running: '查看执行进度',
+  pending: '处理审批或回答问题',
+  blocked: '核对上轮结果再继续',
+  verify: '请发起验证或记录人工核对结果',
+  confirm: '核实验证结论，运行结束不代表验证通过',
+  reply: '起草回复，核对后回填',
+  done: '已回填',
+  paused: '已暂停跟踪，执行不受影响',
+  todo: '可转到开发会话',
+  planned: '查看下次执行时间',
+} as const
+export type Phase = keyof typeof nextStep
+export const phaseLabels: Record<Phase, string> = {
+  draft: '待发送',
+  queued: '已排队',
+  running: '执行中',
+  pending: '等我处理',
+  blocked: '需跟进',
+  verify: '待验证',
+  confirm: '待确认验证',
+  reply: '待回复',
+  done: '已完成',
+  paused: '已暂停',
+  todo: '待安排',
+  planned: '已安排',
+}
+
+// A turn's job ID and its recovery origin are stable, even if a later turn
+// changes the title, model or result of the session.
+export function workProgress(store: Store, w: Work) {
+  const rounds = [
+    ...(w.previous ?? []),
+    ...(w.turn ? [{ turn: w.turn, stage: w.stage ?? ('develop' as const) }] : []),
+  ]
+  const rows = rounds.map(({ turn, stage }) => ({ turn, stage, ...turnUsage(store, w.target, turn) }))
+  const last = w.turn ? rows.at(-1) : undefined
+  const state = last?.state ?? w.state
+  const task =
+    w.task && w.source ? store.sessions.get(w.source)?.tasks?.find((t) => t.id === w.task) : undefined
+  let phase: Phase
+  if (w.closed) phase = 'done'
+  else if (state === 'draft' || state === 'queued') phase = state
+  else if (state === 'running')
+    phase = store.db
+      .prepare('SELECT 1 FROM runtime_approval_audit WHERE session=? AND turn=? AND result IS NULL')
+      .get(w.target, w.turn!)
+      ? 'pending'
+      : 'running'
+  else if (state !== 'done' || w.verification === 'failed') phase = 'blocked'
+  else if (w.verification === 'passed') phase = 'reply'
+  else phase = w.stage === 'verify' ? 'confirm' : 'verify'
+  const paused = !!(task?.paused ?? w.paused)
+  return {
+    phase,
+    paused,
+    rounds: rows,
+    state,
+    step: nextStep[phase],
+    at: last?.ended ?? last?.started ?? w.created,
+  }
+}
+
+export function turnUsage(store: Store, target: string, turn: string) {
+  const row = store.db
+    .prepare(
+      `SELECT state,started,ended,reason,input+output tokens,cached FROM calls WHERE session=? AND job=?`,
+    )
+    .get(target, turn)
+  // A successful compression alone is not completion. Only a continuation
+  // belonging to this exact turn may supersede its original failure.
+  const recovery =
+    row?.reason === 'compact'
+      ? store.db
+          .prepare(
+            "SELECT state,ended,source FROM calls WHERE session=? AND origin=? AND source IN ('压缩恢复','恢复续接') ORDER BY started DESC,rowid DESC LIMIT 1",
+          )
+          .get(target, turn)
+      : undefined
+  const final =
+    recovery && (recovery.source === '恢复续接' || recovery.state === 'running') ? recovery : row
+  const totals =
+    row?.reason !== 'compact'
+      ? { tokens: row?.tokens, cached: row?.cached, missing: row?.tokens == null }
+      : store.db
+          .prepare(
+            `SELECT sum(input+output) tokens, count(*)-count(input+output) missing,
+ sum(cached) cached FROM calls WHERE session=? AND (job=? OR origin=?)`,
+          )
+          .get(target, turn, turn)
+  return {
+    state: String(final?.state ?? 'interrupted'),
+    started: row ? Number(row.started) : undefined,
+    ended: final?.ended ? Number(final.ended) : undefined,
+    tokens: totals?.tokens == null ? undefined : Number(totals.tokens),
+    partial: !!totals?.missing,
+    cached: totals?.cached == null ? undefined : Number(totals.cached),
+  }
+}

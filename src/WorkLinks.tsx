@@ -1,0 +1,454 @@
+import { PageState } from './PageState.tsx'
+import { WorkSteps, type Progress } from './WorkSteps.tsx'
+import { useState } from 'react'
+import { usePanel } from './Operations.tsx'
+import { useUI } from './ui.tsx'
+
+type Link = Progress & {
+  writer?: string
+  backend: string
+  id: string
+  revision: string
+  title: string
+  origin: string
+  targetTitle: string
+  state: string
+  created: number
+  closed?: boolean
+  target: string
+  source?: string
+  answer?: string
+  turn?: string
+  approvals: { result?: string; source?: string }[]
+  note?: string
+  reply?: string
+  result?: string
+}
+const states: Record<string, string> = {
+  draft: '待本人提交',
+  queued: '已排队',
+  running: '开发中',
+  done: '待核对结果',
+  denied: '审批被拒绝',
+  interrupted: '已中断',
+  failed: '未完成',
+  removed: '已移除',
+}
+const approval: Record<string, string> = {
+  allowed: '允许',
+  rejected: '拒绝',
+  expired: '过期',
+  closed: '失效',
+}
+type Dispatch = {
+  report?: string
+  batch?: string
+  completed?: number
+  total?: number
+  agent?: string
+  waiting?: string[]
+  after?: string[]
+  prior?: string[]
+  canRetry?: boolean
+  canStop?: boolean
+  hasAnswer: boolean
+  id: string
+  target: string
+  title: string
+  created: number
+  state: string
+  answer?: string
+}
+export function PrivateResults({ source, initial = '' }: { source: string; initial?: string }) {
+  const { selectRemote, data, act } = useUI()
+  const [changing, change] = useState(false)
+  const [task, choose] = useState(initial)
+  const { info, error, reload } = usePanel<{ items: Dispatch[] }>(
+    'private-results?' +
+      new URLSearchParams({ source, ...(task ? { task } : {}), revision: String(data.revision) }),
+  )
+  async function control(item: Dispatch, action: 'retry' | 'stop') {
+    if (changing) return
+    change(true)
+    try {
+      await act('private-results', { source, task: item.id, target: item.target, action })
+      reload()
+    } finally {
+      change(false)
+    }
+  }
+  const status = (r: Dispatch) =>
+    r.waiting?.length && r.state === 'running'
+      ? '等待 ' + r.waiting.join('、') + ' 完成'
+      : r.state === 'done'
+        ? r.hasAnswer
+          ? '查看完整结果'
+          : '查看开发会话'
+        : r.state === 'running'
+          ? '分析中'
+          : (states[r.state] ?? '已结束')
+  const progress = (r: Dispatch) =>
+    r.total ? (
+      <span className="analysis-count">
+        <progress max={r.total} value={r.completed} aria-label="已结束分工" /> {r.completed}/{r.total}{' '}
+        项已结束
+      </span>
+    ) : null
+  return (
+    <section className="stack">
+      <div className="between">
+        <strong>本人飞书派发</strong>
+        <button className="link" type="button" onClick={reload}>
+          刷新
+        </button>
+      </div>
+      {task && !initial && (
+        <button type="button" className="link" onClick={() => choose('')}>
+          全部派发
+        </button>
+      )}
+      {error ? (
+        <PageState kind="error" title={error} action={reload} />
+      ) : !info ? (
+        <PageState title="正在读取派发…" />
+      ) : !info.items.length ? (
+        <PageState kind="empty" title="暂无可查看的派发" />
+      ) : (
+        info.items.map((r) =>
+          task ? (
+            <div key={r.id} className="stack">
+              <button className="link" type="button" onClick={() => selectRemote(r.target)}>
+                {r.title} · 打开开发会话
+              </button>
+              {r.batch && (
+                <>
+                  {progress(r)}
+                  <div className="between">
+                    <strong>{status(r)}</strong>
+                    {r.canStop && (
+                      <button type="button" disabled={changing} onClick={() => control(r, 'stop')}>
+                        取消这项分析
+                      </button>
+                    )}
+                    {r.canRetry && (
+                      <button type="button" disabled={changing} onClick={() => control(r, 'retry')}>
+                        只重试这一项
+                      </button>
+                    )}
+                  </div>
+                  {r.after?.length ? <small>复核 {r.after.join('、')} 的结论</small> : null}
+                  {r.canRetry && <small>重新核对本组快照，单独计量。结果仅在工作台更新。</small>}
+                  {r.prior?.map((s, i) => (
+                    <button key={s} type="button" className="link" onClick={() => selectRemote(s)}>
+                      查看第 {i + 1} 次尝试
+                    </button>
+                  ))}
+                </>
+              )}
+              {r.batch &&
+                (r.report ? (
+                  <details open className="stack">
+                    <summary>并行分析汇总</summary>
+                    <pre
+                      style={{
+                        whiteSpace: 'pre-wrap',
+                        overflowWrap: 'anywhere',
+                        maxHeight: '36vh',
+                        overflow: 'auto',
+                      }}
+                    >
+                      {r.report}
+                    </pre>
+                  </details>
+                ) : (
+                  <small>分工完成且权限有效时可查看汇总。</small>
+                ))}
+              {r.batch && <strong>本项结果</strong>}
+              {r.state === 'running' ? (
+                <small>打开开发会话可查看实时输出和工具调用。</small>
+              ) : r.answer ? (
+                <pre
+                  style={{
+                    whiteSpace: 'pre-wrap',
+                    overflowWrap: 'anywhere',
+                    maxHeight: '45vh',
+                    overflow: 'auto',
+                  }}
+                >
+                  {r.answer}
+                </pre>
+              ) : (
+                <small>暂无可安全展示的完整答复，请在开发会话核对。</small>
+              )}
+            </div>
+          ) : (
+            <button key={r.id} type="button" className="record-item" onClick={() => choose(r.id)}>
+              <span className="grow" style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
+                {r.batch && r.id === r.batch && progress(r)}
+                {r.title}
+                <small>
+                  {new Date(r.created).toLocaleString()} · {status(r)}
+                </small>
+              </span>
+            </button>
+          ),
+        )
+      )}
+    </section>
+  )
+}
+export function WorkLinks({
+  source,
+  initial = '',
+  updated,
+}: {
+  source?: string
+  initial?: string
+  updated?: () => void
+}) {
+  const { act, select, selectRemote, notify, copy, data } = useUI()
+  const [pending, filter] = useState(false)
+  const [chosen, choose] = useState(initial)
+  const [writing, write] = useState(false)
+  const { info, error, reload } = usePanel<{ items: Link[] }>(
+    'work?' +
+      new URLSearchParams({
+        ...(source ? { revision: String(data.revision) } : {}),
+        ...(source ? { source } : {}),
+        ...(chosen ? { id: chosen } : {}),
+      }),
+  )
+  const w = info?.items[0]
+  return (
+    <>
+      <div className="between">
+        {initial ? (
+          <small>任务交接 · 仅本人可见</small>
+        ) : chosen ? (
+          <button className="link" onClick={() => choose('')}>
+            返回任务列表
+          </button>
+        ) : (
+          <small>仅本人可见 · 最近转交的任务在前</small>
+        )}
+        {!chosen && (
+          <button type="button" className="link" aria-pressed={pending} onClick={() => filter(!pending)}>
+            {pending ? '全部交接' : '仅看待办'}
+          </button>
+        )}
+        <button className="link" onClick={reload}>
+          刷新
+        </button>
+      </div>
+      {error ? (
+        <PageState kind="error" title={error} action={reload} />
+      ) : !info ? (
+        <PageState title="正在读取交接记录…" />
+      ) : !w ? (
+        <PageState kind="empty" title="暂无交接记录" />
+      ) : !chosen ? (
+        pending && !info.items.some((r) => !r.closed && r.state !== 'removed') ? (
+          <p>没有待回填的任务</p>
+        ) : (
+          info.items
+            .filter((r) => !pending || (!r.closed && r.state !== 'removed'))
+            .map((r) => (
+              <button key={r.id} className="record-item" onClick={() => choose(r.id)}>
+                <span className="grow">
+                  <strong>{r.title}</strong>
+                  <p>
+                    {r.origin} → {r.targetTitle} · {new Date(r.created).toLocaleDateString()}
+                  </p>
+                </span>
+                <span>{r.closed ? '已回填' : states[r.state]}</span>
+              </button>
+            ))
+        )
+      ) : (
+        <div className="stack">
+          <strong>
+            {w.title} · {w.closed ? '已回填' : states[w.state]}
+          </strong>
+          <div className="ops-controls">
+            {w.source && (
+              <button className="link" onClick={() => select(w.source!)}>
+                查看原咨询{w.answer ? ' #' + w.answer.slice(0, 8) : ''}
+              </button>
+            )}
+            <button className="link" onClick={() => selectRemote(w.target)}>
+              查看开发会话 · {w.targetTitle}
+            </button>
+          </div>
+          <WorkSteps
+            key={w.revision}
+            w={w}
+            reload={() => {
+              reload()
+              updated?.()
+            }}
+          />
+          {w.turn && (
+            <small>
+              轮次 #{w.turn.slice(0, 8)} ·{' '}
+              {w.approvals.length
+                ? '审批 ' +
+                  w.approvals
+                    .map(
+                      (a) =>
+                        (a.source?.startsWith('feishu') ? '飞书' : a.source === 'web' ? '网页' : '') +
+                        (a.result ? (approval[a.result] ?? '已关闭') : '等待中'),
+                    )
+                    .join('、')
+                : '没有人工审批'}
+            </small>
+          )}
+          {w.result && (
+            <details>
+              <summary>查看本轮最后答复</summary>
+              <pre>{w.result}</pre>
+            </details>
+          )}
+          <form
+            key={w.revision}
+            className="stack"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              const f = new FormData(e.currentTarget)
+              const button = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('name')
+              const close = button === 'close'
+              if (button === 'pass' || button === 'fail') {
+                if (!String(f.get('note') ?? '').trim()) return notify('请先填写核对结果')
+                if (
+                  await act('work', {
+                    op: 'verdict',
+                    id: w.id,
+                    revision: w.revision,
+                    passed: button === 'pass',
+                    note: f.get('note'),
+                    reply: f.get('reply'),
+                  })
+                ) {
+                  reload()
+                  updated?.()
+                }
+                return
+              }
+              if (close && !confirm('确认已核对本轮结果，并将关联的待办标为完成？')) return
+              if (
+                await act('work', {
+                  op: 'save',
+                  id: w.id,
+                  revision: w.revision,
+                  note: f.get('note'),
+                  reply: f.get('reply'),
+                  close,
+                })
+              ) {
+                updated?.()
+                notify(close ? '已回填任务' : '已保存到本机')
+                reload()
+              }
+            }}
+          >
+            <label>
+              核对结果
+              <textarea
+                name="note"
+                defaultValue={w.note}
+                maxLength={3000}
+                placeholder="记录改动、验证结果或仍需跟进的事项"
+              />
+            </label>
+            {!w.closed && w.stage === 'verify' && w.state === 'done' && (
+              <div className="ops-controls">
+                <button className="btn" name="pass">
+                  确认验证通过
+                </button>
+                <button className="btn" name="fail">
+                  验证未通过
+                </button>
+              </div>
+            )}
+            <label>
+              对外回复草稿
+              <textarea
+                name="reply"
+                defaultValue={w.reply}
+                maxLength={6000}
+                placeholder="仅填写可以对外分享的信息"
+              />
+            </label>
+            <small>
+              结果和草稿仅保存在本机交接记录，不会自动发送给模型。复制后请核对接收人，自行决定是否发送。
+            </small>
+            <div className="ops-controls">
+              {w.writer && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={writing}
+                  onClick={async (e) => {
+                    const form = e.currentTarget.form!
+                    const note = String(new FormData(form).get('note') ?? '').trim()
+                    const reply = form.elements.namedItem('reply') as HTMLTextAreaElement
+                    const prev = reply.value
+                    if (!note) return notify('请先填写可对外分享的核对结果')
+                    if (
+                      !confirm(
+                        '仅将核对结果交给 ' +
+                          w.writer +
+                          ' 起草回复？将发起一次模型任务，替换当前回复草稿，不会直接发出。',
+                      )
+                    )
+                      return
+                    write(true)
+                    try {
+                      const result = await act('work-reply', {
+                        id: w.id,
+                        revision: w.revision,
+                        note,
+                        writer: w.writer,
+                        backend: w.backend,
+                      })
+                      if (result?.response && form.isConnected) {
+                        if (reply.value !== prev || String(new FormData(form).get('note')).trim() !== note)
+                          return notify('内容已更新，已保留手动修改')
+                        reply.value = result.response
+                        notify('已起草，请核对后保存')
+                      }
+                    } finally {
+                      write(false)
+                    }
+                  }}
+                >
+                  {writing ? '起草中…' : '用核对结果起草回复'}
+                </button>
+              )}
+              <button className="btn">保存草稿</button>
+              {w.state === 'done' &&
+                !w.closed &&
+                ((w.stage !== 'verify' && !w.previous?.some((r) => r.stage === 'verify')) ||
+                  w.verification === 'passed') && (
+                  <button name="close" className="btn primary">
+                    回填并完成
+                  </button>
+                )}
+              <button
+                type="button"
+                className="link"
+                onClick={(e) => {
+                  const f = new FormData(e.currentTarget.form!)
+                  const reply = String(f.get('reply') || '').trim()
+                  if (reply) void copy(reply)
+                  else notify('请先填写回复草稿')
+                }}
+              >
+                复制回复
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
+  )
+}

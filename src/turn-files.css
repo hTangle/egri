@@ -1,0 +1,47 @@
+.turn-files {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.turn-files p {
+  line-height: 1.65;
+}
+.turn-files h4 {
+  margin: 18px 0 8px;
+  font-size: 13px;
+}
+.turn-files .turn-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 10px 4px;
+  width: 100%;
+  border-bottom: 1px solid #82969e33;
+}
+.turn-files .turn-file span {
+  flex: 1;
+  min-width: 0;
+}
+.turn-files .turn-file:hover {
+  background: #82969e16;
+}
+.turn-files pre {
+  font-size: 12px;
+  line-height: 1.65;
+  max-height: 50vh;
+  overflow: auto;
+  padding: 12px;
+  background: #82969e0d;
+  border-radius: 8px;
+}
+.turn-files pre span {
+  display: block;
+  min-width: 100%;
+  width: max-content;
+}
+.turn-files .added {
+  background: #21a7681c;
+}
+.turn-files .removed {
+  background: #e9534421;
+}

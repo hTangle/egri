@@ -1,0 +1,316 @@
+.workspace .turns {
+  gap: var(--turn-gap);
+  padding-top: min(30px, 4vh);
+}
+.turns .me .bubble {
+  background: var(--soft);
+  color: var(--text);
+  font-size: var(--reading-size);
+  line-height: 1.7;
+  padding: 11px 16px;
+}
+.turns .sender {
+  font: inherit;
+  gap: 9px;
+}
+.turns .sender .icon,
+.md .code-bar button {
+  height: 30px;
+  min-width: 30px;
+}
+.turns .assistant .answer {
+  padding-top: 0;
+}
+.turns .md {
+  font-size: var(--reading-size);
+  line-height: 1.8;
+}
+.md > :not(:last-child) {
+  margin-bottom: 0.8em;
+}
+.md :is(h1, h2, h3, h4) {
+  line-height: 1.55;
+  letter-spacing: 0;
+  color: var(--text);
+  font-weight: 650;
+}
+.md :is(h1, h2, h3, h4):not(:first-child) {
+  margin-top: 1.2em;
+}
+.md h1 {
+  font-size: 1.35em;
+}
+.md h2 {
+  font-size: 1.2em;
+}
+.md h3 {
+  font-size: 1.09em;
+}
+.md h4 {
+  font-size: 1em;
+}
+.md :is(ul, ol) {
+  margin-block-start: 0.3em;
+  margin-block-end: 0.45em;
+  padding-left: 1.55em;
+}
+.md li + li {
+  margin-top: 0.22em;
+}
+.md li::marker {
+  color: var(--muted);
+}
+.md blockquote {
+  margin: 0;
+  padding: 0.45em 1em;
+  border-left: 3px solid var(--accent-line);
+  background: var(--surface);
+  border-radius: 0 7px 7px 0;
+  color: var(--muted);
+}
+.md hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1.25em 0;
+}
+.md a {
+  text-underline-offset: 3px;
+  text-decoration-color: var(--accent-line);
+}
+.md a:hover {
+  text-decoration-color: currentColor;
+}
+.md table {
+  max-width: 100%;
+  font-size: 0.94em;
+  line-height: 1.6;
+}
+.md th,
+.md td {
+  padding: 0.5em 0.85em;
+  min-width: 5em;
+  vertical-align: top;
+}
+.md th {
+  background: var(--wash);
+  font-weight: 600;
+}
+.md tbody tr:nth-child(even) {
+  background: var(--surface);
+}
+.md code {
+  font-size: 0.91em;
+}
+.md .code-sample {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 10px;
+  max-width: 100%;
+}
+.md .code-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px 4px 14px;
+  background: var(--wash);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+.code-bar span {
+  font: 600 12px var(--mono);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-right: auto;
+}
+.code-bar button {
+  padding: 0 7px;
+  gap: 5px;
+  border-radius: 6px;
+}
+.code-bar button:hover,
+.code-bar button[aria-pressed='true'] {
+  color: var(--brand);
+  background: var(--paper);
+}
+.md .code-sample pre {
+  margin: 0;
+  background: none;
+  line-height: 1.65;
+  border: none;
+  border-radius: 0;
+  tab-size: 2;
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+}
+.code-sample pre[data-wrap='true'] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.md .code-sample pre:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: -2px;
+}
+.turns .pending {
+  color: var(--brand);
+  font-size: 13px;
+}
+@media (max-width: 800px) {
+  .turns .me {
+    max-width: 92%;
+  }
+  .turns .me .bubble {
+    padding: 10px 13px;
+  }
+  .turns .sender .icon,
+  .md .code-bar button {
+    min-height: 36px;
+    min-width: 36px;
+  }
+  .turns .assistant .answer {
+    padding-inline-start: 0;
+  }
+  .turns .md {
+    margin-top: 5px;
+  }
+  .md .code-sample pre {
+    padding: 11px;
+  }
+}
+@media (max-height: 540px) {
+  .workspace .composer textarea {
+    min-height: 36px;
+  }
+  .workspace .turns {
+    gap: min(16px, var(--turn-gap));
+  }
+}
+
+.turns :is(.question-card, .review-card) {
+  margin: 0;
+  scroll-margin-top: 12px;
+  min-width: 0;
+  outline-offset: 2px;
+}
+.turns :is(.question-card, .review-card):focus-visible {
+  outline: 2px solid var(--brand);
+}
+.turns .review-card {
+  background: var(--paper);
+  border-color: var(--warning-line);
+  border-top: 3px solid var(--warning);
+  box-shadow: var(--panel-shadow);
+}
+.turns .review-card small {
+  font-size: 12.5px;
+  font-family: inherit;
+  line-height: 1.65;
+  margin-top: 6px;
+}
+.review-card .review-label code {
+  max-width: 42%;
+  overflow-wrap: anywhere;
+}
+.review-card .review-buttons {
+  flex-wrap: wrap;
+}
+.review-buttons span,
+.question-heading small {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 12px;
+  margin-right: auto;
+}
+.question-heading small,
+.question-actions .link {
+  margin-left: auto;
+}
+.question-actions .link {
+  margin: 0 auto 0 0;
+}
+.turns .review-buttons .btn,
+.turns .question-actions .btn {
+  min-height: 38px;
+}
+.turns :is(.question-card, .review-card) [role='alert'] {
+  font-size: 13px;
+  color: var(--danger);
+  margin-top: 10px;
+}
+.compose-wrap .jump-review {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 7px;
+  background: var(--warning-soft);
+  padding: 7px 12px;
+  color: var(--warning);
+  border-radius: 9px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.jump-review strong {
+  font-weight: 500;
+  display: flex;
+  margin-left: auto;
+  align-items: center;
+  gap: 5px;
+}
+@media (max-width: 650px) {
+  .turns :is(.review-card, .question-card) {
+    padding: 13px;
+  }
+  .turns .review-buttons .btn,
+  .turns .question-actions .btn {
+    min-height: 43px;
+    flex: 1;
+    padding-inline: 8px;
+  }
+  .review-buttons span {
+    flex-basis: 100%;
+  }
+  .turns .question-actions,
+  .turns .question-heading {
+    flex-wrap: wrap;
+  }
+  .turns .question-actions .link {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+  .compose-wrap .jump-review {
+    min-height: 38px;
+  }
+  .turns .command-block {
+    padding: 9px;
+    gap: 4px;
+  }
+}
+
+.review-card .request-description {
+  margin: 10px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.review-card .command-block pre {
+  unicode-bidi: plaintext;
+}
+.review-card .command-block pre:focus-visible {
+  outline: 1px solid #a4bbbf;
+  outline-offset: 2px;
+}
+
+.md .project-image {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+  cursor: zoom-in;
+}
+.project-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}

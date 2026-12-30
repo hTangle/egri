@@ -1,0 +1,378 @@
+import { PageState } from './PageState.tsx'
+import { useState, useEffect, type ReactNode } from 'react'
+import { useUI } from './ui.tsx'
+import './operations.css'
+
+export function usePanel<T>(url: string) {
+  const [seq, bump] = useState(0)
+  const [data, set] = useState<{ url: string; body: T }>()
+  const [error, fail] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    fail('')
+    fetch('/api/' + url, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw Error()
+        const body = await res.json()
+        if (!controller.signal.aborted) set({ url, body })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          set(undefined)
+          fail('未能读取记录，请重试')
+        }
+      })
+    return () => controller.abort()
+  }, [url, seq])
+  return { info: data?.url === url ? data.body : undefined, error, reload: () => bump((n) => n + 1) }
+}
+export function Panel({ title, children }: { title: string; children: ReactNode }) {
+  const [expanded, show] = useState(false)
+  return (
+    <section className="platform-records ops">
+      <button className="records-head" aria-expanded={expanded} onClick={() => show(!expanded)}>
+        {title}
+        <span>{expanded ? '收起' : '展开'}</span>
+      </button>
+      {expanded && <div className="records-list stack">{children}</div>}
+    </section>
+  )
+}
+type Recovery = {
+  log: { id: string; kind: string; detail: string; time: number }[]
+  entries: { key: string; session: string; text: string; images: number; time: number }[]
+  pending: { kind: string; part: number; failures: number; time: number }[]
+}
+const stamp = (t: number) =>
+  new Date(t).toLocaleString('zh-CN', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+export function RecoveryPanel() {
+  const { info, reload, error } = usePanel<Recovery>('recovery')
+  const { act, notify } = useUI()
+  async function decide(key: string, allow: boolean) {
+    if (allow && !confirm('按当前会话权限提交这条消息并回复到原私聊或话题？开发指令可能修改文件。')) return
+    if (await act('recovery', { key, allow })) notify(allow ? '已交回原会话处理' : '已忽略')
+    reload()
+  }
+  return (
+    <>
+      <div className="between">
+        <span>最近 24 小时 · 超过 10 分钟或含图片的补收消息需本人确认</span>
+        <button className="link" onClick={reload}>
+          刷新
+        </button>
+      </div>
+      {error ? (
+        <PageState kind="error" title={error} action={reload} />
+      ) : !info ? (
+        <PageState title="正在读取记录…" />
+      ) : (
+        <>
+          {!info.entries.length && <PageState kind="empty" title="没有待确认的消息" />}
+          {info.entries.map((e) => (
+            <div key={e.key} className="ops-item">
+              <small>
+                {stamp(e.time)} · {e.session.length === 36 ? '编程话题' : '本人私聊'} #
+                {e.session.slice(0, 8)} {e.images ? ' · ' + e.images + ' 张图片' : ''}
+              </small>
+              <p>{e.text}</p>
+              <div className="ops-controls">
+                <button className="btn" onClick={() => decide(e.key, false)}>
+                  忽略
+                </button>
+                <button className="btn primary" onClick={() => decide(e.key, true)}>
+                  确认处理
+                </button>
+              </div>
+            </div>
+          ))}
+          {info.pending.map((p, i) => (
+            <p key={i}>
+              待投递 · {stamp(p.time)} · 已确认 {p.part} 段 · 失败 {p.failures} 次
+            </p>
+          ))}
+          {info.log.map((l) => (
+            <div className="between" key={l.id}>
+              <small>
+                {stamp(l.time)} · {l.kind}
+              </small>
+              <span>{l.detail}</span>
+            </div>
+          ))}
+        </>
+      )}
+    </>
+  )
+}
+
+type Totals = {
+  n: number
+  input: number
+  output: number
+  cached: number
+  measured: number
+  priced: number
+  usd: number
+  running: number
+  cacheReports: number
+}
+type Limits = { tokens: number; daily: number; burst: number; usd: number; paused: boolean }
+type Data = {
+  today: Totals
+  month: Totals
+  limits: Limits
+  version: string
+  models: string[]
+  alerts: { scope: string; stamp: number; alert: string }[]
+  rows: {
+    id: string
+    scope: string
+    source: string
+    job: string
+    origin?: string
+    session: string
+    agent: string
+    started: number
+    ended?: number
+    state: string
+    model: string
+    input?: number
+    output?: number
+    cached?: number
+    usd?: number
+    retry: number
+    retries?: number
+    reason?: string
+  }[]
+}
+const money = (n?: number) => (n == null ? '费用未知' : '$' + Number(n.toPrecision(5)))
+const states: Record<string, string> = {
+  done: '完成',
+  interrupted: '已中断',
+  failed: '失败',
+  running: '运行中',
+  denied: '已拒绝',
+}
+function Summary({ period, t }: { period: string; t: Totals }) {
+  return (
+    <div className="ops-item">
+      <strong>
+        {period} · {t.n} 次 {t.running > 0 && ' · ' + t.running + ' 项运行中'}
+      </strong>
+      <p>
+        输入 {t.input.toLocaleString()} · 输出 {t.output.toLocaleString()} Tokens{' '}
+        {t.measured < t.n && '（' + (t.n - t.measured) + ' 次用量不完整）'}
+      </p>
+      <span>
+        缓存命中 {t.input && t.cacheReports === t.n ? Math.round((t.cached / t.input) * 100) + '%' : '未知'}{' '}
+        · {t.priced ? money(t.usd) : '费用未知'} {t.priced < t.n && '（' + (t.n - t.priced) + ' 次未计价）'}
+      </span>
+    </div>
+  )
+}
+export function CallsPanel() {
+  const { data, act, notify, selectRemote } = useUI()
+  const [scope, setScope] = useState('*'),
+    [source, setSource] = useState(''),
+    [model, setModel] = useState(''),
+    [session, setSession] = useState('')
+  const { info, reload, error } = usePanel<Data>(
+    'calls?' + new URLSearchParams({ scope, source, model, session }),
+  )
+  const names: Record<string, string> = {
+    '*': '全部调用',
+    dev: '开发会话',
+    ...Object.fromEntries(data.bots.map((b) => [b.id, b.name])),
+  }
+  return (
+    <>
+      <div className="ops-controls">
+        <select
+          aria-label="调用范围"
+          value={scope}
+          onChange={(e) => {
+            setScope(e.target.value)
+            setSession('')
+          }}
+        >
+          {Object.entries(names).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+        <select aria-label="消息来源" value={source} onChange={(e) => setSource(e.target.value)}>
+          <option value="">全部入口</option>
+          {[
+            '网页开发',
+            '定时任务',
+            '网页咨询',
+            '回复起草',
+            '飞书私聊',
+            '飞书话题',
+            '群内提问',
+            '群主动参与',
+            '独立执行端',
+          ].map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+        <select aria-label="调用模型" value={model} onChange={(e) => setModel(e.target.value)}>
+          <option value="">全部模型</option>
+          {(info?.models ?? [model]).filter(Boolean).map((m) => (
+            <option key={m}>{m}</option>
+          ))}
+        </select>
+        {session && (
+          <button className="link" onClick={() => setSession('')}>
+            清除会话筛选 ×
+          </button>
+        )}
+        <button className="link" onClick={reload}>
+          刷新
+        </button>
+      </div>
+      {error ? (
+        <PageState kind="error" title={error} action={reload} />
+      ) : !info ? (
+        <PageState title="正在读取记录…" />
+      ) : (
+        <>
+          {info.alerts.map((a) => (
+            <p key={a.scope} role="status">
+              {stamp(a.stamp)} · {names[a.scope]} · {a.alert}
+            </p>
+          ))}
+          <div className="ops-summary">
+            <Summary t={info.today} period="今日" />
+            <Summary t={info.month} period="本月" />
+          </div>
+          <small>
+            从启用记录起统计工作台调用。费用采用 CLI
+            报告的美元估值，未报告的费用不计入。一次调用可能包含多个模型请求。
+          </small>
+          <details key={info.version}>
+            <summary>
+              调用保护 · {names[scope]}
+              {info.limits.paused ? ' · 已暂停' : ''}
+            </summary>
+            <form
+              className="stack"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const f = new FormData(e.currentTarget)
+                const limits = {
+                  daily: Number(f.get('daily')),
+                  tokens: Number(f.get('tokens')),
+                  burst: Number(f.get('burst')),
+                  usd: Number(f.get('usd')),
+                  paused: f.has('paused'),
+                }
+                if (await act('calls', { op: 'limits', scope, limits, version: info.version }))
+                  notify('已更新调用保护')
+                reload()
+              }}
+            >
+              <small>
+                限制适用于所选范围，忽略入口、模型与会话筛选。0 为不限。金额和 Token
+                在单次结束后核对，超限或用量未知时阻止下一次，开启后同一范围串行使用。
+              </small>
+              <div className="ops-summary">
+                {(
+                  [
+                    ['daily', '每日次数'],
+                    ['burst', '每分钟次数'],
+                    ['tokens', '每日 Token'],
+                    ['usd', '每日美元'],
+                  ] as const
+                ).map(([k, name]) => (
+                  <label key={k}>
+                    {name}
+                    <input
+                      name={k}
+                      type="number"
+                      required
+                      min={0}
+                      step={k === 'usd' ? 'any' : 1}
+                      defaultValue={info.limits[k]}
+                    />
+                  </label>
+                ))}
+              </div>
+              <label className="check">
+                <input type="checkbox" name="paused" defaultChecked={info.limits.paused} />
+                暂停新调用
+              </label>
+              <button className="btn">保存限制</button>
+            </form>
+          </details>
+          {info.rows.map((r) => (
+            <div className="ops-item" key={r.id}>
+              <div className="between">
+                <strong>
+                  {r.source} · {names[r.scope] ?? '已移除'} · {r.model}
+                </strong>
+                {r.state === 'running' ? (
+                  <button
+                    className="btn"
+                    onClick={async () => {
+                      if (
+                        confirm(
+                          r.source === '群主动参与'
+                            ? '停止此智能体的群参与任务？'
+                            : '停止此次运行？已发生的文件改动不会自动撤销。',
+                        )
+                      ) {
+                        await act('calls', { op: 'stop', id: r.id })
+                        reload()
+                      }
+                    }}
+                  >
+                    停止
+                  </button>
+                ) : (
+                  <span>
+                    {states[r.state]}{' '}
+                    {
+                      (
+                        {
+                          limited: '限流',
+                          connection: '连接异常',
+                          timeout: '超时',
+                          image: '图片读取失败',
+                        } as Record<string, string>
+                      )[r.reason ?? '']
+                    }
+                  </span>
+                )}
+              </div>
+              <p>
+                {stamp(r.started)} · {r.agent} · 输入 {r.input ?? '—'} / 输出 {r.output ?? '—'} · 读缓存{' '}
+                {r.cached ?? '—'} · {money(r.usd)}
+              </p>
+              <small>
+                {r.scope === 'dev' && r.session.length === 36 && (
+                  <button className="link" onClick={() => selectRemote(r.session)}>
+                    查看执行记录 ·{' '}
+                  </button>
+                )}
+                {r.session && (
+                  <button className="link" onClick={() => setSession(r.session)}>
+                    会话 #{r.session.slice(0, 8)}
+                  </button>
+                )}{' '}
+                · 任务 #{r.job.slice(0, 8)} {r.origin && ' · 来信 #' + r.origin.slice(0, 8)}{' '}
+                {r.retry > 0 && ' · 重启恢复 ' + r.retry} {!!r.retries && ' · CLI 重试 ' + r.retries}
+              </small>
+            </div>
+          ))}
+        </>
+      )}
+    </>
+  )
+}

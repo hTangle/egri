@@ -1,0 +1,232 @@
+dialog.wide:has(.preferences) {
+  width: min(760px, 95vw);
+}
+.preferences {
+  display: grid;
+  grid-template-columns: 178px minmax(0, 1fr);
+  min-height: 0;
+  height: min(585px, 78dvh);
+  font-size: 14px;
+}
+.preferences nav {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: 16px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.preferences nav button,
+.reading-options button {
+  color: var(--muted);
+  padding: 9px;
+  border-radius: 8px;
+}
+.preferences nav button {
+  justify-content: flex-start;
+  gap: 10px;
+  padding-inline: 12px;
+}
+.preferences button:hover {
+  background: var(--wash);
+}
+.preferences nav [aria-pressed='true'] {
+  color: var(--brand);
+  background: var(--soft);
+  font-weight: 600;
+}
+.preferences section {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 22px 26px;
+}
+.preferences header,
+.reading-example div,
+.mode-options span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.preferences header {
+  justify-content: space-between;
+  height: auto;
+  padding: 0;
+  border: none;
+}
+.preferences .link {
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+.mode-options,
+.accent-options {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 22px;
+}
+.mode-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.mode-options button,
+.accent-options button {
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-height: 40px;
+}
+.mode-options button {
+  flex-direction: column;
+  padding: 7px 7px 9px;
+}
+.preferences section button[aria-pressed='true'] {
+  color: var(--brand);
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1.5px var(--brand);
+  border-color: transparent;
+}
+.sample {
+  width: 100%;
+  height: 66px;
+  display: block;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--border);
+  border-radius: 6px;
+  background: linear-gradient(90deg, #173040 16%, #edf2f7 16% 40%, white 40%);
+}
+.sample.dark {
+  background: linear-gradient(90deg, #0b1621 16%, #162535 16% 40%, #213344 40%);
+}
+.sample.system {
+  background: linear-gradient(90deg, #162535 16%, #edf2f7 16% 52%, #213344 52%);
+}
+.sample i {
+  position: absolute;
+  left: 46%;
+  right: 8%;
+  top: 45%;
+  height: 6px;
+  border-radius: 3px;
+  background: #8194a578;
+}
+.sample i:first-child {
+  top: 18%;
+  left: 61%;
+  height: 10px;
+  background: var(--solid);
+}
+.sample i:last-child {
+  top: 64%;
+  right: 25%;
+}
+.accent-options {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.accent-options i {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--solid);
+  color: white;
+}
+.reading-options {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.reading-options div {
+  display: flex;
+  justify-self: end;
+  background: var(--surface);
+  border-radius: 9px;
+  padding: 3px;
+}
+.reading-options button {
+  font-size: 13px;
+  padding: 7px 16px;
+}
+.reading-example {
+  margin: 19px 0 10px;
+  padding: 14px;
+  background: var(--surface);
+  border-radius: 12px;
+  display: grid;
+  gap: var(--turn-gap);
+  font-size: var(--reading-size);
+}
+.reading-example span {
+  justify-self: end;
+  background: var(--soft);
+  padding: 6px 12px;
+  border-radius: 11px 3px 11px 11px;
+}
+.preferences small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.preference-links button {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  padding: 15px 8px;
+  gap: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.preference-links svg {
+  width: 18px;
+  color: var(--muted);
+}
+.preference-links button span {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+}
+@media (max-width: 660px) {
+  .preferences {
+    display: flex;
+    flex-direction: column;
+    height: calc(89dvh - 60px);
+  }
+  .preferences nav {
+    flex-direction: row;
+    padding: 7px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .preferences nav button {
+    flex: 1;
+    justify-content: center;
+    padding-inline: 4px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .preferences section {
+    padding: 14px 16px;
+  }
+  .reading-example {
+    margin: 14px 0 9px;
+  }
+  .mode-options,
+  .accent-options {
+    margin: 10px 0 16px;
+  }
+  .accent-options {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .mode-options {
+    gap: 6px;
+  }
+  .mode-options button {
+    font-size: 12px;
+    padding: 4px 4px 7px;
+  }
+  .mode-options span:last-child {
+    gap: 4px;
+  }
+  .reading-options button {
+    padding: 10px 12px;
+  }
+}

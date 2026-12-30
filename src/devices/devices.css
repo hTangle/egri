@@ -1,0 +1,122 @@
+.device-selector {
+  margin: 6px 12px;
+  width: calc(100% - 24px);
+  font-size: 13px;
+  padding: 6px 9px;
+  background-color: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+dialog.asset-drawer:has(.devices-panel) {
+  width: min(680px, 100vw);
+}
+.devices-panel {
+  overflow: auto;
+  min-height: 0;
+  padding: var(--pad);
+}
+.device-card {
+  margin: 0;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+.device-card:has(.badge.warn) {
+  border-color: var(--warning-line);
+}
+.device-line,
+.device-folders label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.device-line svg,
+.device-folders svg {
+  color: var(--brand);
+  flex: none;
+}
+.device-line input {
+  flex: 1;
+  min-width: 120px;
+}
+.device-line details {
+  flex: 1;
+  min-width: 140px;
+}
+.device-card summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.device-card details[open] {
+  min-width: 100%;
+}
+.device-card summary + * {
+  margin-top: 12px;
+}
+.device-card p,
+.devices-panel > p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 10px 0;
+}
+.device-card small,
+.device-line small {
+  color: var(--muted);
+}
+.device-card pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--wash);
+  font-size: 12px;
+  line-height: 1.9;
+  padding: 10px;
+  border-radius: 8px;
+}
+.device-folders {
+  margin: 14px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
+  gap: 6px;
+}
+.devices-panel .device-folders label {
+  flex-direction: row;
+  padding: 10px;
+  background: var(--wash);
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 500;
+}
+.device-folders label:has(input:checked) {
+  background: var(--soft);
+}
+.device-folders input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand);
+  margin: 0;
+}
+.device-folders span {
+  flex: 1;
+  min-width: 58px;
+}
+.peer-summary {
+  min-width: 0;
+  flex: 1;
+  overflow: auto;
+  background: var(--wash);
+  padding: 20px;
+}
+.peer-summary section {
+  margin: 10vh auto 0;
+  width: min(100%, 540px);
+  padding: clamp(16px, 3vw, 32px);
+}
+.peer-summary h2 {
+  font-size: 20px;
+  margin: 0;
+}
