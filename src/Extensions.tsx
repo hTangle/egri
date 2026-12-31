@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useState, useRef, useEffect } from 'react'
 import type { NativeExtension, RemoteSession } from '../shared.ts'
 import { errorMessage, nativeRequest } from './remote.ts'
@@ -56,19 +57,21 @@ export function Extensions({ s, insert }: { s: RemoteSession; insert: (text: str
   return (
     <div className="extension-list">
       <small>
-        从当前项目读取 {s.agent} 扩展，可能启动已配置的 MCP
-        服务。仅在信任该项目时读取。选择后插入草稿，发送后按当前权限执行。
+        {tr('从当前项目读取')} {s.agent}{' '}
+        {tr(
+          '扩展，可能启动已配置的 MCP 服务。仅在信任该项目时读取。选择后插入草稿，发送后按当前权限执行。',
+        )}
       </small>
       <div>
         <button className="btn" disabled={disabled} onClick={() => void select()}>
-          {busy ? '正在读取…' : data ? '重新读取' : '读取本机扩展'}
+          {busy ? tr('正在读取…') : data ? tr('重新读取') : tr('读取本机扩展')}
         </button>
-        {disabled && !busy && <small>请在空闲的非只读开发会话中使用。</small>}
+        {disabled && !busy && <small>{tr('请在空闲的非只读开发会话中使用。')}</small>}
         {data && (
           <input
             type="search"
-            placeholder="搜索技能、服务或命令"
-            aria-label="搜索扩展"
+            placeholder={tr('搜索技能、服务或命令')}
+            aria-label={tr('搜索扩展')}
             value={query}
             onChange={(e) => search(e.target.value)}
           />
@@ -77,7 +80,7 @@ export function Extensions({ s, insert }: { s: RemoteSession; insert: (text: str
       {error && <p role="alert">{error}</p>}
       {data && (
         <div className="extension-filters">
-          {Object.entries({ '': '全部', ...categories }).map(([key, value]) => (
+          {Object.entries({ '': tr('全部'), ...categories }).map(([key, value]) => (
             <button key={key} className="btn" aria-pressed={filter === key} onClick={() => category(key)}>
               {value}
             </button>
@@ -120,7 +123,7 @@ export function Extensions({ s, insert }: { s: RemoteSession; insert: (text: str
 export function encodeDocument(file: File, session: string) {
   return new Promise<{ name: string; session: string; data: string }>((resolve, reject) => {
     const reader = new FileReader()
-    reader.onerror = () => reject(Error('读取附件失败'))
+    reader.onerror = () => reject(Error(tr('读取附件失败')))
     reader.onload = () => resolve({ name: file.name, session, data: String(reader.result).split(',')[1] })
     reader.readAsDataURL(file)
   })

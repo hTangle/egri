@@ -1,3 +1,5 @@
+import { LanguagePicker } from './LanguagePicker.tsx'
+import { initLanguage, useLanguage, tr } from './i18n.ts'
 import { brand } from '../shared.ts'
 import { copyText } from './clipboard.ts'
 import { PageState } from './PageState.tsx'
@@ -21,6 +23,8 @@ import './conversation.css'
 import { takeTransfer, useWorkspaceUpdate, type ReturnView } from './workspace-update.ts'
 import { initAppearance } from './appearance.ts'
 
+const disposeLanguage = initLanguage()
+if (import.meta.hot) import.meta.hot.dispose(disposeLanguage)
 const disposeAppearance = initAppearance()
 if (import.meta.hot) import.meta.hot.dispose(disposeAppearance)
 
@@ -56,10 +60,13 @@ async function request(path: string, body?: unknown) {
   )
   const data = await response.json()
   if (!response.ok)
-    throw Object.assign(new Error(data.error || '服务不可用'), {
-      status: response.status,
-      runtime: data.runtime,
-    })
+    throw Object.assign(
+      new Error(typeof data.error === 'string' && data.error ? tr(data.error) : tr('服务不可用')),
+      {
+        status: response.status,
+        runtime: data.runtime,
+      },
+    )
   return { data, build: response.headers.get('X-Egri-UI') }
 }
 function remoteRoute() {
@@ -68,6 +75,7 @@ function remoteRoute() {
 
 type InstallEvent = Event & { prompt: () => Promise<void> }
 function Workspace() {
+  useLanguage()
   const [data, set] = useState<Snapshot>()
   const [revealKey, setRevealKey] = useState(false)
   const [login, askLogin] = useState<false | 'native' | 'server'>(false)
@@ -290,7 +298,7 @@ function Workspace() {
       await refresh(true)
       return result
     } catch (err) {
-      notify(err instanceof Error ? err.message : '请求失败')
+      notify(err instanceof Error ? err.message : tr('请求失败'))
       if ((err as { status: number }).status === 401) void refresh()
     } finally {
       actions.current--
@@ -356,15 +364,15 @@ function Workspace() {
   async function copy(v: string) {
     try {
       await copyText(v)
-      notify('已复制')
+      notify(tr('已复制'))
     } catch {
-      notify('复制失败，请手动选择文本')
+      notify(tr('复制失败，请手动选择文本'))
     }
   }
   const tip =
     toast || offline ? (
       <div className="toast" role="status">
-        {toast || (navigator.onLine ? '连接中断，正在重试…' : '设备已离线，联网后自动同步')}
+        {toast || (navigator.onLine ? tr('连接中断，正在重试…') : tr('设备已离线，联网后自动同步'))}
       </div>
     ) : null
   useEffect(() => {
@@ -394,43 +402,44 @@ function Workspace() {
               <img src={brand.icon} alt="" />
               {brand.name}
             </div>
-            <h2>登录工作台</h2>
-            <label htmlFor="login-key">个人访问密钥</label>
+            <h2>{tr('登录工作台')}</h2>
+            <label htmlFor="login-key">{tr('个人访问密钥')}</label>
             <div className="key-entry">
               <input
                 id="login-key"
                 type={revealKey ? 'text' : 'password'}
                 required
                 name="token"
-                placeholder="请输入访问密钥"
+                placeholder={tr('请输入访问密钥')}
                 autoComplete="current-password"
               />
               <button
                 className="icon"
                 type="button"
-                aria-label={revealKey ? '隐藏密钥' : '显示密钥'}
+                aria-label={revealKey ? tr('隐藏密钥') : tr('显示密钥')}
                 onClick={() => setRevealKey((v) => !v)}
               >
                 {revealKey ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </div>
-            <button className="btn primary">登录</button>
+            <button className="btn primary">{tr('登录')}</button>
             <p className="muted">
               {login === 'native'
-                ? '管理员可在服务启动时指定的 .env 文件中查看 ADMIN_KEY。'
-                : '请向管理员获取个人访问密钥。'}
+                ? tr('管理员可在服务启动时指定的 .env 文件中查看 ADMIN_KEY。')
+                : tr('请向管理员获取个人访问密钥。')}
             </p>
+            <LanguagePicker />
           </form>
         ) : offline ? (
           <PageState
             kind="error"
-            title={navigator.onLine ? '工作台暂时连接不上' : '设备已离线'}
-            detail="连接恢复后会自动打开，也可以手动重试。"
+            title={navigator.onLine ? tr('工作台暂时连接不上') : tr('设备已离线')}
+            detail={tr('连接恢复后会自动打开，也可以手动重试。')}
             action={() => refresh(true)}
-            label="重新连接"
+            label={tr('重新连接')}
           />
         ) : (
-          <PageState title="正在连接工作台…" />
+          <PageState title={tr('正在连接工作台…')} />
         )}
       </div>
     )
@@ -461,7 +470,7 @@ function Workspace() {
           <Suspense
             fallback={
               <main className="empty">
-                <PageState title="正在打开文件…" />
+                <PageState title={tr('正在打开文件…')} />
               </main>
             }
           >
@@ -484,14 +493,14 @@ function Workspace() {
                 <Inbox active={active} left={left} hide={() => showLeft(false)} focus={focus} />
                 {remoteId === 'auto' && (data.runtime || data.bridge) && !remote.error ? (
                   <main className="empty">
-                    <PageState title="正在同步会话…" />
+                    <PageState title={tr('正在同步会话…')} />
                   </main>
                 ) : remoteActive.startsWith('peer:') ? (
                   <PanelBoundary key={remoteActive}>
                     <Suspense
                       fallback={
                         <main className="empty">
-                          <PageState title="正在读取设备…" />
+                          <PageState title={tr('正在读取设备…')} />
                         </main>
                       }
                     >
@@ -503,7 +512,7 @@ function Workspace() {
                     <Suspense
                       fallback={
                         <main className="empty">
-                          <PageState title="正在读取会话…" />
+                          <PageState title={tr('正在读取会话…')} />
                         </main>
                       }
                     >
@@ -519,7 +528,7 @@ function Workspace() {
                     <Suspense
                       fallback={
                         <main className="empty">
-                          <PageState title="正在读取会话…" />
+                          <PageState title={tr('正在读取会话…')} />
                         </main>
                       }
                     >
@@ -533,7 +542,7 @@ function Workspace() {
                 <Suspense
                   fallback={
                     <main className="empty">
-                      <PageState title="正在读取任务…" />
+                      <PageState title={tr('正在读取任务…')} />
                     </main>
                   }
                 >
@@ -541,7 +550,7 @@ function Workspace() {
                     <TaskCenter key={work} initial={work} />
                   ) : (
                     <main className="empty">
-                      <PageState kind="locked" title="仅工作台所有者可查看任务" />
+                      <PageState kind="locked" title={tr('仅工作台所有者可查看任务')} />
                     </main>
                   )}
                 </Suspense>
@@ -551,7 +560,7 @@ function Workspace() {
                 <Suspense
                   fallback={
                     <main className="empty">
-                      <PageState title="正在加载 Token 统计…" />
+                      <PageState title={tr('正在加载 Token 统计…')} />
                     </main>
                   }
                 >
@@ -559,7 +568,7 @@ function Workspace() {
                     <UsagePage />
                   ) : (
                     <main className="empty">
-                      <PageState kind="locked" title="仅工作台所有者可查看 Token 统计" />
+                      <PageState kind="locked" title={tr('仅工作台所有者可查看 Token 统计')} />
                     </main>
                   )}
                 </Suspense>
@@ -569,7 +578,7 @@ function Workspace() {
                 <Suspense
                   fallback={
                     <main className="empty">
-                      <PageState title="正在读取设置…" />
+                      <PageState title={tr('正在读取设置…')} />
                     </main>
                   }
                 >
@@ -600,7 +609,7 @@ if (new URLSearchParams(location.search).get('preview') === 'shared') {
   const SharedPreview = lazyPanel(() => import('./SharedPreview.tsx'), 'SharedPreview')
   root.render(
     <PanelBoundary>
-      <Suspense fallback={<PageState title="正在打开分享…" />}>
+      <Suspense fallback={<PageState title={tr('正在打开分享…')} />}>
         <SharedPreview />
       </Suspense>
     </PanelBoundary>,

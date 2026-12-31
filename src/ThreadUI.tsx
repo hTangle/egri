@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { Pictures } from './Pictures.tsx'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
@@ -56,7 +57,7 @@ export function ThreadBar({
       <div className="thread-name">
         <div>
           {rename ? (
-            <button title="重命名" onClick={rename}>
+            <button title={tr('重命名')} onClick={rename}>
               {title}
             </button>
           ) : (
@@ -69,29 +70,34 @@ export function ThreadBar({
         </div>
         <small title={location}>
           {project ? <FolderGit2 size={14} /> : <MessageSquareText size={14} />}
-          {channel ? platformNames[channel] + '来信' : project || '智能体会话'}
+          {channel ? tr(platformNames[channel]) + tr('来信') : project || tr('智能体会话')}
           <ChevronRight size={13} />
           <span>{location}</span>
         </small>
       </div>
       <div className="toolbar">
         {sync && (
-          <button className="btn sync" onClick={sync} title="同步会话">
+          <button className="btn sync" onClick={sync} title={tr('同步会话')}>
             <Link2 size={16} />
-            <span>同步会话</span>
+            <span>{tr('同步会话')}</span>
           </button>
         )}
         {extra}
         {settings && (
-          <button className="icon bar-settings" title="会话设置" onClick={settings}>
+          <button className="icon bar-settings" title={tr('会话设置')} onClick={settings}>
             <SlidersHorizontal size={17} />
           </button>
         )}
-        <button className="icon" title="更多操作" aria-expanded={more} onClick={() => show(!more)}>
+        <button className="icon" title={tr('更多操作')} aria-expanded={more} onClick={() => show(!more)}>
           <Ellipsis size={19} />
         </button>
         <div className="separator" />
-        <button className="icon" title="会话详情" aria-pressed={detail} onClick={() => showDetail(!detail)}>
+        <button
+          className="icon"
+          title={tr('会话详情')}
+          aria-pressed={detail}
+          onClick={() => showDetail(!detail)}
+        >
           <PanelRight size={18} />
         </button>
         {more && (
@@ -101,12 +107,12 @@ export function ThreadBar({
               {settings && (
                 <button onClick={settings}>
                   <SlidersHorizontal />
-                  会话设置
+                  {tr('会话设置')}
                 </button>
               )}
               <button onClick={() => copy(id)}>
                 <Copy />
-                复制会话 ID
+                {tr('复制会话 ID')}
               </button>
               {children}
             </div>
@@ -132,27 +138,29 @@ export function SyncStatus({
   return (
     <section className="sync-status">
       <div className="section-title">
-        <h4>{inbox ? '消息来源' : '同步渠道'}</h4>
+        <h4>{inbox ? tr('消息来源') : tr('同步渠道')}</h4>
         <button className="link" onClick={manage}>
-          {inbox ? '查看接入' : links.length ? '管理' : topics ? '设置同步' : '关联平台'}
+          {inbox ? tr('查看接入') : links.length ? tr('管理') : topics ? tr('设置同步') : tr('关联平台')}
         </button>
       </div>
       {!inbox && (
         <div className="channel">
-          <Globe size={17} /> {brand.name} 网页 <span>当前</span>
+          <Globe size={17} /> {brand.name} {tr('网页')} <span>{tr('当前')}</span>
         </div>
       )}
       {inbox && !links.length && (
         <div className="channel">
           <Brand p={inbox} size={17} />
-          {platformNames[inbox]}机器人<span>已解绑</span>
+          {tr(platformNames[inbox])}
+          {tr('机器人')}
+          <span>{tr('已解绑')}</span>
         </div>
       )}
       {links.map((l) => (
         <div className="channel" key={l.platform}>
           <Brand p={l.platform} size={17} />
-          {platformNames[l.platform]}
-          {l.group ? '群聊' : topics?.[l.platform] ? '本人话题' : '私聊'}
+          {tr(platformNames[l.platform])}
+          {l.group ? tr('群聊') : topics?.[l.platform] ? tr('本人话题') : tr('私聊')}
           <span
             className={
               data.platforms[l.platform] === 'online' &&
@@ -164,18 +172,18 @@ export function SyncStatus({
             }
           >
             {topics?.[l.platform] === 'retrying'
-              ? '等待重试'
+              ? tr('等待重试')
               : data.platforms[l.platform] !== 'online'
-                ? '离线'
+                ? tr('离线')
                 : inbox
-                  ? '已连接'
+                  ? tr('已连接')
                   : topics?.[l.platform] === 'waiting'
-                    ? '等待新消息'
+                    ? tr('等待新消息')
                     : topics?.[l.platform] === 'unknown'
-                      ? '送达待核对'
+                      ? tr('送达待核对')
                       : topics?.[l.platform] === 'failed'
-                        ? '投递失败'
-                        : '已同步'}
+                        ? tr('投递失败')
+                        : tr('已同步')}
           </span>
         </div>
       ))}
@@ -211,11 +219,11 @@ export function UserText({
         {source && source !== 'web' && (
           <>
             <Brand p={source} size={14} />
-            来自 {platformNames[source]}
+            {tr('来自')} {tr(platformNames[source])}
             <span>·</span>
           </>
         )}
-        {scheduled ? '定时执行 · ' : steered ? '本轮追加 · ' : queued ? '排队中 · ' : ''}
+        {scheduled ? tr('定时执行 · ') : steered ? tr('本轮追加 · ') : queued ? tr('排队中 · ') : ''}
         {time(at)}
       </div>
     </div>

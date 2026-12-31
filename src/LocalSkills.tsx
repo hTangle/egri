@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { PageState } from './PageState.tsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RefreshCw, Search, ShieldCheck, SlidersHorizontal, UsersRound } from 'lucide-react'
@@ -15,10 +16,18 @@ type Props = {
   version: number
 }
 const filters = {
-  all: '全部',
-  available: '未授权',
-  granted: '已授权',
-  attention: '需处理',
+  get all() {
+    return tr('全部')
+  },
+  get available() {
+    return tr('未授权')
+  },
+  get granted() {
+    return tr('已授权')
+  },
+  get attention() {
+    return tr('需处理')
+  },
 } as const
 type Filter = keyof typeof filters
 function matches(skill: LocalSkill, filter: Filter) {
@@ -50,8 +59,11 @@ export function LocalSkills({ view, save, refresh, version }: Props) {
     })
       .then(async (response) => {
         const data = await response.json()
-        if (!response.ok) throw Error(data.error || '无法读取本机技能')
-        if (data.revision !== view.revision) throw Error('配置已变化，请刷新后重新核对。')
+        if (!response.ok)
+          throw Error(
+            typeof data.error === 'string' && data.error ? tr(data.error) : tr('无法读取本机技能'),
+          )
+        if (data.revision !== view.revision) throw Error(tr('配置已变化，请刷新后重新核对。'))
         if (!controller.signal.aborted) set(data.skills)
       })
       .catch((e) => {
@@ -96,23 +108,28 @@ export function LocalSkills({ view, save, refresh, version }: Props) {
       excluded,
     })
   return (
-    <section className="skill-library" aria-label="本机技能授权">
+    <section className="skill-library" aria-label={tr('本机技能授权')}>
       <div className="skill-tools">
         <div className="skill-search">
           <Search size={16} />
           <input
             type="search"
-            aria-label="搜索本机技能"
-            placeholder="搜索技能名称、来源或说明"
+            aria-label={tr('搜索本机技能')}
+            placeholder={tr('搜索技能名称、来源或说明')}
             value={search}
             onChange={(e) => changeFilter(e.target.value, status)}
           />
         </div>
-        <button className="btn skill-refresh" aria-label="重新扫描" title="重新扫描" onClick={refresh}>
+        <button
+          className="btn skill-refresh"
+          aria-label={tr('重新扫描')}
+          title={tr('重新扫描')}
+          onClick={refresh}
+        >
           <RefreshCw />
-          <span>重新扫描</span>
+          <span>{tr('重新扫描')}</span>
         </button>
-        <div className="skill-filters" role="group" aria-label="按授权状态筛选">
+        <div className="skill-filters" role="group" aria-label={tr('按授权状态筛选')}>
           {(Object.keys(filters) as Filter[]).map((key) => (
             <button key={key} aria-pressed={status === key} onClick={() => changeFilter(search, key)}>
               {filters[key]} <span>{results.filter((s) => matches(s, key)).length}</span>
@@ -124,35 +141,37 @@ export function LocalSkills({ view, save, refresh, version }: Props) {
         <ShieldCheck size={16} />
         <span>
           {defaults?.enabled
-            ? '群聊只读 · 所有已启用的群' +
-              (defaults.excluded.length ? '，默认排除 ' + defaults.excluded.length + ' 个群' : '')
-            : '群共享已关闭，授权后仍需开启'}
+            ? tr('群聊只读 · 所有已启用的群') +
+              (defaults.excluded.length ? tr('，默认排除 ') + defaults.excluded.length + tr(' 个群') : '')
+            : tr('群共享已关闭，授权后仍需开启')}
         </span>
         <button className="link" onClick={() => edit('default')}>
           <SlidersHorizontal size={14} />
-          设置范围
+          {tr('设置范围')}
         </button>
-        <span className="skill-privacy">群成员可查看已授权的技能说明和参考文档，不能执行脚本或命令。</span>
+        <span className="skill-privacy">
+          {tr('群成员可查看已授权的技能说明和参考文档，不能执行脚本或命令。')}
+        </span>
       </div>
       <div
         className="skill-scroll"
         ref={scroller}
-        aria-label="技能卡片"
+        aria-label={tr('技能卡片')}
         role="region"
         onScroll={(e) => {
           if (entries) scrollTop.current = e.currentTarget.scrollTop
         }}
       >
         {error ? (
-          <PageState kind="error" title="暂时无法读取本机技能" detail={error} action={refresh} />
+          <PageState kind="error" title={tr('暂时无法读取本机技能')} detail={error} action={refresh} />
         ) : !entries ? (
-          <PageState title="正在发现本机技能…" />
+          <PageState title={tr('正在发现本机技能…')} />
         ) : !rows.length ? (
           <div className="skill-empty">
-            <p>{skills.length ? '没有符合条件的技能' : '未发现可供模型调用的本机技能'}</p>
+            <p>{skills.length ? tr('没有符合条件的技能') : tr('未发现可供模型调用的本机技能')}</p>
             {!!skills.length && (
               <button className="link" onClick={() => changeFilter('', 'all')}>
-                清除筛选
+                {tr('清除筛选')}
               </button>
             )}
           </div>
@@ -179,15 +198,16 @@ export function LocalSkills({ view, save, refresh, version }: Props) {
             checked={selectedAll}
             onChange={() => choose(selectedAll ? [] : rows.map((s) => s.name))}
           />
-          全选当前结果
+          {tr('全选当前结果')}
         </label>
         <span className="skill-count" aria-live="polite">
-          已选 {chosen.length} 项
+          {tr('已选')} {chosen.length} {tr('项')}
         </span>
         {!!grants.length && (
-          <button className="link" aria-label="本次授权额外排除群" onClick={() => edit('batch')}>
+          <button className="link" aria-label={tr('本次授权额外排除群')} onClick={() => edit('batch')}>
             <UsersRound size={15} />
-            额外排除群{batch.length ? '（' + batch.length + '）' : ''}
+            {tr('额外排除群')}
+            {batch.length ? '（' + batch.length + '）' : ''}
           </button>
         )}
         <div className="skill-buttons">
@@ -196,22 +216,24 @@ export function LocalSkills({ view, save, refresh, version }: Props) {
             disabled={!revokes.length || revokes.length > 200}
             onClick={() => apply('revoke', revokes)}
           >
-            撤销授权（{revokes.length}）
+            {tr('撤销授权（')}
+            {revokes.length}）
           </button>
           <button
             className="btn primary"
             disabled={!grants.length || grants.length > 200}
             onClick={() => apply('grant', grants, batch)}
           >
-            批量授权（{grants.length}）
+            {tr('批量授权（')}
+            {grants.length}）
           </button>
         </div>
         {Math.max(grants.length, revokes.length) > 200 && (
-          <small role="alert">每次最多操作 200 项，请先筛选。</small>
+          <small role="alert">{tr('每次最多操作 200 项，请先筛选。')}</small>
         )}
       </div>
       {editing === 'default' ? (
-        <Dialog title="技能默认群聊范围" onDismiss={() => edit(undefined)}>
+        <Dialog title={tr('技能默认群聊范围')} onDismiss={() => edit(undefined)}>
           <div className="body">
             <GroupDefaultForm view={view} kind="skill" save={save} />
           </div>
@@ -252,10 +274,10 @@ function Exclusions({
   const [value, change] = useState(skill === 'batch' ? batch : skill.excluded)
   const [input, typeId] = useState('')
   return (
-    <Dialog title={skill === 'batch' ? '本次授权额外排除群' : '设置排除群'} onDismiss={close}>
+    <Dialog title={skill === 'batch' ? tr('本次授权额外排除群') : tr('设置排除群')} onDismiss={close}>
       <div className="body stack">
         {skill === 'batch' ? (
-          <p>仅对本次批量授权生效。重新授权会保留原有排除名单。</p>
+          <p>{tr('仅对本次批量授权生效。重新授权会保留原有排除名单。')}</p>
         ) : (
           <strong>{skill.name}</strong>
         )}
@@ -270,10 +292,10 @@ function Exclusions({
         />
         <div className="team-bar">
           <button className="btn primary" disabled={!!input.trim()} onClick={() => submit(value)}>
-            {skill === 'batch' ? '完成' : '保存排除名单'}
+            {skill === 'batch' ? tr('完成') : tr('保存排除名单')}
           </button>
           <button className="btn" onClick={close}>
-            取消
+            {tr('取消')}
           </button>
         </div>
       </div>

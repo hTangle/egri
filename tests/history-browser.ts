@@ -5,6 +5,7 @@ import type { NativeAgent } from '../server/runtime/protocol.ts'
 type Target = { agent: NativeAgent; directory: string; code: string; nativeId: string }
 export async function browserHistory(browser: Browser, url: string, token: string, t: Target) {
   const page = await browser.newPage({
+    locale: 'zh-CN',
     viewport: { width: t.agent === 'opencode' ? 390 : 1366, height: 860 },
   })
   const { agent, directory, nativeId, code } = t

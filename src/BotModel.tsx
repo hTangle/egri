@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, RefreshCw } from 'lucide-react'
 import { canSelectBotModel, type Bot, type RemoteCatalog, type Session } from '../shared.ts'
@@ -18,7 +19,7 @@ function useBotCatalog(backend: Props['backend']) {
   const [loading, wait] = useState(true)
   const [error, report] = useState('')
   const [revision, refresh] = useState(0)
-  const source = backend === 'model' ? '服务端模型' : 'CLI 模型'
+  const source = backend === 'model' ? tr('服务端模型') : tr('CLI 模型')
   useEffect(() => {
     const c = new AbortController()
     wait(true)
@@ -28,14 +29,14 @@ function useBotCatalog(backend: Props['backend']) {
         signal: c.signal,
       })
       const body = await response.json()
-      if (!response.ok) throw Error(body.error || '模型目录暂不可用')
+      if (!response.ok) throw Error(body.error || tr('模型目录暂不可用'))
       if (c.signal.aborted) return
       setCatalog(body)
-      if (!body.models.length) report('未发现模型，可输入完整模型 ID')
+      if (!body.models.length) report(tr('未发现模型，可输入完整模型 ID'))
     }
     void read()
       .catch((e) => {
-        if (!c.signal.aborted) report(e instanceof Error ? e.message : '读取模型目录失败')
+        if (!c.signal.aborted) report(e instanceof Error ? e.message : tr('读取模型目录失败'))
       })
       .finally(() => {
         if (!c.signal.aborted) wait(false)
@@ -46,7 +47,7 @@ function useBotCatalog(backend: Props['backend']) {
 }
 
 function followBot(bot: Bot) {
-  return '跟随智能体默认' + (bot.model ? ' · ' + bot.model : '')
+  return tr('跟随智能体默认') + (bot.model ? ' · ' + bot.model : '')
 }
 
 export function BotModel({ backend, value = '', change, disabled = false, sessionBot }: Props) {
@@ -59,27 +60,27 @@ export function BotModel({ backend, value = '', change, disabled = false, sessio
   const defaultLabel = sessionBot
     ? followBot(sessionBot)
     : backend === 'model'
-      ? '跟随服务器默认' + (data.model ? ' · ' + data.model : '')
-      : '跟随 Claude Code 默认'
+      ? tr('跟随服务器默认') + (data.model ? ' · ' + data.model : '')
+      : tr('跟随 Claude Code 默认')
   return (
     <div className="bot-model">
       {providers.length > 0 && (
         <label>
-          供应商 / 路由筛选
+          {tr('供应商 / 路由筛选')}
           <select disabled={disabled} value={provider} onChange={(e) => choose(e.target.value)}>
-            <option value="">全部来源</option>
+            <option value="">{tr('全部来源')}</option>
             {providers.map((p) => (
               <option key={p} value={p}>
                 {p}
               </option>
             ))}
           </select>
-          <small>按已配置的模型 ID 前缀筛选。选择完整模型后生效。</small>
+          <small>{tr('按已配置的模型 ID 前缀筛选。选择完整模型后生效。')}</small>
         </label>
       )}
       <ModelPicker
         key={backend}
-        label={sessionBot ? '会话模型' : '默认模型'}
+        label={sessionBot ? tr('会话模型') : tr('默认模型')}
         defaultLabel={defaultLabel}
         source={source}
         catalog={
@@ -96,19 +97,19 @@ export function BotModel({ backend, value = '', change, disabled = false, sessio
             type="button"
             className="link"
             disabled={disabled || loading}
-            aria-label="刷新模型列表"
+            aria-label={tr('刷新模型列表')}
             onClick={reload}
           >
             <RefreshCw size={13} />
-            {loading ? '读取中…' : '刷新'}
+            {loading ? tr('读取中…') : tr('刷新')}
           </button>
         }
       />
       {error && <small role="status">{error}</small>}
       <small>
         {sessionBot
-          ? '只影响这次网页会话，飞书仍使用智能体默认模型。'
-          : '飞书和跟随默认的网页会话将从下一轮开始使用。'}
+          ? tr('只影响这次网页会话，飞书仍使用智能体默认模型。')
+          : tr('飞书和跟随默认的网页会话将从下一轮开始使用。')}
       </small>
     </div>
   )
@@ -117,9 +118,10 @@ export function BotModel({ backend, value = '', change, disabled = false, sessio
 function SessionMenu({ bot, backend, value, change }: Props & { bot: Bot }) {
   const { source, catalog, error, loading, reload } = useBotCatalog(backend)
   return (
-    <div className="run-popup model" role="group" aria-label="选择会话模型">
+    <div className="run-popup model" role="group" aria-label={tr('选择会话模型')}>
       <div className="run-popup-head">
-        会话模型<span>仅当前网页会话</span>
+        {tr('会话模型')}
+        <span>{tr('仅当前网页会话')}</span>
       </div>
       <ModelMenu
         catalog={catalog}
@@ -131,10 +133,12 @@ function SessionMenu({ bot, backend, value, change }: Props & { bot: Bot }) {
         select={change}
       />
       <div className="run-popup-foot">
-        <small role="status">{error || (loading ? '正在读取模型…' : '飞书使用智能体默认模型')}</small>
+        <small role="status">
+          {error || (loading ? tr('正在读取模型…') : tr('飞书使用智能体默认模型'))}
+        </small>
         <button type="button" disabled={loading} onClick={reload}>
           <RefreshCw size={13} />
-          刷新
+          {tr('刷新')}
         </button>
       </div>
     </div>
@@ -180,7 +184,7 @@ export function SessionBotModel({
   )
     return null
   const value = session.botModel?.id
-  const current = value || bot.model || '智能体默认'
+  const current = value || bot.model || tr('智能体默认')
   return (
     <div
       ref={ref}
@@ -197,7 +201,7 @@ export function SessionBotModel({
         type="button"
         disabled={disabled}
         aria-expanded={open}
-        aria-label={'选择会话模型，当前 ' + current}
+        aria-label={tr('选择会话模型，当前 ') + current}
         title={value || followBot(bot)}
         onClick={() => show(!open)}
       >

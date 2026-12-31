@@ -48,7 +48,7 @@ const event = (text: string): Source => ({
   text,
 })
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 900 } })
   const errors: string[] = []
   const shot = async (name: string) => {
     if (process.env.EGRI_WORKBENCH_SHOTS)

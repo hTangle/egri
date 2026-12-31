@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { lazy, Suspense, useEffect, useState, useRef } from 'react'
 import { Extensions } from './Extensions.tsx'
 import { timeoutDefaults } from '../timeouts.ts'
@@ -87,7 +88,7 @@ export function WorkspaceTools({
         revision: repo.revision,
         confirm: true,
       })
-      say(r.directory ? '独立工作树已创建，新建会话时可输入下方目录。' : '已更新工作区')
+      say(r.directory ? tr('独立工作树已创建，新建会话时可输入下方目录。') : tr('已更新工作区'))
       git(await nativeRequest<Repo>('branches', { id }))
     })
   }
@@ -102,45 +103,45 @@ export function WorkspaceTools({
             disabled={pending}
             onClick={() => load(t)}
           >
-            {t}
+            {tr(t)}
           </button>
         ))}
       </nav>
       {notice && <p role="alert">{notice}</p>}
-      {working && <small role="status">正在核对…</small>}
+      {working && <small role="status">{tr('正在核对…')}</small>}
       {tab === tabs[0] && (
         <>
           <small>
-            回到某一轮会创建独立对话，保留原会话和当前文件。摘要是可编辑草稿，不包含完整原生上下文。
+            {tr('回到某一轮会创建独立对话，保留原会话和当前文件。摘要是可编辑草稿，不包含完整原生上下文。')}
           </small>
           {s.nativeId && !s.plugin && (
             <button className="btn" disabled={pending || s.thinking} onClick={() => load(tab, true)}>
-              核对原生历史
+              {tr('核对原生历史')}
             </button>
           )}
           {history?.common !== undefined && (
             <p>
-              共同完成 {history.common} 轮 · 此后工作台 {history.local} 条，CLI {history.native}{' '}
-              条。仅共同轮次且原生协议支持时可分叉。
+              {tr('共同完成')} {history.common} {tr('轮 · 此后工作台')} {history.local} {tr('条，CLI')}{' '}
+              {history.native} {tr('条。仅共同轮次且原生协议支持时可分叉。')}
               {s.agent === 'opencode' &&
-                'OpenCode 使用下一轮消息作为分界点。没有可核对的分界点时可选摘要续接。'}
+                tr('OpenCode 使用下一轮消息作为分界点。没有可核对的分界点时可选摘要续接。')}
             </p>
           )}
-          {history && !history.points.length && <small>暂无可回退的完整轮次</small>}
+          {history && !history.points.length && <small>{tr('暂无可回退的完整轮次')}</small>}
           {history?.points
             .slice()
             .reverse()
             .map((p, i) => (
               <section key={p.seq}>
                 <span>
-                  第 {history.points.length - i} 轮 · {p.label}
+                  {tr('第')} {history.points.length - i} {tr('轮 ·')} {p.label}
                 </span>
                 <button
                   className="btn"
                   disabled={pending || s.thinking}
                   onClick={() => invoke('handoff', { through: p.seq })}
                 >
-                  摘要续接
+                  {tr('摘要续接')}
                 </button>
                 {p.point && (
                   <button
@@ -148,7 +149,7 @@ export function WorkspaceTools({
                     disabled={pending || s.thinking}
                     onClick={() => invoke('forkAt', { seq: p.seq, point: p.point })}
                   >
-                    从此分叉
+                    {tr('从此分叉')}
                   </button>
                 )}
               </section>
@@ -159,11 +160,11 @@ export function WorkspaceTools({
               disabled={pending}
               onClick={() =>
                 window.confirm(
-                  '永久移除该会话在工作台的消息、图片和文件快照？原生历史、审计与用量记录保留。',
+                  tr('永久移除该会话在工作台的消息、图片和文件快照？原生历史、审计与用量记录保留。'),
                 ) && invoke('removeRecord')
               }
             >
-              移除工作台记录
+              {tr('移除工作台记录')}
             </button>
           )}
         </>
@@ -171,16 +172,17 @@ export function WorkspaceTools({
       {tab === tabs[1] && repo && (
         <>
           <p>
-            {repo.branch} · {repo.revision.slice(0, 10)} · {repo.dirty ? '有未提交的改动' : '工作区干净'}
+            {repo.branch} · {repo.revision.slice(0, 10)} ·{' '}
+            {repo.dirty ? tr('有未提交的改动') : tr('工作区干净')}
           </p>
-          <small>切换分支影响同一目录的所有会话。独立工作树基于当前提交，不带未提交的改动。</small>
-          {blocked && <small>仅空闲且有写权限的活动会话可操作</small>}
+          <small>{tr('切换分支影响同一目录的所有会话。独立工作树基于当前提交，不带未提交的改动。')}</small>
+          {blocked && <small>{tr('仅空闲且有写权限的活动会话可操作')}</small>}
           <button
             className="btn"
             disabled={blocked || pending}
-            onClick={() => change('addTree', '创建独立工作树')}
+            onClick={() => change('addTree', tr('创建独立工作树'))}
           >
-            创建独立工作树
+            {tr('创建独立工作树')}
           </button>
           {repo.trees.map((path) => (
             <section key={path}>
@@ -188,9 +190,9 @@ export function WorkspaceTools({
               <button
                 className="btn"
                 disabled={blocked || pending}
-                onClick={() => change('removeTree', '移除未改动的工作树 ' + path, path)}
+                onClick={() => change('removeTree', tr('移除未改动的工作树 ') + path, path)}
               >
-                移除
+                {tr('移除')}
               </button>
             </section>
           ))}
@@ -198,14 +200,14 @@ export function WorkspaceTools({
             <section key={b}>
               <span>{b}</span>
               {b === repo.branch ? (
-                <small>当前</small>
+                <small>{tr('当前')}</small>
               ) : (
                 <button
                   className="btn"
                   disabled={blocked || repo.dirty || pending}
-                  onClick={() => change('switchBranch', '切换到 ' + b, b)}
+                  onClick={() => change('switchBranch', tr('切换到 ') + b, b)}
                 >
-                  切换
+                  {tr('切换')}
                 </button>
               )}
             </section>
@@ -216,8 +218,10 @@ export function WorkspaceTools({
         <>
           <code>{s.directory}</code>
           <small>
-            单次只读命令 · pwd、ls、cat、git status、git log、git diff（统计）。不运行 Shell 脚本，有效期{' '}
-            {minutes} 分钟，切换面板或关闭后撤销。
+            {tr(
+              '单次只读命令 · pwd、ls、cat、git status、git log、git diff（统计）。不运行 Shell 脚本，有效期',
+            )}{' '}
+            {minutes} {tr('分钟，切换面板或关闭后撤销。')}
           </small>
           {!authorized ? (
             <button
@@ -234,7 +238,7 @@ export function WorkspaceTools({
                 )
               }
             >
-              授权本次只读终端
+              {tr('授权本次只读终端')}
             </button>
           ) : (
             <>
@@ -248,13 +252,13 @@ export function WorkspaceTools({
                       line,
                       ticket: authorized.ticket,
                     })
-                    print('$ ' + line + '\n' + (r.text || '（无输出）'))
+                    print('$ ' + line + '\n' + (r.text || tr('（无输出）')))
                   })
                 }}
               >
-                <input aria-label="只读命令" value={line} onChange={(e) => command(e.target.value)} />
+                <input aria-label={tr('只读命令')} value={line} onChange={(e) => command(e.target.value)} />
                 <button className="btn" disabled={pending}>
-                  执行
+                  {tr('执行')}
                 </button>
               </form>
               <pre>{output}</pre>
@@ -263,7 +267,7 @@ export function WorkspaceTools({
         </>
       )}
       {tab === tabs[4] && (
-        <Suspense fallback={<small>正在加载终端…</small>}>
+        <Suspense fallback={<small>{tr('正在加载终端…')}</small>}>
           <InteractiveTerminal id={id} blocked={blocked || pending} />
         </Suspense>
       )}
@@ -271,12 +275,12 @@ export function WorkspaceTools({
       {tab === tabs[3] && cap && (
         <>
           <strong>
-            {s.plugin ? s.plugin.name + ' · ACP 适配器' : s.agent} · {cap.version || '版本未知'}
+            {s.plugin ? s.plugin.name + tr(' · ACP 适配器') : s.agent} · {cap.version || tr('版本未知')}
           </strong>
           <small>
             {s.plugin
-              ? '能力来自本会话的协议声明和实际回执。仅安装信任的本机插件。'
-              : '来自当前设备的 CLI 帮助、工作台适配和运行中协议声明。模型支持范围以实际请求为准。'}
+              ? tr('能力来自本会话的协议声明和实际回执。仅安装信任的本机插件。')
+              : tr('来自当前设备的 CLI 帮助、工作台适配和运行中协议声明。模型支持范围以实际请求为准。')}
           </small>
           {Object.entries(cap.rows).map(([k, v]) => (
             <section key={k}>
@@ -315,7 +319,7 @@ export function TextAttachment({
       f.size > 32768 ||
       /secret|credential|auth\.json/i.test(f.name)
     )
-      return notify('请选择文本、代码、PDF、Office 文档或 ZIP，避免凭据文件')
+      return notify(tr('请选择文本、代码、PDF、Office 文档或 ZIP，避免凭据文件'))
     try {
       const text = new TextDecoder('utf8', { fatal: true }).decode(await f.arrayBuffer())
       if (
@@ -325,17 +329,17 @@ export function TextAttachment({
           text,
         )
       )
-        return notify('文件为空、非文本或可能含凭据，未加入草稿')
+        return notify(tr('文件为空、非文本或可能含凭据，未加入草稿'))
       if (
         ref.current === input &&
         !input.disabled &&
         window.confirm(
-          '将 ' + f.name + ' 的全文加入当前草稿？发送时将交给模型并按会话设置同步，请先核对内容。',
+          tr('将 ') + f.name + tr(' 的全文加入当前草稿？发送时将交给模型并按会话设置同步，请先核对内容。'),
         )
       )
-        insert('\n\n附件 ' + f.name + '\n' + text + '\n')
+        insert(tr('\n\n附件 ') + f.name + '\n' + text + '\n')
     } catch {
-      notify('读取失败，请使用 UTF-8 文本')
+      notify(tr('读取失败，请使用 UTF-8 文本'))
     }
   }
   return (
@@ -345,13 +349,13 @@ export function TextAttachment({
         disabled={disabled}
         ref={ref}
         type="file"
-        aria-label="选择文本附件或文档"
+        aria-label={tr('选择文本附件或文档')}
         onChange={(e) => void attach(e.currentTarget)}
       />
       <button
         type="button"
         className="text-attach"
-        title="添加文件 · 小文本可编辑，文档及压缩包仅本轮可用"
+        title={tr('添加文件 · 小文本可编辑，文档及压缩包仅本轮可用')}
         disabled={disabled}
         onClick={() => ref.current?.click()}
       >

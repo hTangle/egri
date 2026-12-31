@@ -128,7 +128,7 @@ const browser = await chromium.launch({
   channel: existsSync(chromium.executablePath()) ? undefined : 'chrome',
 })
 try {
-  const page = await browser.newPage({ viewport: { width: 1360, height: 860 } })
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1360, height: 860 } })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.name))
   page.on('request', (req) => {

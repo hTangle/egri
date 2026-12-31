@@ -207,10 +207,10 @@
     width: 14px;
   }
 }
-dialog[aria-label='新建会话'] {
+dialog:is([aria-label='新建会话'], [aria-label='New session']) {
   width: min(580px, 94vw);
 }
-dialog[aria-label='新建会话'] .dialog-content {
+dialog:is([aria-label='新建会话'], [aria-label='New session']) .dialog-content {
   max-height: 94dvh;
 }
 dialog::backdrop {

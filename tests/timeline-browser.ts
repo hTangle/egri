@@ -33,7 +33,7 @@ try {
   const long = f.create()
   for (let i = 1; i <= 330; i++) await f.send(long, '历史问题' + i)
   const url = await f.app.listen({ host: '127.0.0.1', port: 0 })
-  const page = await browser.newPage()
+  const page = await browser.newPage({ locale: 'zh-CN' })
   page.setDefaultTimeout(5000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.name))

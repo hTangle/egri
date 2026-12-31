@@ -33,7 +33,7 @@ const url = await app.listen({ port: 0, host: '127.0.0.1' })
 const browser = await chromium.launch({
   channel: existsSync(chromium.executablePath()) ? undefined : 'chrome',
 })
-const ctx = await browser.newContext({ viewport: { width: 1340, height: 820 } })
+const ctx = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1340, height: 820 } })
 const issues: string[] = []
 try {
   const login = await ctx.request.post(url + '/api/login', { data: { token } })

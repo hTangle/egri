@@ -42,7 +42,7 @@ try {
     id: string
   }
   const url = await app.listen({ host: '127.0.0.1', port: 0 })
-  const page = await browser.newPage({ viewport: { width: 1500, height: 900 } })
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1500, height: 900 } })
   page.setDefaultTimeout(6000)
   let imageReads = 0
   page.on('request', (req) => {
@@ -101,7 +101,7 @@ try {
   assert.equal(tab.url(), url + fileHref(id, path))
   assert.equal(await tab.title(), path + ' · Egri')
   assert.ok(await tab.evaluate(() => window.opener === null))
-  const guest = await browser.newPage({ viewport: { width: 390, height: 800 } })
+  const guest = await browser.newPage({ locale: 'zh-CN', viewport: { width: 390, height: 800 } })
   guest.setDefaultTimeout(6000)
   await guest.goto(tab.url())
   await guest.getByLabel('个人访问密钥').waitFor()

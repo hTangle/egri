@@ -63,7 +63,7 @@ try {
   })
   hub.platformBots.feishu = bot.id
   const address = await app.listen({ host: '127.0.0.1', port: 0 })
-  const page = await browser.newPage({ viewport: { width: 1380, height: 900 } })
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1380, height: 900 } })
   page.setDefaultTimeout(6500)
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.name))

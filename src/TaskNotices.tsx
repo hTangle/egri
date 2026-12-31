@@ -1,3 +1,4 @@
+import { dateLocale, tr } from './i18n.ts'
 import { brand } from '../shared.ts'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -18,7 +19,17 @@ function enabled() {
   }
 }
 
-const pushModes = { off: '关闭', attention: '仅失败和待处理', all: '进度、待处理和结果' }
+const pushModes = {
+  get off() {
+    return tr('关闭')
+  },
+  get attention() {
+    return tr('仅失败和待处理')
+  },
+  get all() {
+    return tr('进度、待处理和结果')
+  },
+}
 function PrivatePush({ delivery, refresh }: { delivery: TaskDelivery; refresh: () => void }) {
   const { notify } = useUI()
   const [mode, choose] = useState(delivery.mode)
@@ -31,30 +42,33 @@ function PrivatePush({ delivery, refresh }: { delivery: TaskDelivery; refresh: (
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode, revision: delivery.revision }),
       })
-      if (response.ok) notify(mode === 'off' ? '飞书私聊提醒已关闭' : '飞书私聊提醒已开启，仅发送新动态')
-      else notify((await response.json()).error || '未能保存私聊提醒设置')
+      if (response.ok)
+        notify(mode === 'off' ? tr('飞书私聊提醒已关闭') : tr('飞书私聊提醒已开启，仅发送新动态'))
+      else notify((await response.json()).error || tr('未能保存私聊提醒设置'))
     } catch {
-      notify('保存失败，请检查网络后重试')
+      notify(tr('保存失败，请检查网络后重试'))
     } finally {
       refresh()
       save(false)
     }
   }
   return (
-    <section className="private-push" aria-label="飞书私聊提醒">
+    <section className="private-push" aria-label={tr('飞书私聊提醒')}>
       <div className="between">
-        <strong>飞书私聊提醒</strong>
-        <small>{delivery.changed ? '已暂停' : pushModes[delivery.mode]}</small>
+        <strong>{tr('飞书私聊提醒')}</strong>
+        <small>{delivery.changed ? tr('已暂停') : pushModes[delivery.mode]}</small>
       </div>
-      {delivery.changed && <small>接入或账号已变化，请核对绑定后重新开启。</small>}
+      {delivery.changed && <small>{tr('接入或账号已变化，请核对绑定后重新开启。')}</small>}
       {delivery.available ? (
         <>
           <small>
-            网页关闭后仍会通知本人。选择「进度、待处理和结果」会发送任务标题和结果摘录，已同步飞书的任务不重复发送。
+            {tr(
+              '网页关闭后仍会通知本人。选择「进度、待处理和结果」会发送任务标题和结果摘录，已同步飞书的任务不重复发送。',
+            )}
           </small>
           <div className="push-choice">
             <select
-              aria-label="私聊提醒范围"
+              aria-label={tr('私聊提醒范围')}
               value={mode}
               disabled={busy}
               onChange={(e) => choose(e.target.value as TaskDelivery['mode'])}
@@ -70,26 +84,26 @@ function PrivatePush({ delivery, refresh }: { delivery: TaskDelivery; refresh: (
               disabled={busy || (!delivery.changed && mode === delivery.mode)}
               onClick={apply}
             >
-              {busy ? '保存中…' : '保存设置'}
+              {busy ? tr('保存中…') : tr('保存设置')}
             </button>
           </div>
           {delivery.last && (
             <small>
-              最近投递 · {new Date(delivery.last.at).toLocaleString('zh-CN')} ·{' '}
+              {tr('最近投递 ·')} {new Date(delivery.last.at).toLocaleString(dateLocale())} ·{' '}
               {delivery.last.state === 'sent'
-                ? '已送达'
+                ? tr('已送达')
                 : delivery.last.state === 'failed'
-                  ? '失败'
-                  : '未确认'}
+                  ? tr('失败')
+                  : tr('未确认')}
             </small>
           )}
         </>
       ) : (
         <>
-          <small>请在「平台接入」关联本人飞书账号，并启用自动回复的个人助手。</small>
+          <small>{tr('请在「平台接入」关联本人飞书账号，并启用自动回复的个人助手。')}</small>
           {delivery.changed && (
             <button className="link" disabled={busy} onClick={apply}>
-              关闭私聊提醒
+              {tr('关闭私聊提醒')}
             </button>
           )}
         </>
@@ -182,7 +196,7 @@ export default function TaskNotices() {
           try {
             const n = new Notification(brand.name + ' · ' + latest.label, {
               icon: brand.icon,
-              body: '请打开工作台查看任务提醒。',
+              body: tr('请打开工作台查看任务提醒。'),
               tag: 'egri-' + latest.id,
             })
             n.onclick = () => {
@@ -254,7 +268,7 @@ export default function TaskNotices() {
       }
       refresh.current()
     } catch {
-      notify('未能保存已读状态，请稍后再试')
+      notify(tr('未能保存已读状态，请稍后再试'))
     }
   }
   async function follow(value: number) {
@@ -269,7 +283,7 @@ export default function TaskNotices() {
       setMinutes(value)
       refresh.current()
     } catch {
-      notify('未能保存跟进提醒，请稍后再试')
+      notify(tr('未能保存跟进提醒，请稍后再试'))
     } finally {
       setSaving(false)
     }
@@ -283,22 +297,22 @@ export default function TaskNotices() {
   async function toggle() {
     try {
       if (!system && (await Notification.requestPermission()) !== 'granted') {
-        notify('未获系统通知权限，工作台内仍会提醒')
+        notify(tr('未获系统通知权限，工作台内仍会提醒'))
         return
       }
       localStorage.setItem(systemKey, system ? 'off' : 'on')
       setSystem(!system)
     } catch {
-      notify('此浏览器无法启用系统通知')
+      notify(tr('此浏览器无法启用系统通知'))
     }
   }
   return (
     <>
       <button
         className="task-bell"
-        aria-label="任务提醒"
+        aria-label={tr('任务提醒')}
         aria-haspopup="dialog"
-        data-hint={unread.length ? '任务提醒 · ' + unread.length + ' 条未读' : '任务提醒'}
+        data-hint={unread.length ? tr('任务提醒 · ') + unread.length + tr(' 条未读') : tr('任务提醒')}
         onClick={showNotices}
       >
         {unread.length ? <BellRing size={18} /> : <Bell size={18} />}
@@ -306,15 +320,21 @@ export default function TaskNotices() {
       </button>
       {opened &&
         createPortal(
-          <Dialog title="任务提醒" onDismiss={() => open(false)}>
+          <Dialog title={tr('任务提醒')} onDismiss={() => open(false)}>
             <div className="body stack task-notices">
               <div className="between">
-                <b>{!loaded ? '正在读取提醒…' : unread.length ? unread.length + ' 条未读' : '暂无未读'}</b>
+                <b>
+                  {!loaded
+                    ? tr('正在读取提醒…')
+                    : unread.length
+                      ? unread.length + tr(' 条未读')
+                      : tr('暂无未读')}
+                </b>
                 <button className="link" disabled={!unread.length} onClick={() => void acknowledge(unread)}>
-                  全部已读
+                  {tr('全部已读')}
                 </button>
               </div>
-              {offline && <small role="status">提醒连接中断，正在重连…</small>}
+              {offline && <small role="status">{tr('提醒连接中断，正在重连…')}</small>}
               <div className="notice-list">
                 {items.map((item) => {
                   const Icon =
@@ -332,7 +352,7 @@ export default function TaskNotices() {
                         <small>{item.title}</small>
                       </span>
                       <time>
-                        {new Date(item.at).toLocaleString('zh-CN', {
+                        {new Date(item.at).toLocaleString(dateLocale(), {
                           month: 'numeric',
                           day: 'numeric',
                           hour: '2-digit',
@@ -343,28 +363,30 @@ export default function TaskNotices() {
                   )
                 })}
                 {loaded && !items.length && !offline && (
-                  <p className="muted">任务完成、失败或需要你处理时，会在这里提醒。</p>
+                  <p className="muted">{tr('任务完成、失败或需要你处理时，会在这里提醒。')}</p>
                 )}
               </div>
-              <small>保留最近 30 天的任务动态，已处理的审批和过期步骤会自动移除。</small>
+              <small>{tr('保留最近 30 天的任务动态，已处理的审批和过期步骤会自动移除。')}</small>
               {minutes !== undefined && (
                 <section className="private-push">
                   <div className="between">
-                    <strong>助手跟进</strong>
+                    <strong>{tr('助手跟进')}</strong>
                     <select
-                      aria-label="跟进提醒"
+                      aria-label={tr('跟进提醒')}
                       value={minutes}
                       disabled={saving}
                       onChange={(e) => void follow(Number(e.target.value))}
                     >
-                      <option value="0">关闭</option>
-                      <option value="15">15 分钟后</option>
-                      <option value="60">1 小时后</option>
-                      <option value="240">4 小时后</option>
+                      <option value="0">{tr('关闭')}</option>
+                      <option value="15">{tr('15 分钟后')}</option>
+                      <option value="60">{tr('1 小时后')}</option>
+                      <option value="240">{tr('4 小时后')}</option>
                     </select>
                   </div>
                   <small>
-                    交接任务已读后仍待验证、核对、回复或修复时，工作台再提醒一次。更改设置会清除正在等待的跟进。
+                    {tr(
+                      '交接任务已读后仍待验证、核对、回复或修复时，工作台再提醒一次。更改设置会清除正在等待的跟进。',
+                    )}
                   </small>
                 </section>
               )}
@@ -377,13 +399,14 @@ export default function TaskNotices() {
               )}
               {supported ? (
                 <div className="between">
-                  <small>网页在后台时，系统通知只显示状态。</small>
+                  <small>{tr('网页在后台时，系统通知只显示状态。')}</small>
                   <button className="link" onClick={toggle}>
-                    {system ? '关闭' : '开启'}系统通知
+                    {system ? tr('关闭') : tr('开启')}
+                    {tr('系统通知')}
                   </button>
                 </div>
               ) : (
-                <small>当前浏览器不支持系统通知。你仍可通过飞书接收提醒。</small>
+                <small>{tr('当前浏览器不支持系统通知。你仍可通过飞书接收提醒。')}</small>
               )}
             </div>
           </Dialog>,

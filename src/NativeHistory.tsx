@@ -1,3 +1,4 @@
+import { dateLocale, tr } from './i18n.ts'
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import type { NativeEntry, RemoteAgent } from '../shared.ts'
@@ -45,9 +46,11 @@ export default function NativeHistory({
     [r.title, r.preview, r.id].some((s) => s.toLowerCase().includes(search.trim().toLowerCase())),
   )
   return (
-    <section className="stack" aria-label="原生会话历史">
+    <section className="stack" aria-label={tr('原生会话历史')}>
       <div className="between">
-        <strong>{remoteAgents[agent]} · 原生历史</strong>
+        <strong>
+          {remoteAgents[agent]} {tr('· 原生历史')}
+        </strong>
         <button
           type="button"
           className="link"
@@ -55,50 +58,54 @@ export default function NativeHistory({
           onClick={() => refresh((v) => v + 1)}
         >
           <RefreshCw size={14} />
-          刷新历史
+          {tr('刷新历史')}
         </button>
       </div>
       <small>
         {data.runtime
-          ? '只导入当前项目的对话正文。请先在原生 CLI 停止输入，导入后点击「恢复会话」继续。'
-          : '只显示当前目录的会话。导入后可先查看记录，点击「恢复会话」继续对话。'}
+          ? tr('只导入当前项目的对话正文。请先在原生 CLI 停止输入，导入后点击「恢复会话」继续。')
+          : tr('只显示当前目录的会话。导入后可先查看记录，点击「恢复会话」继续对话。')}
       </small>
       {error ? (
         <div className="error" role="alert">
           {error}
         </div>
       ) : !items ? (
-        <small role="status">正在读取设备上的历史…</small>
+        <small role="status">{tr('正在读取设备上的历史…')}</small>
       ) : !items.length ? (
         <small role="status">
           {data.runtime
-            ? '未找到该项目的原生会话。请核对所选目录、Agent 和当前 CLI 账号。'
-            : '当前目录没有可导入的原生会话。已归档的记录可在会话列表的「归档」中查找。'}
+            ? tr('未找到该项目的原生会话。请核对所选目录、Agent 和当前 CLI 账号。')
+            : tr('当前目录没有可导入的原生会话。已归档的记录可在会话列表的「归档」中查找。')}
         </small>
       ) : (
         <>
           <input
             type="search"
-            aria-label="搜索原生会话"
-            placeholder={data.runtime ? '搜索标题、摘要或原生 ID' : '搜索标题、最近消息或会话 ID'}
+            aria-label={tr('搜索原生会话')}
+            placeholder={data.runtime ? tr('搜索标题、摘要或原生 ID') : tr('搜索标题、最近消息或会话 ID')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
           {data.runtime && (
             <small role="status">
-              匹配 {matches?.length} / {items.length} 个会话 · 仅检索已载入的历史
+              {tr('匹配')} {matches?.length} / {items.length} {tr('个会话 · 仅检索已载入的历史')}
             </small>
           )}
-          {!matches?.length && <small role="status">没有匹配的记录。</small>}
+          {!matches?.length && <small role="status">{tr('没有匹配的记录。')}</small>}
           <div className="native-list">
             {matches?.map((r) => (
               <article key={r.id}>
                 <strong>{r.title}</strong>
                 <small title={r.id}>
-                  {new Date(r.modified).toLocaleString('zh-CN')} · {r.id.slice(-8)}
-                  {r.count != null && ' · ' + r.count + ' 条消息'}
+                  {new Date(r.modified).toLocaleString(dateLocale())} · {r.id.slice(-8)}
+                  {r.count != null && ' · ' + r.count + tr(' 条消息')}
                   {r.existing &&
-                    (r.existing.active ? ' · 运行中' : data.runtime ? ' · 已在工作台' : ' · 已导入')}
+                    (r.existing.active
+                      ? tr(' · 运行中')
+                      : data.runtime
+                        ? tr(' · 已在工作台')
+                        : tr(' · 已导入'))}
                 </small>
                 {r.preview && r.preview !== r.title && <p>{r.preview}</p>}
                 <div>
@@ -109,7 +116,7 @@ export default function NativeHistory({
                       disabled={busy}
                       onClick={() => selectRemote(r.existing!.id)}
                     >
-                      打开已有会话
+                      {tr('打开已有会话')}
                     </button>
                   )}
                   {!r.existing?.active && (
@@ -119,7 +126,7 @@ export default function NativeHistory({
                       disabled={busy}
                       onClick={() => onImport(r)}
                     >
-                      {busy ? '正在导入…' : r.existing ? '同步并打开' : '导入并打开'}
+                      {busy ? tr('正在导入…') : r.existing ? tr('同步并打开') : tr('导入并打开')}
                     </button>
                   )}
                 </div>

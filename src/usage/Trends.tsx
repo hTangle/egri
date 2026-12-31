@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { useEffect, useState } from 'react'
 import { ChartColumn, ChartLine } from 'lucide-react'
 import type { TokenReport, UsageSplit, TokenSeries } from '../../usage-stats.ts'
@@ -6,7 +7,7 @@ import { dimensions, metrics, number, palette, short, value, type Metric } from 
 export type SplitProps = { info: TokenReport; split: UsageSplit; changeSplit: (v: UsageSplit) => void }
 export function Split({ split, changeSplit }: Pick<SplitProps, 'split' | 'changeSplit'>) {
   return (
-    <div className="u-segment" role="group" aria-label="拆分维度">
+    <div className="u-segment" role="group" aria-label={tr('拆分维度')}>
       {(Object.keys(dimensions) as UsageSplit[]).map((k) => (
         <button key={k} aria-pressed={split === k} onClick={() => changeSplit(k)}>
           {dimensions[k]}
@@ -17,6 +18,7 @@ export function Split({ split, changeSplit }: Pick<SplitProps, 'split' | 'change
 }
 
 type Trace = {
+  label: string
   name: string
   color: string
   counts: (number | null)[]
@@ -53,7 +55,9 @@ function Plot({
       sum += t.counts[i] ?? 0
     }
     const detail =
-      calls && !samples ? '未报告' : number(sum) + ' tokens' + (calls > samples ? '（部分未报告）' : '')
+      calls && !samples
+        ? tr('未报告')
+        : number(sum) + ' tokens' + (calls > samples ? tr('（部分未报告）') : '')
     return { sum, title: label + ' · ' + detail }
   })
   const top = chartLimit(
@@ -65,7 +69,14 @@ function Plot({
   const y = (v: number) => 200 - (200 * v) / top
   const w = 660 / n
   const withData = traces.some((t) => t.amount !== null)
-  if (!withData) return <div className="u-empty">该时段没有上报{metrics[metric]}数据</div>
+  if (!withData)
+    return (
+      <div className="u-empty">
+        {tr('该时段没有上报')}
+        {metrics[metric]}
+        {tr('数据')}
+      </div>
+    )
   return (
     <div className="u-plot">
       {[0, 1, 2, 3, 4].map((i) => (
@@ -161,7 +172,7 @@ function Plot({
             .map((t) => (
               <div key={t.name}>
                 <i style={{ background: t.color }} />
-                <span>{t.name}</span>
+                <span>{t.label}</span>
                 <strong>{number(t.counts[focus]!)}</strong>
               </div>
             ))}
@@ -179,6 +190,7 @@ export function Trends({ info, split, changeSplit }: SplitProps) {
   const traces = info.groups[split]
     .map((row, i) => ({
       name: row.name,
+      label: split === 'source' ? tr(row.name) : row.name,
       color: palette[i % palette.length],
       amount: value(row.total, metric),
       counts: row.points.map((t) => value(t, metric)),
@@ -188,25 +200,35 @@ export function Trends({ info, split, changeSplit }: SplitProps) {
   const total = value(info.total, metric)
   const active = traces.find((t) => t.name === only)
   return (
-    <section className="u-panel u-trends" aria-label="Token 趋势">
+    <section className="u-panel u-trends" aria-label={tr('Token 趋势')}>
       <div className="u-tools">
-        <div className="u-segment" role="group" aria-label="Token 类型">
+        <div className="u-segment" role="group" aria-label={tr('Token 类型')}>
           {(Object.keys(metrics) as Metric[]).map((k) => (
             <button key={k} aria-pressed={metric === k} onClick={() => setMetric(k)}>
               {metrics[k]}
             </button>
           ))}
         </div>
-        <div className="u-segment" role="group" aria-label="图表样式">
-          <button aria-label="柱状图" title="柱状图" aria-pressed={!line} onClick={() => mode(false)}>
+        <div className="u-segment" role="group" aria-label={tr('图表样式')}>
+          <button
+            aria-label={tr('柱状图')}
+            title={tr('柱状图')}
+            aria-pressed={!line}
+            onClick={() => mode(false)}
+          >
             <ChartColumn size={16} />
           </button>
-          <button aria-label="折线图" title="折线图" aria-pressed={line} onClick={() => mode(true)}>
+          <button
+            aria-label={tr('折线图')}
+            title={tr('折线图')}
+            aria-pressed={line}
+            onClick={() => mode(true)}
+          >
             <ChartLine size={16} />
           </button>
         </div>
         <span className="u-flex" />
-        <span className="u-sub">按维度拆分</span>
+        <span className="u-sub">{tr('按维度拆分')}</span>
         <Split
           split={split}
           changeSplit={(v) => {
@@ -224,19 +246,20 @@ export function Trends({ info, split, changeSplit }: SplitProps) {
               <button
                 key={t.name}
                 aria-pressed={active === t}
-                title={active === t ? '显示全部' : '只看 ' + t.name}
+                title={active === t ? tr('显示全部') : tr('只看 ') + t.label}
                 onClick={() => select(active === t ? undefined : t.name)}
               >
                 <div>
                   <i style={{ background: t.color }} />
-                  <b>{t.name}</b>
+                  <b>{t.label}</b>
                   <strong title={t.amount == null ? undefined : number(t.amount)}>{short(t.amount)}</strong>
                 </div>
                 <div className="u-progress">
                   <i style={{ background: t.color, width: (share ?? 0) * 100 + '%' }} />
                 </div>
                 <small>
-                  输入 {short(value(t.row.total, 'input'))} · 输出 {short(value(t.row.total, 'output'))}
+                  {tr('输入')} {short(value(t.row.total, 'input'))} {tr('· 输出')}{' '}
+                  {short(value(t.row.total, 'output'))}
                   {share != null && ' · ' + (share * 100).toFixed(1) + '%'}
                 </small>
               </button>

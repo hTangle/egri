@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { PageState } from './PageState.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronRight, RefreshCw, TextQuote, X } from 'lucide-react'
@@ -47,7 +48,7 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
   const latest = result && 'text' in result ? result : undefined
   const conflict = !!editing && latest?.version !== editing.version
   const dirty = !!editing && editing.text !== editing.original
-  const leave = () => !saving && (!dirty || window.confirm('放弃未保存的编辑？'))
+  const leave = () => !saving && (!dirty || window.confirm(tr('放弃未保存的编辑？')))
   useEffect(() => {
     if (!dirty) return
     const guard = (e: BeforeUnloadEvent) => e.preventDefault()
@@ -92,11 +93,11 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
     let version = ''
     let reading = false
     async function load() {
-      if (!data.runtime) throw Error('请使用本机管理员账号打开项目文件。')
+      if (!data.runtime) throw Error(tr('请使用本机管理员账号打开项目文件。'))
       if (id === '-') {
         const choices = await api.request<string[]>('documentSessions', { path }, signal)
         if (signal.aborted) return
-        if (!choices.length) throw Error('未找到文档，请检查文件是否已移动，或项目是否仍在工作台中。')
+        if (!choices.length) throw Error(tr('未找到文档，请检查文件是否已移动，或项目是否仍在工作台中。'))
         if (choices.length === 1) location.replace(fileHref(choices[0], path, anchor))
         else setResult({ choices })
         return
@@ -108,7 +109,7 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
         setResult({ image: file.image, version })
         return
       }
-      if (file.text === undefined) throw Error('无法读取文件。')
+      if (file.text === undefined) throw Error(tr('无法读取文件。'))
       version = file.version ?? ''
       setResult({ text: file.text, version })
     }
@@ -137,20 +138,20 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
       if (document.hidden || signal.aborted) return
       if (!data.runtime || id === '-') return void check()
       if (typeof EventSource === 'undefined') {
-        setWatch('需手动刷新')
+        setWatch(tr('需手动刷新'))
         return void check()
       }
-      setWatch('连接中…')
+      setWatch(tr('连接中…'))
       const stream = new EventSource('/api/runtime/file-events?' + new URLSearchParams({ id, path }))
       events = stream
       stream.onmessage = () => {
         // The watcher is ready before the first snapshot. Read after reconnect
         // too, to catch saves while the browser was disconnected.
-        setWatch('实时更新')
+        setWatch(tr('实时更新'))
         void check()
       }
       stream.onerror = () => {
-        setWatch(stream.readyState === EventSource.CLOSED ? '需手动刷新' : '重新连接中…')
+        setWatch(stream.readyState === EventSource.CLOSED ? tr('需手动刷新') : tr('重新连接中…'))
         if (!version) void check()
       }
     }
@@ -165,7 +166,7 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
 
   const content = useMemo(() => {
     if (text === undefined) return null
-    if (text === '') return <p className="muted">空文件</p>
+    if (text === '') return <p className="muted">{tr('空文件')}</p>
     if (!markdown || source) return <pre className="document-source">{text}</pre>
     return <Text project={{ id, directory, path, preview }}>{text}</Text>
   }, [text, markdown, source, id, directory, path, preview])
@@ -206,7 +207,7 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
             href={id === '-' ? '/' : '/#remote/' + id}
           >
             <ArrowLeft size={16} />
-            {id === '-' ? '工作台' : '返回会话'}
+            {id === '-' ? tr('工作台') : tr('返回会话')}
           </a>
         )}
         <div className="document-path" title={path}>
@@ -226,7 +227,7 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
           )}
         </div>
         {panel?.reference && ready && (
-          <button className="icon" title="引用路径到对话" onClick={() => panel.reference?.(path)}>
+          <button className="icon" title={tr('引用路径到对话')} onClick={() => panel.reference?.(path)}>
             <TextQuote size={16} />
           </button>
         )}
@@ -242,10 +243,10 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
                 }
               }}
             >
-              取消
+              {tr('取消')}
             </button>
             <button className="btn" disabled={saving || conflict || !dirty} onClick={save}>
-              {saving ? '保存中' : '保存'}
+              {saving ? tr('保存中') : tr('保存')}
             </button>
           </>
         ) : (
@@ -258,19 +259,19 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
                 report('')
               }}
             >
-              编辑
+              {tr('编辑')}
             </button>
           )
         )}
         {!editing && (markdown || prototype) && text !== undefined && (
           <button className="btn" onClick={() => showSource(!source)}>
-            {source ? '预览' : '源码'}
+            {source ? tr('预览') : tr('源码')}
           </button>
         )}
         <button
           className="icon"
-          aria-label="重新读取"
-          title="重新读取"
+          aria-label={tr('重新读取')}
+          title={tr('重新读取')}
           disabled={!result}
           onClick={() => reload((n) => n + 1)}
         >
@@ -279,7 +280,7 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
         {panel && (
           <button
             className="icon"
-            title="关闭预览"
+            title={tr('关闭预览')}
             onClick={() => {
               if (leave()) panel.close()
             }}
@@ -295,10 +296,10 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
         <div className="document-edit">
           {conflict && (
             <div role="alert">
-              文件已在外部修改或移走，已阻止覆盖。请保留草稿并核对最新内容。
+              {tr('文件已在外部修改或移走，已阻止覆盖。请保留草稿并核对最新内容。')}
               {latest && (
                 <details>
-                  <summary>查看磁盘版本</summary>
+                  <summary>{tr('查看磁盘版本')}</summary>
                   <pre>{latest.text}</pre>
                 </details>
               )}
@@ -307,7 +308,7 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
           {issue && <p role="alert">{issue}</p>}
           <textarea
             value={editing.text}
-            aria-label="编辑文件"
+            aria-label={tr('编辑文件')}
             spellCheck={false}
             readOnly={saving}
             onKeyDown={(e) => {
@@ -318,7 +319,7 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
             }}
             onChange={(e) => edit({ ...editing, text: e.target.value })}
           />
-          <small>UTF-8 · 最大 256 KiB · ⌘ / Ctrl + S 保存 · 任务执行期间禁止覆盖</small>
+          <small>{tr('UTF-8 · 最大 256 KiB · ⌘ / Ctrl + S 保存 · 任务执行期间禁止覆盖')}</small>
         </div>
       ) : prototype && latest && !source ? (
         <Prototype html={latest.text} version={latest.version} />
@@ -327,19 +328,19 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
       ) : (
         <div className="document-body" ref={body}>
           <article>
-            {!result && <PageState title="正在读取文件…" />}
+            {!result && <PageState title={tr('正在读取文件…')} />}
             {result && 'error' in result && (
               <PageState
                 kind="error"
-                title="暂时无法打开文档"
+                title={tr('暂时无法打开文档')}
                 detail={result.error}
                 action={() => reload((n) => n + 1)}
               />
             )}
             {result && 'choices' in result && (
               <>
-                <h2>请选择项目</h2>
-                <p className="muted">多个项目中都有这份文件。</p>
+                <h2>{tr('请选择项目')}</h2>
+                <p className="muted">{tr('多个项目中都有这份文件。')}</p>
                 {result.choices.map((sid) => (
                   <a className="document-choice" key={sid} href={fileHref(sid, path, anchor)}>
                     {index?.sessions.find((s) => s.id === sid)?.directory ?? sid}

@@ -1,3 +1,4 @@
+import { dateLocale, tr } from '../i18n.ts'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Laptop, ShieldCheck, Square } from 'lucide-react'
 import { remoteAgents, type RemoteIndex } from '../../shared.ts'
@@ -13,7 +14,8 @@ import './peer-thread.css'
 type Peer = NonNullable<RemoteIndex['peers']>['devices'][number]
 export const secureCenter = ['localhost', '127.0.0.1'].includes(location.hostname)
 function target(peer: Peer, project: string): Target {
-  if (!peer.online || !peer.epoch || !peer.visible.includes(project)) throw Error('设备离线或目录不可用')
+  if (!peer.online || !peer.epoch || !peer.visible.includes(project))
+    throw Error(tr('设备离线或目录不可用'))
   return { peer: peer.id, revision: peer.revision, epoch: peer.epoch, project }
 }
 async function invoke(peer: Peer, project: string, action: Action) {
@@ -24,7 +26,7 @@ async function invoke(peer: Peer, project: string, action: Action) {
     signal: AbortSignal.timeout(18000),
   })
   const result = await res.json()
-  if (!res.ok) throw Error(result.error || '操作失败')
+  if (!res.ok) throw Error(result.error || tr('操作失败'))
   return result as Payload
 }
 
@@ -78,7 +80,7 @@ function Composer({
         /* In-memory retry still works. */
       }
       const r = await invoke(peer, project, { op: 'send', agent, session, text, job: job.current.id })
-      if (r.kind !== 'accepted') throw Error('请核对原会话')
+      if (r.kind !== 'accepted') throw Error(tr('请核对原会话'))
       try {
         sessionStorage.removeItem(receipt)
       } catch {
@@ -91,7 +93,7 @@ function Composer({
       warn(
         e instanceof Error && e.name === 'Error'
           ? e.message
-          : '连接异常，执行结果待核对。未自动重发，原文重试沿用任务编号。',
+          : tr('连接异常，执行结果待核对。未自动重发，原文重试沿用任务编号。'),
       )
     } finally {
       save(false)
@@ -109,8 +111,8 @@ function Composer({
     >
       <textarea
         rows={3}
-        placeholder={'发送到 ' + peer.name + ' · ' + remoteAgents[agent]}
-        aria-label="跨设备任务"
+        placeholder={tr('发送到 ') + peer.name + ' · ' + remoteAgents[agent]}
+        aria-label={tr('跨设备任务')}
         maxLength={32000}
         value={text}
         disabled={busy}
@@ -129,10 +131,10 @@ function Composer({
       />
       <div className="between">
         <small>
-          <ShieldCheck size={14} /> 默认审批 · 由执行设备指定模型
+          <ShieldCheck size={14} /> {tr('默认审批 · 由执行设备指定模型')}
         </small>
         <button className="btn primary" disabled={busy || blocked || !text.trim()}>
-          {busy ? '正在确认…' : '发送任务'}
+          {busy ? tr('正在确认…') : tr('发送任务')}
         </button>
       </div>
       {error && (
@@ -159,23 +161,27 @@ export function PeerStart({
   const [agent, choose] = useState(peer?.agents[0])
   const project = choices.find((p) => p.id === selected)
   return (
-    <Dialog title="新建跨设备会话">
+    <Dialog title={tr('新建跨设备会话')}>
       <div className="body stack">
         <div className="between">
-          <strong>{peer?.name ?? '设备不可用'}</strong>
+          <strong>{peer?.name ?? tr('设备不可用')}</strong>
           <button className="link" onClick={back}>
-            切换设备
+            {tr('切换设备')}
           </button>
         </div>
         {!secureCenter ? (
-          <p>请从 SSH 本机转发地址进入工作台。在「运行设备 → 连接 Mac」查看连接命令。</p>
+          <p>{tr('请从 SSH 本机转发地址进入工作台。在「运行设备 → 连接 Mac」查看连接命令。')}</p>
         ) : !peer?.online ? (
-          <p>设备离线，连接后才能发起任务。</p>
+          <p>{tr('设备离线，连接后才能发起任务。')}</p>
         ) : (
           <>
             <label>
-              工作目录
-              <select aria-label="远端项目" value={selected ?? ''} onChange={(e) => pick(e.target.value)}>
+              {tr('工作目录')}
+              <select
+                aria-label={tr('远端项目')}
+                value={selected ?? ''}
+                onChange={(e) => pick(e.target.value)}
+              >
                 {choices.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} · {p.id.slice(0, 6)}
@@ -186,7 +192,7 @@ export function PeerStart({
             <label>
               Code Agent
               <select
-                aria-label="远端 Agent"
+                aria-label={tr('远端 Agent')}
                 value={agent}
                 onChange={(e) => choose(e.target.value as typeof agent)}
               >
@@ -209,7 +215,7 @@ export function PeerStart({
                 }}
               />
             ) : (
-              <p>当前没有可用的项目或 Agent。</p>
+              <p>{tr('当前没有可用的项目或 Agent。')}</p>
             )}
           </>
         )}
@@ -249,10 +255,10 @@ export function PeerThread({
     prepend([])
     setBefore(undefined)
     if (!epoch || !peer.online) {
-      setStatus('设备离线，重连后恢复会话。任务不会自动重发。')
+      setStatus(tr('设备离线，重连后恢复会话。任务不会自动重发。'))
       return
     }
-    setStatus('正在读取远端会话…')
+    setStatus(tr('正在读取远端会话…'))
     const qs = new URLSearchParams({
       session,
       project,
@@ -291,7 +297,7 @@ export function PeerThread({
     source.onerror = () => {
       if (!stopped) {
         connected(undefined)
-        setStatus('连接已断开，正在核对设备状态…')
+        setStatus(tr('连接已断开，正在核对设备状态…'))
         remote.refresh()
       }
     }
@@ -325,7 +331,7 @@ export function PeerThread({
       }
       return true
     } catch (e) {
-      notify(e instanceof Error ? e.message : '请重新核对状态')
+      notify(e instanceof Error ? e.message : tr('请重新核对状态'))
       reload((n) => n + 1)
       return false
     } finally {
@@ -352,17 +358,17 @@ export function PeerThread({
         <span>{remoteAgents[item.agent]}</span>
         <Badge state={peer.online ? 'ok' : 'gray'}>
           {!peer.online
-            ? '离线'
+            ? tr('离线')
             : pending
-              ? '待处理'
+              ? tr('待处理')
               : current?.running
-                ? '执行中'
+                ? tr('执行中')
                 : current?.writable
-                  ? '默认审批'
-                  : '只读'}
+                  ? tr('默认审批')
+                  : tr('只读')}
         </Badge>
         <button className="link" onClick={() => open({ type: 'workers' })}>
-          管理设备
+          {tr('管理设备')}
         </button>
       </header>
       <div
@@ -387,16 +393,16 @@ export function PeerThread({
                   reload((n) => n + 1)
                 }}
               >
-                重新连接
+                {tr('重新连接')}
               </button>
             </div>
           )}
           {current && !!before && (
             <button className="link" disabled={busy} onClick={() => run('older')}>
-              加载更早消息
+              {tr('加载更早消息')}
             </button>
           )}
-          {current && !rows.length && <p>暂无消息</p>}
+          {current && !rows.length && <p>{tr('暂无消息')}</p>}
           {rows.map((row) => (
             <article
               key={row.id}
@@ -408,9 +414,12 @@ export function PeerThread({
                 <div className="peer-byline">
                   <strong>{remoteAgents[item.agent]}</strong>
                   <time>
-                    {new Date(row.time).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
+                    {new Date(row.time).toLocaleTimeString(dateLocale(), {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
                   </time>
-                  {row.live && <span>正在回复…</span>}
+                  {row.live && <span>{tr('正在回复…')}</span>}
                 </div>
               )}
               {row.role === 'agent' ? <Text>{row.text}</Text> : row.text}
@@ -419,13 +428,15 @@ export function PeerThread({
         </section>
       </div>
       <footer>
-        {current?.localApproval && <p role="status">有请求需要在 Mac 本机核对，请在原设备处理。</p>}
+        {current?.localApproval && <p role="status">{tr('有请求需要在 Mac 本机核对，请在原设备处理。')}</p>}
         {current?.approvals.map((a) =>
           a.questions ? (
             <QuestionCard key={a.id} id={a.id} questions={a.questions} busy={busy} invoke={run} />
           ) : (
             <section className="peer-approval" key={a.id}>
-              <strong>工具审批 · {a.tool}</strong>
+              <strong>
+                {tr('工具审批 ·')} {a.tool}
+              </strong>
               <p>
                 {peer.name} · {projectName} · {remoteAgents[item.agent]}
               </p>
@@ -438,7 +449,7 @@ export function PeerThread({
                     key={String(allow)}
                     onClick={() => run('decide', { request: a.id, allow })}
                   >
-                    {allow ? '允许一次' : '拒绝'}
+                    {allow ? tr('允许一次') : tr('拒绝')}
                   </button>
                 ))}
               </div>
@@ -447,10 +458,10 @@ export function PeerThread({
         )}
         {current?.turn && (
           <div className="between">
-            <span>{pending ? '等待确认 · ' + peer.name : '正在 ' + peer.name + ' 执行'}</span>
+            <span>{pending ? tr('等待确认 · ') + peer.name : tr('正在 ') + peer.name + tr(' 执行')}</span>
             <button className="btn" disabled={busy} onClick={() => run('abort')}>
               <Square size={14} />
-              停止任务
+              {tr('停止任务')}
             </button>
           </div>
         )}
@@ -469,7 +480,7 @@ export function PeerThread({
             }}
           />
         ) : (
-          current && <p>仅查看正文 · 如需编程，请从设备的授权项目中新建会话。</p>
+          current && <p>{tr('仅查看正文 · 如需编程，请从设备的授权项目中新建会话。')}</p>
         )}
       </footer>
     </main>

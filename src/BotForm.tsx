@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import {
@@ -37,7 +38,7 @@ export function BotForm({
       enabled: true,
       defaultGroupRule: startPersonal ? personalGroupDefaults() : undefined,
       backend: startPersonal ? 'personal' : data.model ? 'model' : data.botWorker ? 'claude' : 'faq',
-      prompt: '请准确回答用户的问题，不确定时说明原因。',
+      prompt: tr('请准确回答用户的问题，不确定时说明原因。'),
       skills: [],
       rules: [],
       users: [],
@@ -92,7 +93,7 @@ export function BotForm({
         JSON.stringify(bot.defaultGroupRule) !== JSON.stringify(current?.defaultGroupRule)))
   const missingKeyword = (rule?: GroupPolicy) => rule?.activity === 'keyword' && !rule.keywords?.trim()
   return (
-    <Dialog wide={personal && tab === 3} title={bot ? '配置智能体' : '新建智能体'}>
+    <Dialog wide={personal && tab === 3} title={bot ? tr('配置智能体') : tr('新建智能体')}>
       <form
         className="body stack"
         onSubmit={async (e) => {
@@ -100,12 +101,12 @@ export function BotForm({
           if (stale) return
           if (b.assistantLimits && !validAssistantLimits(b.assistantLimits)) {
             choose(3)
-            notify('请检查能力与权限中的执行限制')
+            notify(tr('请检查能力与权限中的执行限制'))
             return
           }
           if (b.localTeam && !b.model) {
             choose(0)
-            notify('隔离咨询需要明确选择模型')
+            notify(tr('隔离咨询需要明确选择模型'))
             return
           }
           if (!b.name.trim()) {
@@ -130,17 +131,21 @@ export function BotForm({
               new Set(names).size !== names.length
             ) {
               choose(3)
-              notify('请为仓库设置不重复的问答名称，可用文字、数字、点、下划线和短横线，不能以点开头。')
+              notify(tr('请为仓库设置不重复的问答名称，可用文字、数字、点、下划线和短横线，不能以点开头。'))
               return
             }
             if (
               (defaultVisible || repositories.length) &&
               !window.confirm(
-                '保存仓库只读权限？\n' +
+                tr('保存仓库只读权限？\n') +
                   (defaultVisible
-                    ? '已绑定成员和已启用问答的群可查现有和以后登记的本机仓库及一级子仓库。单仓设置优先。'
-                    : '仅开放单独授权的仓库。') +
-                  '跟随分支会自动共享后续提交，远端分支会按需访问 Git 服务器。相关源码片段将交给模型处理，群内答复全群可见。',
+                    ? tr(
+                        '已绑定成员和已启用问答的群可查现有和以后登记的本机仓库及一级子仓库。单仓设置优先。',
+                      )
+                    : tr('仅开放单独授权的仓库。')) +
+                  tr(
+                    '跟随分支会自动共享后续提交，远端分支会按需访问 Git 服务器。相关源码片段将交给模型处理，群内答复全群可见。',
+                  ),
               )
             )
               return
@@ -179,11 +184,11 @@ export function BotForm({
       >
         <div className="tabs bot-tabs">
           {[
-            '基础配置',
-            '技能',
-            '群规则',
-            personal ? '能力与权限' : '权限',
-            ...(faq ? [] : ['人格与记忆']),
+            tr('基础配置'),
+            tr('技能'),
+            tr('群规则'),
+            personal ? tr('能力与权限') : tr('权限'),
+            ...(faq ? [] : [tr('人格与记忆')]),
           ].map((n, i) => (
             <button
               key={n}
@@ -198,17 +203,21 @@ export function BotForm({
         </div>
         {stale && (
           <p role="alert">
-            飞书接入、仓库授权、人格、记忆、群规则或模型已更新，请关闭后重新打开，避免覆盖最新配置。
+            {tr('飞书接入、仓库授权、人格、记忆、群规则或模型已更新，请关闭后重新打开，避免覆盖最新配置。')}
           </p>
         )}
         {tab === 0 && (
           <>
             <div className="between">
-              启用智能体
-              <Toggle label="启用智能体" on={b.enabled} change={(enabled) => set({ ...b, enabled })} />
+              {tr('启用智能体')}
+              <Toggle
+                label={tr('启用智能体')}
+                on={b.enabled}
+                change={(enabled) => set({ ...b, enabled })}
+              />
             </div>
             <label>
-              智能体名称
+              {tr('智能体名称')}
               <input
                 required
                 maxLength={40}
@@ -217,17 +226,17 @@ export function BotForm({
               />
             </label>
             <label>
-              工作台头像
+              {tr('工作台头像')}
               <input
                 maxLength={16}
-                placeholder="一个表情或简称，如 🦊"
+                placeholder={tr('一个表情或简称，如 🦊')}
                 value={b.avatar ?? ''}
                 onChange={(e) => set({ ...b, avatar: e.target.value || undefined })}
               />
             </label>
             {!faq && (
               <label>
-                咨询上下文
+                {tr('咨询上下文')}
                 <select
                   value={contextPreset}
                   onChange={(e) => {
@@ -247,25 +256,27 @@ export function BotForm({
                 >
                   {contextPreset === 'custom' && (
                     <option disabled value="custom">
-                      自定义 · 最多 {count} 条
+                      {tr('自定义 · 最多')} {count} {tr('条')}
                     </option>
                   )}
-                  <option value="current">仅当前问题</option>
-                  <option value="short">精简 · 最近 5 条</option>
-                  <option value="standard">标准 · 最多 {standardCount} 条</option>
+                  <option value="current">{tr('仅当前问题')}</option>
+                  <option value="short">{tr('精简 · 最近 5 条')}</option>
+                  <option value="standard">
+                    {tr('标准 · 最多')} {standardCount} {tr('条')}
+                  </option>
                 </select>
-                <small>仅影响普通咨询。长期记忆和群历史由各自的设置控制。</small>
+                <small>{tr('仅影响普通咨询。长期记忆和群历史由各自的设置控制。')}</small>
               </label>
             )}
             <label>
-              平台回复状态
+              {tr('平台回复状态')}
               <select
                 value={b.policy || 'auto'}
                 onChange={(e) => set({ ...b, policy: e.target.value as Bot['policy'] })}
               >
                 {Object.entries(replyPolicies).map(([v, name]) => (
                   <option key={v} value={v}>
-                    {name}
+                    {tr(name)}
                   </option>
                 ))}
               </select>
@@ -273,12 +284,12 @@ export function BotForm({
             {b.policy && b.policy !== 'auto' && (
               <small>
                 {b.policy === 'draft'
-                  ? '平台来信仍会生成答复，仅会话所属账号在网页可见。'
-                  : '暂停处理平台来信。工作台仍可使用。'}
+                  ? tr('平台来信仍会生成答复，仅会话所属账号在网页可见。')
+                  : tr('暂停处理平台来信。工作台仍可使用。')}
               </small>
             )}
             <label>
-              后端
+              {tr('后端')}
               <select
                 value={b.localTeam ? 'localTeam' : b.backend}
                 disabled={bot?.backend === 'personal'}
@@ -306,7 +317,7 @@ export function BotForm({
                 }}
               >
                 {data.personalAssistant && bot?.backend !== 'personal' && (
-                  <option value="localTeam">Claude Code · 本机隔离咨询</option>
+                  <option value="localTeam">{tr('Claude Code · 本机隔离咨询')}</option>
                 )}
                 {Object.entries(backendNames)
                   .filter(
@@ -325,9 +336,9 @@ export function BotForm({
                       value={v}
                       disabled={(v === 'claude' && !data.botWorker) || (v === 'model' && !data.model)}
                     >
-                      {name}
+                      {tr(name)}
                       {(v === 'claude' && !data.botWorker) || (v === 'model' && !data.model)
-                        ? '（未连接）'
+                        ? tr('（未连接）')
                         : ''}
                     </option>
                   ))}
@@ -344,25 +355,33 @@ export function BotForm({
             <p className="muted">
               {b.backend === 'personal'
                 ? b.privateTools === false
-                  ? '仅咨询。已关闭本人原生技能、环境查询、MR 评审与编程派发。共享仓库问答仍按独立授权运行。'
-                  : '配置评审插件后，本人可在飞书普通私聊发送 MR 链接进行只读评审，不会在 MR 留言。飞书群问答只读，使用你的 Claude Code 额度。' +
-                    (b.defaultGroupRule?.activity === 'mention' ? '默认响应群内 @。' : '默认静默。') +
-                    '可在「群规则」调整默认行为和单群例外。'
+                  ? tr(
+                      '仅咨询。已关闭本人原生技能、环境查询、MR 评审与编程派发。共享仓库问答仍按独立授权运行。',
+                    )
+                  : tr(
+                      '配置评审插件后，本人可在飞书普通私聊发送 MR 链接进行只读评审，不会在 MR 留言。飞书群问答只读，使用你的 Claude Code 额度。',
+                    ) +
+                    (b.defaultGroupRule?.activity === 'mention'
+                      ? tr('默认响应群内 @。')
+                      : tr('默认静默。')) +
+                    tr('可在「群规则」调整默认行为和单群例外。')
                 : b.localTeam
-                  ? '使用所有者的模型额度，必须指定模型。每轮在临时目录运行，不加载开发文件、私有记忆或工具。'
+                  ? tr(
+                      '使用所有者的模型额度，必须指定模型。每轮在临时目录运行，不加载开发文件、私有记忆或工具。',
+                    )
                   : faq
-                    ? '在已发布的文档与关键词技能中查找答案，无需模型。'
+                    ? tr('在已发布的文档与关键词技能中查找答案，无需模型。')
                     : b.backend === 'claude'
                       ? data.botWorker
-                        ? '已连接独立咨询执行端。'
-                        : '请先启动独立的 Claude Code 咨询执行端。'
+                        ? tr('已连接独立咨询执行端。')
+                        : tr('请先启动独立的 Claude Code 咨询执行端。')
                       : data.model
-                        ? '使用服务器配置的模型服务，凭据不会发送到浏览器。'
-                        : '请在服务器上配置 MODEL_URL、MODEL_NAME 和 MODEL_KEY。'}
+                        ? tr('使用服务器配置的模型服务，凭据不会发送到浏览器。')
+                        : tr('请在服务器上配置 MODEL_URL、MODEL_NAME 和 MODEL_KEY。')}
             </p>
             {!faq && (
               <label>
-                系统提示词
+                {tr('系统提示词')}
                 <textarea
                   rows={4}
                   value={b.prompt}
@@ -376,16 +395,20 @@ export function BotForm({
         {tab === 1 && !personal && (
           <>
             <p>
-              保存智能体后，在「团队资料」管理文档和技能。系统管理员可选择直接发布和回滚，或要求独立审核。
+              {tr(
+                '保存智能体后，在「团队资料」管理文档和技能。系统管理员可选择直接发布和回滚，或要求独立审核。',
+              )}
             </p>
             {b.id && (
               <button type="button" className="btn" onClick={() => open({ type: 'team', id: b.id })}>
-                打开团队资料
+                {tr('打开团队资料')}
               </button>
             )}
             {b.skills.map((s, i) => (
               <details key={i}>
-                <summary>原有条目 · {s.name}</summary>
+                <summary>
+                  {tr('原有条目 ·')} {s.name}
+                </summary>
                 <p>{s.content}</p>
               </details>
             ))}
@@ -394,21 +417,23 @@ export function BotForm({
         {tab === 1 && personal && (
           <>
             <p>
-              文档和技能可直接发布、回滚。私聊和群聊独立设置。群聊可统一开放并排除个别群，也可只选指定群。
+              {tr(
+                '文档和技能可直接发布、回滚。私聊和群聊独立设置。群聊可统一开放并排除个别群，也可只选指定群。',
+              )}
             </p>
             {b.id ? (
               <button className="btn" type="button" onClick={() => open({ type: 'team', id: b.id })}>
-                管理知识库与技能
+                {tr('管理知识库与技能')}
               </button>
             ) : (
-              <small>请先保存个人助手，再打开「知识库与技能」。</small>
+              <small>{tr('请先保存个人助手，再打开「知识库与技能」。')}</small>
             )}
-            {!!b.skills.length && <strong>原有私聊技能 · 仅本人使用</strong>}
+            {!!b.skills.length && <strong>{tr('原有私聊技能 · 仅本人使用')}</strong>}
             {b.skills.map((s, i) => (
               <div className="group" key={i}>
                 <div className="between">
                   <input
-                    placeholder={faq ? '关键词' : '技能名称'}
+                    placeholder={faq ? tr('关键词') : tr('技能名称')}
                     value={s.name}
                     required
                     onChange={(e) =>
@@ -419,7 +444,7 @@ export function BotForm({
                     }
                   />
                   <button
-                    title="删除技能"
+                    title={tr('删除技能')}
                     className="icon"
                     type="button"
                     onClick={() => set({ ...b, skills: b.skills.filter((_, j) => i !== j) })}
@@ -430,7 +455,7 @@ export function BotForm({
                 <textarea
                   required
                   rows={3}
-                  placeholder={faq ? '答案' : '技能说明'}
+                  placeholder={faq ? tr('答案') : tr('技能说明')}
                   value={s.content}
                   onChange={(e) =>
                     set({
@@ -458,7 +483,9 @@ export function BotForm({
         )}
         {tab === 3 && !personal && (
           <>
-            <p className="muted">仅管理员和勾选的成员可以向此智能体提问。群消息对群内所有人可见。</p>
+            <p className="muted">
+              {tr('仅管理员和勾选的成员可以向此智能体提问。群消息对群内所有人可见。')}
+            </p>
             {data.members.map((m) => (
               <label className="check" key={m.id}>
                 <input
@@ -472,17 +499,23 @@ export function BotForm({
                     })
                   }
                 />
-                {m.name} · {roles[m.role]}
+                {m.name} · {tr(roles[m.role])}
               </label>
             ))}
           </>
         )}
-        {platform && <small>保存后回到{platformNames[platform]}机器人接入，确认消息处理和连接设置。</small>}
+        {platform && (
+          <small>
+            {tr('保存后回到')}
+            {tr(platformNames[platform])}
+            {tr('机器人接入，确认消息处理和连接设置。')}
+          </small>
+        )}
         <button
           className="btn primary"
           disabled={stale || !!(b.assistantLimits && !validAssistantLimits(b.assistantLimits))}
         >
-          保存智能体
+          {tr('保存智能体')}
         </button>
       </form>
     </Dialog>

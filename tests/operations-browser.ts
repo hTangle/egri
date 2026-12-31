@@ -56,7 +56,7 @@ const browser = await chromium.launch({
 })
 try {
   const address = await app.listen({ host: '127.0.0.1', port: 0 })
-  const page = await browser.newPage()
+  const page = await browser.newPage({ locale: 'zh-CN' })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.name))
   page.setDefaultTimeout(7000)
@@ -109,6 +109,21 @@ try {
   await page.getByText('已更新调用保护').waitFor()
   assert.equal(store.ledger.budget('*').daily, 2)
   assert.throws(() => store.ledger.authorize('dev'), /上限/)
+  // Source labels are translated, but the filter and API use the original source IDs.
+  const picker = page.locator('.language-picker select')
+  await btn('设置中心').click()
+  await picker.selectOption('en')
+  await page.keyboard.press('Escape')
+  const source = page.locator('.ops select[aria-label="Source"]').first()
+  const request = page.waitForRequest((r) => {
+    const u = new URL(r.url())
+    return u.pathname === '/api/calls' && u.searchParams.get('source') === '网页开发'
+  })
+  await Promise.all([request, source.selectOption({ label: 'Web coding' })])
+  await btn('Settings').click()
+  await picker.selectOption('zh')
+  await page.keyboard.press('Escape')
+  assert.equal(await page.getByLabel('消息来源', { exact: true }).first().inputValue(), '网页开发')
   assert.deepEqual(errors, [])
   console.log(
     '浏览器交接、刷新、核对、预算拦截通过',

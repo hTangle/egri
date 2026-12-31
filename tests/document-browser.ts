@@ -88,7 +88,7 @@ try {
   const id = spawn(roots[0])
   const url = await app.listen({ host: '127.0.0.1', port: 0 })
   const errors: string[] = []
-  const page = await browser.newPage()
+  const page = await browser.newPage({ locale: 'zh-CN' })
   let reads = 0
   page.on('request', (req) => {
     if (req.url().endsWith('/api/runtime') && req.postDataJSON()?.kind === 'file') reads++

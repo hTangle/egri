@@ -1,3 +1,4 @@
+import { dateLocale, tr } from './i18n.ts'
 import { useEffect, useState, useRef } from 'react'
 import { Brain, LockKeyhole, Pencil, Trash2 } from 'lucide-react'
 import {
@@ -21,59 +22,64 @@ export function PersonaFields({ bot, change }: { bot: Bot; change: (b: Bot) => v
   return (
     <>
       <label>
-        私聊人格
+        {tr('私聊人格')}
         <textarea
           rows={3}
           maxLength={1600}
           value={bot.persona?.private ?? ''}
-          placeholder="你是我的研发搭档。称呼我为小林，先给结论，有疑问就直说。"
+          placeholder={tr('你是我的研发搭档。称呼我为小林，先给结论，有疑问就直说。')}
           onChange={(e) => change({ ...bot, persona: { ...bot.persona, private: e.target.value } })}
         />
       </label>
       <label>
-        群聊人格
+        {tr('群聊人格')}
         <textarea
           rows={3}
           maxLength={1600}
           value={bot.persona?.group ?? ''}
-          placeholder="你是团队协作助手。用简短、友好的语气区分已决定和待确认的事项。"
+          placeholder={tr('你是团队协作助手。用简短、友好的语气区分已决定和待确认的事项。')}
           onChange={(e) => change({ ...bot, persona: { ...bot.persona, group: e.target.value } })}
         />
       </label>
       <small>
-        人格只影响回答风格。群聊看不到私聊人格和个人记忆。请勿填写凭据。
+        {tr('人格只影响回答风格。群聊看不到私聊人格和个人记忆。请勿填写凭据。')}
         {bot.backend !== 'personal' &&
-          '团队基础提示词由群聊与私聊共用。已发布的知识和技能按审核时的使用范围提供。'}
+          tr('团队基础提示词由群聊与私聊共用。已发布的知识和技能按审核时的使用范围提供。')}
       </small>
       <label>
-        私聊长期记忆
+        {tr('私聊长期记忆')}
         <select
           value={mode}
           onChange={(e) => change({ ...bot, privateMemory: e.target.value as Bot['privateMemory'] })}
         >
-          <option value="auto">由当前模型整理、更新和遗忘</option>
-          <option value="manual">仅手动添加或明确要求记住</option>
-          <option value="off">暂停记录和召回</option>
+          <option value="auto">{tr('由当前模型整理、更新和遗忘')}</option>
+          <option value="manual">{tr('仅手动添加或明确要求记住')}</option>
+          <option value="off">{tr('暂停记录和召回')}</option>
         </select>
       </label>
       <small>
         {mode === 'off'
-          ? '暂停期间保留已有条目，随时可在「我的记忆」中管理。'
-          : '按账号和智能体独立保存。普通私聊先在本地检索，最多向当前模型提供 6 条相关记忆，一次完成答复和记忆判断。切换模型后仍可使用。'}
+          ? tr('暂停期间保留已有条目，随时可在「我的记忆」中管理。')
+          : tr(
+              '按账号和智能体独立保存。普通私聊先在本地检索，最多向当前模型提供 6 条相关记忆，一次完成答复和记忆判断。切换模型后仍可使用。',
+            )}
         {mode === 'auto' &&
-          '对话时可以合并重复记忆、更新旧值、移除已失效的自动记录。同时更正多条时，在「我的记忆」逐条确认。有分歧时先询问。没有新消息时不调用模型。'}
-        {mode !== 'off' && '可说“请记住我偏好先给结论”或“忘掉我的回答格式偏好”。'}
+          tr(
+            '对话时可以合并重复记忆、更新旧值、移除已失效的自动记录。同时更正多条时，在「我的记忆」逐条确认。有分歧时先询问。没有新消息时不调用模型。',
+          )}
+        {mode !== 'off' && tr('可说“请记住我偏好先给结论”或“忘掉我的回答格式偏好”。')}
       </small>
       {data.me.id === 'admin' && data.me.role === 'admin' && !data.demo && (
         <div className="memory-tip">
           <strong>
             <LockKeyhole size={14} />
-            管理员私密查询
+            {tr('管理员私密查询')}
           </strong>
-          在未关联平台的普通工作台会话或已绑定的本人飞书私聊中，输入 !activity 可直接查看近 24
-          小时的活动，不调用模型。
+          {tr(
+            '在未关联平台的普通工作台会话或已绑定的本人飞书私聊中，输入 !activity 可直接查看近 24 小时的活动，不调用模型。',
+          )}
           {bot.backend === 'personal' &&
-            '也可以问“我离开后你都在忙些什么？”助手只判断意图，活动概况不发给模型。'}
+            tr('也可以问“我离开后你都在忙些什么？”助手只判断意图，活动概况不发给模型。')}
         </div>
       )}
     </>
@@ -121,12 +127,24 @@ function useMemories(
 }
 
 const memoryNotices: Partial<Record<NonNullable<MemoryTrace['state']>, string>> = {
-  review: '已提出更正建议',
-  updated: '已更新记忆',
-  forgotten: '已遗忘 1 条记忆',
-  conflict: '记忆待确认',
-  unavailable: '本轮记忆不可用',
-  stale: '记忆已变更，未覆盖',
+  get review() {
+    return tr('已提出更正建议')
+  },
+  get updated() {
+    return tr('已更新记忆')
+  },
+  get forgotten() {
+    return tr('已遗忘 1 条记忆')
+  },
+  get conflict() {
+    return tr('记忆待确认')
+  },
+  get unavailable() {
+    return tr('本轮记忆不可用')
+  },
+  get stale() {
+    return tr('记忆已变更，未覆盖')
+  },
 }
 
 export function MemoryUsage({ bot, trace }: { bot: string; trace: MemoryTrace }) {
@@ -138,10 +156,11 @@ export function MemoryUsage({ bot, trace }: { bot: string; trace: MemoryTrace })
   const b = data.bots.find((x) => x.id === bot)
   const state = trace.state
   const notice = trace.merged
-    ? '已合并 ' + trace.merged + ' 条记忆'
+    ? tr('已合并 ') + trace.merged + tr(' 条记忆')
     : trace.retired
-      ? '已移除失效记忆'
-      : ((state && memoryNotices[state]) ?? (trace.saved ? '已记住' : trace.skipped ? '未保存记忆' : ''))
+      ? tr('已移除失效记忆')
+      : ((state && memoryNotices[state]) ??
+        (trace.saved ? tr('已记住') : trace.skipped ? tr('未保存记忆') : ''))
   const recall = trace.retrieval
   if (!notice && !trace.used.length && !recall) return null
   return (
@@ -151,16 +170,16 @@ export function MemoryUsage({ bot, trace }: { bot: string; trace: MemoryTrace })
         {[
           notice,
           trace.used.length
-            ? '参考了 ' + trace.used.length + ' 条记忆'
+            ? tr('参考了 ') + trace.used.length + tr(' 条记忆')
             : !notice && recall
               ? (recall.mode === 'semantic'
-                  ? '本地检索'
+                  ? tr('本地检索')
                   : recall.mode === 'partial'
-                    ? '索引构建中'
-                    : '关键词检索') +
+                    ? tr('索引构建中')
+                    : tr('关键词检索')) +
                 ' · ' +
                 recall.selected +
-                ' 条候选'
+                tr(' 条候选')
               : '',
         ]
           .filter(Boolean)
@@ -172,26 +191,26 @@ export function MemoryUsage({ bot, trace }: { bot: string; trace: MemoryTrace })
             <span>
               {
                 {
-                  semantic: '本地语义检索',
-                  partial: '本地索引构建中，部分按关键词检索',
-                  keyword: '向量模型不可用，已用本地关键词检索',
+                  semantic: tr('本地语义检索'),
+                  partial: tr('本地索引构建中，部分按关键词检索'),
+                  keyword: tr('向量模型不可用，已用本地关键词检索'),
                 }[recall.mode]
               }
-              {' · ' + recall.total + ' 条记忆中选出 ' + recall.selected + ' 条提供给模型'}
+              {' · ' + recall.total + tr(' 条记忆中选出 ') + recall.selected + tr(' 条提供给模型')}
             </span>
           )}
           {trace.skipped && state !== 'unavailable' && (
-            <span>未保存，请检查记忆策略、敏感内容或长度。</span>
+            <span>{tr('未保存，请检查记忆策略、敏感内容或长度。')}</span>
           )}
-          {state === 'unavailable' && <span>本轮未完成记忆整理，原有条目未改变。</span>}
-          {state === 'forgotten' && <span>已停止引用这条记忆，原始聊天记录仍保留。</span>}
-          {state === 'conflict' && <span>有歧义的内容未写入，说明最终决定后再试。</span>}
+          {state === 'unavailable' && <span>{tr('本轮未完成记忆整理，原有条目未改变。')}</span>}
+          {state === 'forgotten' && <span>{tr('已停止引用这条记忆，原始聊天记录仍保留。')}</span>}
+          {state === 'conflict' && <span>{tr('有歧义的内容未写入，说明最终决定后再试。')}</span>}
           {failed ? (
             <button className="link" onClick={reload}>
-              重新加载
+              {tr('重新加载')}
             </button>
           ) : !items ? (
-            '正在读取…'
+            tr('正在读取…')
           ) : (
             [
               ...(trace.saved ? [{ id: trace.saved, updated: trace.savedVersion ?? 0 }] : []),
@@ -200,14 +219,14 @@ export function MemoryUsage({ bot, trace }: { bot: string; trace: MemoryTrace })
               const item = items.find((x) => x.id === ref.id && (!ref.updated || x.updated === ref.updated))
               return (
                 <div key={ref.id}>
-                  {ref.id === trace.saved ? '保存' : '参考'} · {item?.text ?? '已变更或删除'}
+                  {ref.id === trace.saved ? tr('保存') : tr('参考')} · {item?.text ?? tr('已变更或删除')}
                 </div>
               )
             })
           )}
           {b && (
             <button className="link" onClick={() => open({ type: 'memories', bot: b })}>
-              管理我的记忆
+              {tr('管理我的记忆')}
             </button>
           )}
         </div>
@@ -294,19 +313,21 @@ export function MemoryDialog({ bot }: { bot: Bot }) {
     reload()
   }
   return (
-    <Dialog title="我的记忆">
+    <Dialog title={tr('我的记忆')}>
       <div className="body stack memory-body">
         <div className="between">
           <strong>{bot.name}</strong>
           <small>
             {total === undefined
-              ? '加载中…'
-              : (filter.trim() ? '找到 ' : '共 ') + total.toLocaleString('zh-CN') + ' 条'}
+              ? tr('加载中…')
+              : (filter.trim() ? tr('找到 ') : tr('共 ')) + total.toLocaleString(dateLocale()) + tr(' 条')}
           </small>
         </div>
         <p className="muted">
-          「本人私聊」供你在网页和飞书普通私聊中使用。「仅本地」只在这里管理，不参与模型召回。修改范围后从新上下文继续，已发送的消息仍会保留。
-          {bot.privateMemory === 'off' && '当前已暂停记录与召回。'}
+          {tr(
+            '「本人私聊」供你在网页和飞书普通私聊中使用。「仅本地」只在这里管理，不参与模型召回。修改范围后从新上下文继续，已发送的消息仍会保留。',
+          )}
+          {bot.privateMemory === 'off' && tr('当前已暂停记录与召回。')}
         </p>
         {reviews && reviews.length > 0 && (
           <MemoryReviews
@@ -323,17 +344,17 @@ export function MemoryDialog({ bot }: { bot: Bot }) {
               <strong>
                 {
                   {
-                    merged: '自动合并了 ' + undo.count + ' 条记忆',
-                    updated: '自动更新了 1 条记忆',
-                    retired: '已移除 1 条失效记忆',
+                    merged: tr('自动合并了 ') + undo.count + tr(' 条记忆'),
+                    updated: tr('自动更新了 1 条记忆'),
+                    retired: tr('已移除 1 条失效记忆'),
                   }[undo.action]
                 }
               </strong>
               <button className="link" disabled={busy} onClick={revert}>
-                撤销整理
+                {tr('撤销整理')}
               </button>
             </div>
-            <small>下次记忆变更或服务重启前可撤销。</small>
+            <small>{tr('下次记忆变更或服务重启前可撤销。')}</small>
           </div>
         )}
         <form
@@ -347,27 +368,27 @@ export function MemoryDialog({ bot }: { bot: Bot }) {
             <RelationFields text={text} write={write} field={field} />
           ) : (
             <label>
-              记忆内容
+              {tr('记忆内容')}
               <input
                 ref={field}
                 maxLength={360}
                 required
                 value={text}
                 onChange={(e) => write(e.target.value)}
-                placeholder="例如，技术方案先给结论，再列出风险"
+                placeholder={tr('例如，技术方案先给结论，再列出风险')}
               />
             </label>
           )}
           {!editing && (
             <label className="check">
               <input type="checkbox" checked={localOnly} onChange={(e) => limit(e.target.checked)} />
-              仅本地保存，不供模型使用
+              {tr('仅本地保存，不供模型使用')}
             </label>
           )}
-          {editing?.skill && <small>保存修改会移除关联的私聊技能。</small>}
+          {editing?.skill && <small>{tr('保存修改会移除关联的私聊技能。')}</small>}
           <div className="between">
             <select
-              aria-label="记忆分类"
+              aria-label={tr('记忆分类')}
               value={kind}
               onChange={(e) => {
                 const next = e.target.value as MemoryKind
@@ -384,19 +405,19 @@ export function MemoryDialog({ bot }: { bot: Bot }) {
             </select>
             {editing && (
               <button className="btn" type="button" onClick={reset}>
-                取消
+                {tr('取消')}
               </button>
             )}
             <button className="btn primary" disabled={!text.trim() || busy}>
-              {editing ? '保存修改' : '添加记忆'}
+              {editing ? tr('保存修改') : tr('添加记忆')}
             </button>
           </div>
         </form>
         <input
           type="search"
-          aria-label="搜索记忆"
+          aria-label={tr('搜索记忆')}
           maxLength={400}
-          placeholder="搜索内容或分类"
+          placeholder={tr('搜索内容或分类')}
           value={filter}
           onChange={(e) => {
             search(e.target.value)
@@ -405,36 +426,36 @@ export function MemoryDialog({ bot }: { bot: Bot }) {
         />
         {failed ? (
           <button className="link" onClick={reload}>
-            读取失败，重试
+            {tr('读取失败，重试')}
           </button>
         ) : !rows ? (
-          '正在读取…'
+          tr('正在读取…')
         ) : !rows.length ? (
-          <small>{filter ? '没有匹配的记忆' : '暂无记忆。在这里添加，或在私聊中说“请记住…”'}</small>
+          <small>{filter ? tr('没有匹配的记忆') : tr('暂无记忆。在这里添加，或在私聊中说“请记住…”')}</small>
         ) : null}
         {rows?.map((item) => (
           <div className="memory-row" key={item.id}>
             <div className="between">
               <small>
                 {memoryKinds[item.kind]} ·{' '}
-                {{ auto: '自动整理', explicit: '主动要求', manual: '手动维护' }[item.source]} ·{' '}
-                {new Date(item.updated).toLocaleDateString('zh-CN')}
+                {{ auto: tr('自动整理'), explicit: tr('主动要求'), manual: tr('手动维护') }[item.source]} ·{' '}
+                {new Date(item.updated).toLocaleDateString(dateLocale())}
               </small>
               <div className="memory-tools">
                 {confirm === item.id ? (
                   <>
                     <button className="link" onClick={() => ask('')}>
-                      取消
+                      {tr('取消')}
                     </button>
                     <button className="link danger" disabled={busy} onClick={() => save(item)}>
-                      确认删除
+                      {tr('确认删除')}
                     </button>
                   </>
                 ) : (
                   <>
                     <button
                       className="icon"
-                      title="编辑记忆"
+                      title={tr('编辑记忆')}
                       onClick={() => {
                         ask('')
                         edit(item)
@@ -445,7 +466,7 @@ export function MemoryDialog({ bot }: { bot: Bot }) {
                     >
                       <Pencil size={15} />
                     </button>
-                    <button className="icon" title="删除记忆" onClick={() => ask(item.id)}>
+                    <button className="icon" title={tr('删除记忆')} onClick={() => ask(item.id)}>
                       <Trash2 size={15} />
                     </button>
                   </>
@@ -466,17 +487,18 @@ export function MemoryDialog({ bot }: { bot: Bot }) {
         {total !== undefined && (page > 0 || total > memoryPageSize) && (
           <div className="between">
             <button className="link" disabled={!page} onClick={() => show(page - 1)}>
-              上一页
+              {tr('上一页')}
             </button>
             <small>
-              第 {page + 1} 页 · 共 {Math.max(1, Math.ceil(total / memoryPageSize))} 页
+              {tr('第')} {page + 1} {tr('页 · 共')} {Math.max(1, Math.ceil(total / memoryPageSize))}{' '}
+              {tr('页')}
             </small>
             <button
               className="link"
               disabled={(page + 1) * memoryPageSize >= total}
               onClick={() => show(page + 1)}
             >
-              下一页
+              {tr('下一页')}
             </button>
           </div>
         )}
@@ -496,24 +518,25 @@ export function AssistantUsage({ answer, selection }: { answer?: TurnUsage; sele
     write = total('cacheWrite')
   if (input === undefined && output === undefined) return null
   const rate = input && read !== undefined && read <= input ? Math.round((100 * read) / input) : undefined
-  const fmt = (n?: number) => n?.toLocaleString('zh-CN') ?? '未上报'
+  const fmt = (n?: number) => n?.toLocaleString(dateLocale()) ?? tr('未上报')
   return (
     <details className="assistant-usage">
       <summary>
-        输入 {fmt(input)} · 输出 {fmt(output)}
-        {rate !== undefined && ' · 缓存命中 ' + rate + '%'}
+        {tr('输入')} {fmt(input)} {tr('· 输出')} {fmt(output)}
+        {rate !== undefined && tr(' · 缓存命中 ') + rate + '%'}
       </summary>
       <div>
-        缓存读取 {fmt(read)} · 缓存写入 {fmt(write)}（计入输入 Token）
+        {tr('缓存读取')} {fmt(read)} {tr('· 缓存写入')} {fmt(write)}
+        {tr('（计入输入 Token）')}
       </div>
       {selection && (
         <div>
-          单独整理记忆 · 输入 {fmt(selection.input)} · 输出 {fmt(selection.output)}
+          {tr('单独整理记忆 · 输入')} {fmt(selection.input)} {tr('· 输出')} {fmt(selection.output)}
         </div>
       )}
       {selection && answer && (
         <div>
-          生成答复 · 输入 {fmt(answer.input)} · 输出 {fmt(answer.output)}
+          {tr('生成答复 · 输入')} {fmt(answer.input)} {tr('· 输出')} {fmt(answer.output)}
         </div>
       )}
     </details>

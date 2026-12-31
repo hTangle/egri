@@ -12,7 +12,7 @@ try {
     const browser = await chromium.launch({
       channel: existsSync(chromium.executablePath()) ? undefined : 'chrome',
     })
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 900 } })
     const errors: string[] = []
     page.on('pageerror', (err) => errors.push(err.name))
     page.on('request', (req) => {

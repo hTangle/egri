@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { botRights, roles, remoteRights, type BotGrant, type Member } from '../shared.ts'
 import { usePanel } from './Operations.tsx'
 import { useUI } from './ui.tsx'
@@ -25,25 +26,25 @@ function describe(json: string) {
     Member['remoteRights'],
   ]
   return [
-    roles[role],
-    enabled ? '已启用' : '已停用',
+    tr(roles[role]),
+    enabled ? tr('已启用') : tr('已停用'),
     ...(bots ?? []).map(
       (g) =>
         g.bot +
         ' · ' +
         g.rights.map((r) => botRights[r]).join('、') +
-        ' · 成员 ' +
-        (g.members.join('、') || '无') +
-        ' · 群 ' +
-        (g.groups.join('、') || '无'),
+        tr(' · 成员 ') +
+        (g.members.join('、') || tr('无')) +
+        tr(' · 群 ') +
+        (g.groups.join('、') || tr('无')),
     ),
     ...(projects ?? []).map(
       (g) =>
         g.project +
         ' · ' +
-        (g.write ? '编辑' : g.run ? '只读执行' : '查看') +
+        (g.write ? tr('编辑') : g.run ? tr('只读执行') : tr('查看')) +
         ' · ' +
-        (g.models.join('、') || '执行端模型'),
+        (g.models.join('、') || tr('执行端模型')),
     ),
     ...(remote ?? []).map((r) => remoteRights[r]),
   ].join(' / ')
@@ -53,7 +54,7 @@ export function AccessHistory() {
   return (
     <>
       <button className="link" onClick={reload}>
-        {error || '刷新最近 50 条'}
+        {error || tr('刷新最近 50 条')}
       </button>
       {info?.items.map((e, i) => (
         <details key={i} className="team-panel">
@@ -61,10 +62,16 @@ export function AccessHistory() {
             {e.action} · {e.name} · {new Date(e.time).toLocaleString()}
           </summary>
           <small>
-            操作人 {e.actor} · 账号 {e.member}
+            {tr('操作人')} {e.actor} {tr('· 账号')} {e.member}
           </small>
-          {e.previous && <p>变更前 · {describe(e.previous)}</p>}
-          <p>变更后 · {describe(e.current)}</p>
+          {e.previous && (
+            <p>
+              {tr('变更前 ·')} {describe(e.previous)}
+            </p>
+          )}
+          <p>
+            {tr('变更后 ·')} {describe(e.current)}
+          </p>
         </details>
       ))}
     </>
@@ -77,9 +84,9 @@ export function Grants({ value: m, change }: { value: Member; change: (v: Member
     const projects = [...new Set([...data.projects.map((p) => p.name), ...all.map((g) => g.project)])]
     return (
       <section className="team-panel stack">
-        <strong>开发资源</strong>
-        <small>本机原生会话、终端、MCP 和本机审批仅限所有者。开发者可使用单独分配的执行端。</small>
-        {projects.length === 0 && <small>当前没有可分配的轻量执行端项目。</small>}
+        <strong>{tr('开发资源')}</strong>
+        <small>{tr('本机原生会话、终端、MCP 和本机审批仅限所有者。开发者可使用单独分配的执行端。')}</small>
+        {projects.length === 0 && <small>{tr('当前没有可分配的轻量执行端项目。')}</small>}
         {projects.map((project) => {
           const g = all.find((x) => x.project === project)
           const put = (next?: typeof g) =>
@@ -95,7 +102,7 @@ export function Grants({ value: m, change }: { value: Member; change: (v: Member
                   checked={!!g}
                   onChange={() => put(g ? undefined : { project, run: false, write: false, models: [] })}
                 />
-                {project} · 查看自己的会话
+                {project} {tr('· 查看自己的会话')}
               </label>
               {g && (
                 <>
@@ -105,7 +112,7 @@ export function Grants({ value: m, change }: { value: Member; change: (v: Member
                       checked={g.run}
                       onChange={() => put({ ...g, run: !g.run, write: false })}
                     />
-                    允许只读任务
+                    {tr('允许只读任务')}
                   </label>
                   <label className="check">
                     <input
@@ -114,10 +121,10 @@ export function Grants({ value: m, change }: { value: Member; change: (v: Member
                       checked={g.write}
                       onChange={() => put({ ...g, write: !g.write })}
                     />
-                    允许编辑任务
+                    {tr('允许编辑任务')}
                   </label>
                   <label>
-                    允许的模型 ID（每行一个，留空沿用执行端）
+                    {tr('允许的模型 ID（每行一个，留空沿用执行端）')}
                     <textarea
                       defaultValue={g.models.join('\n')}
                       onChange={(e) =>
@@ -137,8 +144,8 @@ export function Grants({ value: m, change }: { value: Member; change: (v: Member
           )
         })}
         <details>
-          <summary>个人远端连接的额外操作</summary>
-          <small>仅对服务器为该账号单独配置的连接生效。发送任务沿用该远程会话的执行权限。</small>
+          <summary>{tr('个人远端连接的额外操作')}</summary>
+          <small>{tr('仅对服务器为该账号单独配置的连接生效。发送任务沿用该远程会话的执行权限。')}</small>
           <div className="team-grid">
             {(Object.keys(remoteRights) as (keyof typeof remoteRights)[]).map((k) => (
               <label key={k} className="check">
@@ -159,11 +166,11 @@ export function Grants({ value: m, change }: { value: Member; change: (v: Member
   const bots = data.bots.filter((b) => b.backend !== 'personal')
   return (
     <section className="team-panel stack">
-      <strong>管理范围</strong>
+      <strong>{tr('管理范围')}</strong>
       <small>
-        只对勾选的智能体生效。管理权限不包含咨询、他人对话、个人助手或开发环境。审核人须与作者不同。
+        {tr('只对勾选的智能体生效。管理权限不包含咨询、他人对话、个人助手或开发环境。审核人须与作者不同。')}
       </small>
-      {!bots.length && <small>先在智能体页面新建团队智能体。</small>}
+      {!bots.length && <small>{tr('先在智能体页面新建团队智能体。')}</small>}
       {bots.map((b) => {
         const all = m.botGrants ?? []
         const g =
@@ -179,7 +186,7 @@ export function Grants({ value: m, change }: { value: Member; change: (v: Member
         return (
           <details key={b.id} open={!!g.rights.length}>
             <summary>
-              {b.name} · {g.rights.length} 项权限
+              {b.name} · {g.rights.length} {tr('项权限')}
             </summary>
             <div className="team-grid">
               {(Object.keys(botRights) as (keyof typeof botRights)[]).map((k) => (
@@ -195,7 +202,7 @@ export function Grants({ value: m, change }: { value: Member; change: (v: Member
             </div>
             {g.rights.includes('members') && (
               <>
-                <small>可分配的普通成员</small>
+                <small>{tr('可分配的普通成员')}</small>
                 {data.members
                   .filter((u) => u.role === 'member' && u.enabled && u.id !== m.id)
                   .map((u) => (
@@ -212,7 +219,7 @@ export function Grants({ value: m, change }: { value: Member; change: (v: Member
             )}
             {!!b.rules.length && !!g.rights.length && (
               <>
-                <small>可管理或发布资料的群</small>
+                <small>{tr('可管理或发布资料的群')}</small>
                 {b.rules.map((r) => (
                   <label className="check" key={r.chat}>
                     <input

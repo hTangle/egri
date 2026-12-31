@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { CircleAlert, Inbox, LoaderCircle, LockKeyhole, RefreshCw } from 'lucide-react'
 import './page-state.css'
 
@@ -8,7 +9,7 @@ type Props = {
   action?: () => void
   label?: string
 }
-export function PageState({ kind = 'loading', title, detail, action, label = '重试' }: Props) {
+export function PageState({ kind = 'loading', title, detail, action, label = tr('重试') }: Props) {
   const Icon = { loading: LoaderCircle, error: CircleAlert, empty: Inbox, locked: LockKeyhole }[kind]
   return (
     <div className="page-state" data-state={kind} role={kind === 'error' ? 'alert' : 'status'}>

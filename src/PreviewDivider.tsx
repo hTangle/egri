@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useLayoutEffect, useRef } from 'react'
 
 const storageKey = 'egri.preview.percent'
@@ -95,9 +96,9 @@ export function PreviewDivider() {
       className="document-divider"
       role="separator"
       tabIndex={0}
-      aria-label="调整文档预览宽度"
+      aria-label={tr('调整文档预览宽度')}
       aria-orientation="vertical"
-      title="拖动或按左右方向键调整宽度，双击恢复默认"
+      title={tr('拖动或按左右方向键调整宽度，双击恢复默认')}
     />
   )
 }

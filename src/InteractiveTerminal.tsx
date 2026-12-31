@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useUI } from './ui.tsx'
 import { timeoutDefaults, type TimeoutSettings } from '../timeouts.ts'
 import { useEffect, useRef, useState } from 'react'
@@ -49,7 +50,7 @@ export default function InteractiveTerminal({ id, blocked }: { id: string; block
         body: JSON.stringify({ id, ticket, event }),
         keepalive: event === 'close',
       })
-      if (!res.ok) throw Error((await res.json()).error || '终端已关闭')
+      if (!res.ok) throw Error((await res.json()).error || tr('终端已关闭'))
     }
     function enqueue(event: object | 'ping') {
       if (!ticket || ctrl.signal.aborted) return
@@ -67,9 +68,9 @@ export default function InteractiveTerminal({ id, blocked }: { id: string; block
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, confirm: true, cols: term.cols, rows: term.rows }),
       })
-      if (!res.ok) throw Error((await res.json()).error || '无法启动交互终端')
+      if (!res.ok) throw Error((await res.json()).error || tr('无法启动交互终端'))
       ticket = res.headers.get('X-Egri-Terminal') || ''
-      if (!res.body || !ticket) throw Error('设备未提供交互终端')
+      if (!res.body || !ticket) throw Error(tr('设备未提供交互终端'))
       if (ctrl.signal.aborted) return
       term.focus()
       send.current = (data) => {
@@ -91,7 +92,7 @@ export default function InteractiveTerminal({ id, blocked }: { id: string; block
       if (!ctrl.signal.aborted) {
         ticket = ''
         start(false)
-        say('终端已结束。若没有出现提示符，请检查设备的系统沙箱和 Python 3。')
+        say(tr('终端已结束。若没有出现提示符，请检查设备的系统沙箱和 Python 3。'))
       }
     }
     // Streaming reverse proxies can hold the upstream socket after a client disappears.
@@ -109,13 +110,16 @@ export default function InteractiveTerminal({ id, blocked }: { id: string; block
   return (
     <div className="interactive-term">
       <small>
-        独立 Bash，可修改当前项目文件，禁用网络，不加载个人配置。打开期间项目独占。 关闭面板、连续{' '}
-        {limits.terminalIdleMinutes} 分钟无输入或 {limits.disconnectSeconds} 秒未收到心跳或输入会结束终端。
-        {limits.terminalMaxMinutes ? '单次最长 ' + limits.terminalMaxMinutes + ' 分钟。' : '不限总时长。'}
+        {tr('独立 Bash，可修改当前项目文件，禁用网络，不加载个人配置。打开期间项目独占。 关闭面板、连续')}{' '}
+        {limits.terminalIdleMinutes} {tr('分钟无输入或')} {limits.disconnectSeconds}{' '}
+        {tr('秒未收到心跳或输入会结束终端。')}
+        {limits.terminalMaxMinutes
+          ? tr('单次最长 ') + limits.terminalMaxMinutes + tr(' 分钟。')
+          : tr('不限总时长。')}
       </small>
       {running ? (
         <>
-          <div ref={box} className="term-host" aria-label="项目终端" />
+          <div ref={box} className="term-host" aria-label={tr('项目终端')} />
           <div>
             {['Ctrl+C', 'Ctrl+D', 'Tab', '↑', '↓'].map((v, i) => (
               <button
@@ -127,7 +131,7 @@ export default function InteractiveTerminal({ id, blocked }: { id: string; block
               </button>
             ))}
             <button className="btn" onClick={() => start(false)}>
-              关闭终端
+              {tr('关闭终端')}
             </button>
           </div>
         </>
@@ -141,10 +145,10 @@ export default function InteractiveTerminal({ id, blocked }: { id: string; block
             start(true)
           }}
         >
-          授权并启动交互终端
+          {tr('授权并启动交互终端')}
         </button>
       )}
-      {blocked && <small>请等任务和队列结束，并使用允许写入的开发会话。</small>}
+      {blocked && <small>{tr('请等任务和队列结束，并使用允许写入的开发会话。')}</small>}
       {notice && <small role="status">{notice}</small>}
     </div>
   )

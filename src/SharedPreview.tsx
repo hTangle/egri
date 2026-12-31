@@ -1,3 +1,4 @@
+import { dateLocale, tr, useLanguage } from './i18n.ts'
 import { brand } from '../shared.ts'
 import { useEffect, useState } from 'react'
 import { Clock3 } from 'lucide-react'
@@ -11,6 +12,7 @@ type Snapshot = { name: string; expires: number; remaining: number } & (
 )
 
 export default function SharedPreview() {
+  useLanguage()
   const [file, show] = useState<Snapshot>()
   const [error, report] = useState('')
   const [retry, reload] = useState(0)
@@ -24,7 +26,7 @@ export default function SharedPreview() {
     }
     function invalid() {
       clear()
-      report('链接已过期、已撤销或不存在')
+      report(tr('链接已过期、已撤销或不存在'))
     }
     async function open() {
       clear()
@@ -54,7 +56,7 @@ export default function SharedPreview() {
         timer = window.setTimeout(invalid, time)
         show(snapshot)
       } catch {
-        if (!signal.aborted) report('连接失败，请稍后重试')
+        if (!signal.aborted) report(tr('连接失败，请稍后重试'))
       }
     }
     const restore = (event: PageTransitionEvent) => {
@@ -77,12 +79,12 @@ export default function SharedPreview() {
         {error ? (
           <PageState
             kind="locked"
-            title="无法打开分享"
+            title={tr('无法打开分享')}
             detail={error}
             action={() => reload((n) => n + 1)}
           />
         ) : (
-          <PageState title="正在验证分享链接…" />
+          <PageState title={tr('正在验证分享链接…')} />
         )}
       </main>
     )
@@ -94,7 +96,8 @@ export default function SharedPreview() {
           {file.name}
         </strong>
         <small>
-          <Clock3 size={13} /> {new Date(file.expires).toLocaleString('zh-CN', { hour12: false })} 到期
+          <Clock3 size={13} /> {new Date(file.expires).toLocaleString(dateLocale(), { hour12: false })}{' '}
+          {tr('到期')}
         </small>
       </header>
       {'image' in file ? (

@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { Component, lazy, useEffect, type ComponentType, type ReactNode } from 'react'
 import { PageState } from './PageState.tsx'
 import { useUI } from './ui.tsx'
@@ -73,7 +74,7 @@ function CloseFailedWindow({ resource }: { resource: boolean }) {
   const { open, notify } = useUI()
   useEffect(() => {
     open(null)
-    notify(resource ? '窗口资源加载失败，请重新打开。' : '窗口显示异常，已返回工作台。')
+    notify(resource ? tr('窗口资源加载失败，请重新打开。') : tr('窗口显示异常，已返回工作台。'))
   }, [open, notify, resource])
   return null
 }
@@ -94,11 +95,13 @@ export class PanelBoundary extends Component<{ children: ReactNode; modal?: bool
       <main className="empty">
         <PageState
           kind="error"
-          title="暂时无法显示此页面"
+          title={tr('暂时无法显示此页面')}
           detail={
-            this.state.resource ? '页面资源未能加载，请检查连接后重试。' : '页面显示异常，请重新打开。'
+            this.state.resource
+              ? tr('页面资源未能加载，请检查连接后重试。')
+              : tr('页面显示异常，请重新打开。')
           }
-          label="重试"
+          label={tr('重试')}
           action={() => this.setState({ failed: false, resource: false })}
         />
       </main>

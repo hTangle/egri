@@ -53,7 +53,7 @@ const browser = await chromium.launch({
   channel: existsSync(chromium.executablePath()) ? undefined : 'chrome',
 })
 try {
-  const page = await browser.newPage()
+  const page = await browser.newPage({ locale: 'zh-CN' })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.name))
   page.setDefaultTimeout(live ? 85000 : 6500)

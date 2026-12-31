@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useState } from 'react'
 import {
   ArrowUpToLine,
@@ -44,17 +45,17 @@ export function FollowUps({
     const privileged = full && (!item.source || session.feishuAccess?.full)
     if (!insert && session.thinking) {
       const preview =
-        (item.source ? platformNames[item.source] : '网页') +
-        (item.imageIds?.length ? ' · ' + item.imageIds.length + ' 张图片' : '') +
+        (item.source ? tr(platformNames[item.source]) : tr('网页')) +
+        (item.imageIds?.length ? ' · ' + item.imageIds.length + tr(' 张图片') : '') +
         ' · ' +
         item.text.slice(0, 160) +
         (item.text.length > 160 ? '…' : '')
       const prompt = [
-        '中断当前任务并立即发送这条消息？',
+        tr('中断当前任务并立即发送这条消息？'),
         preview,
-        '待处理审批将失效，已执行的操作不会撤销。',
-        privileged && '这条消息将使用 Full Access 执行。',
-        q.items.length > 1 && '其他消息将按原顺序保留，等待你继续队列。',
+        tr('待处理审批将失效，已执行的操作不会撤销。'),
+        privileged && tr('这条消息将使用 Full Access 执行。'),
+        q.items.length > 1 && tr('其他消息将按原顺序保留，等待你继续队列。'),
       ]
       if (!window.confirm(prompt.filter(Boolean).join('\n\n'))) return
     }
@@ -86,16 +87,20 @@ export function FollowUps({
   const current = q.items.find((i) => i.id === edit?.id)
   const editing = !!current && !!q.paused
   return (
-    <section className={'follow-ups' + (q.paused ? ' held' : '')} aria-label="消息队列" aria-busy={busy}>
+    <section
+      className={'follow-ups' + (q.paused ? ' held' : '')}
+      aria-label={tr('消息队列')}
+      aria-busy={busy}
+    >
       <div className="follow-head">
         <button aria-expanded={open} onClick={() => expand(!open)}>
           <ListOrdered size={16} />
           <strong>
-            {q.paused ? '队列已暂停' : '待执行'} · {q.items.length}
+            {q.paused ? tr('队列已暂停') : tr('待执行')} · {q.items.length}
           </strong>
           <ChevronDown size={14} />
         </button>
-        <span>{q.paused ? '' : q.items.length >= queueLimit ? '已满' : '按顺序执行'}</span>
+        <span>{q.paused ? '' : q.items.length >= queueLimit ? tr('已满') : tr('按顺序执行')}</span>
         <button
           className="link"
           disabled={busy || editing || !!(q.steering && q.paused)}
@@ -104,12 +109,12 @@ export function FollowUps({
           {q.paused ? (
             <>
               <Play size={14} />
-              继续队列
+              {tr('继续队列')}
             </>
           ) : (
             <>
               <Pause size={14} />
-              暂停队列
+              {tr('暂停队列')}
             </>
           )}
         </button>
@@ -118,27 +123,27 @@ export function FollowUps({
         <>
           {q.paused && <p>{q.paused}</p>}
           {q.steering?.state === 'unknown' && (
-            <p>请核对标为「待核对」的消息。移除后才能继续，系统不会自动重发。</p>
+            <p>{tr('请核对标为「待核对」的消息。移除后才能继续，系统不会自动重发。')}</p>
           )}
-          {q.steering?.state === 'waiting' && <p>正在检查本轮权限和消息状态。</p>}
+          {q.steering?.state === 'waiting' && <p>{tr('正在检查本轮权限和消息状态。')}</p>}
           <ol>
             {q.items.map((item, i) => {
               const insert = canInsert(item)
               const state = q.steering?.item === item.id ? q.steering.state : undefined
               const label =
                 state === 'waiting'
-                  ? '发送中…'
+                  ? tr('发送中…')
                   : state === 'sending'
-                    ? '已发送，待接收'
+                    ? tr('已发送，待接收')
                     : state === 'unknown'
-                      ? '待核对'
+                      ? tr('待核对')
                       : sending === item.id
-                        ? '发送中…'
+                        ? tr('发送中…')
                         : insert
-                          ? '插入本轮'
+                          ? tr('插入本轮')
                           : session.thinking
-                            ? '中断并发送'
-                            : '立即发送'
+                            ? tr('中断并发送')
+                            : tr('立即发送')
               return (
                 <li key={item.id}>
                   {editing && edit?.id === item.id ? (
@@ -150,7 +155,7 @@ export function FollowUps({
                       }}
                     >
                       <textarea
-                        aria-label="编辑排队消息"
+                        aria-label={tr('编辑排队消息')}
                         autoFocus
                         disabled={busy}
                         maxLength={32000}
@@ -158,16 +163,16 @@ export function FollowUps({
                         value={edit.text}
                         onChange={(e) => change({ ...edit, text: e.target.value })}
                       />
-                      {item.text !== edit.original && <small>该消息已更改，请取消后重新编辑</small>}
+                      {item.text !== edit.original && <small>{tr('该消息已更改，请取消后重新编辑')}</small>}
                       <div>
                         <button className="btn" type="button" onClick={() => change(undefined)}>
-                          取消
+                          {tr('取消')}
                         </button>
                         <button
                           className="btn primary"
                           disabled={busy || !edit.text.trim() || item.text !== edit.original}
                         >
-                          保存修改
+                          {tr('保存修改')}
                         </button>
                       </div>
                     </form>
@@ -179,10 +184,10 @@ export function FollowUps({
                         onClick={() => preview(view === item.id ? '' : item.id)}
                       >
                         <small>
-                          {i + 1} · {item.source ? platformNames[item.source] : '网页'}
+                          {i + 1} · {item.source ? tr(platformNames[item.source]) : tr('网页')}
                         </small>
                         <span>
-                          {item.imageIds?.length ? '[' + item.imageIds.length + ' 张图片] ' : ''}
+                          {item.imageIds?.length ? '[' + item.imageIds.length + tr(' 张图片] ') : ''}
                           {item.text}
                         </span>
                       </button>
@@ -191,14 +196,14 @@ export function FollowUps({
                         className="link follow-send"
                         title={
                           initializing
-                            ? '等待原生会话就绪'
+                            ? tr('等待原生会话就绪')
                             : state === 'sending'
-                              ? '已发给 CLI，等待原生接收回执，无需重发'
+                              ? tr('已发给 CLI，等待原生接收回执，无需重发')
                               : insert
-                                ? '立即追加到当前会话，不中断任务或审批'
+                                ? tr('立即追加到当前会话，不中断任务或审批')
                                 : session.thinking
-                                  ? '中断当前任务并立即发送'
-                                  : '只发送这一条'
+                                  ? tr('中断当前任务并立即发送')
+                                  : tr('只发送这一条')
                         }
                         disabled={busy || editing || initializing || !!q.steering}
                         onClick={() => sendNow(item, insert)}
@@ -210,8 +215,8 @@ export function FollowUps({
                         <button
                           type="button"
                           className="icon"
-                          title="中断并发送"
-                          aria-label="中断并发送"
+                          title={tr('中断并发送')}
+                          aria-label={tr('中断并发送')}
                           disabled={busy || editing || initializing || !!q.steering}
                           onClick={() => sendNow(item)}
                         >
@@ -221,7 +226,7 @@ export function FollowUps({
                       {i > 0 && (
                         <button
                           className="icon"
-                          title="移到队首"
+                          title={tr('移到队首')}
                           disabled={busy || editing || !!state}
                           onClick={() => action('first', item.id)}
                         >
@@ -231,7 +236,7 @@ export function FollowUps({
                       {!item.source && (
                         <button
                           className="icon"
-                          title={q.paused ? '编辑排队消息' : '暂停并编辑'}
+                          title={q.paused ? tr('编辑排队消息') : tr('暂停并编辑')}
                           disabled={busy || editing || !!state}
                           onClick={async () => {
                             if (q.paused || (await action('pause'))) {
@@ -244,7 +249,7 @@ export function FollowUps({
                       )}
                       <button
                         className="icon"
-                        title="移除排队消息"
+                        title={tr('移除排队消息')}
                         disabled={busy || editing || state === 'sending'}
                         onClick={() => action('remove', item.id)}
                       >

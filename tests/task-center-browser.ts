@@ -69,7 +69,7 @@ try {
     })
   })
   browser = await chromium.launch({ channel: existsSync(chromium.executablePath()) ? undefined : 'chrome' })
-  const page = await browser.newPage({ viewport: { width: 1320, height: 850 } })
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1320, height: 850 } })
   page.setDefaultTimeout(remote ? 65000 : 8500)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.name))
@@ -354,7 +354,10 @@ try {
       // One context goes offline. The other starts a deliberately failing local
       // fixture and must clear its badge when the reconnected client reads it.
       await page.getByRole('dialog').getByTitle('关闭').click()
-      const observer = await browser.newPage({ storageState: await page.context().storageState() })
+      const observer = await browser.newPage({
+        locale: 'zh-CN',
+        storageState: await page.context().storageState(),
+      })
       observer.setDefaultTimeout(8000)
       await observer.goto(url + '/#' + another)
       await observer.getByRole('button', { name: '任务提醒' }).waitFor()

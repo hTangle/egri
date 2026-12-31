@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Check, Search } from 'lucide-react'
 import { modelPattern } from '../shared.ts'
@@ -15,8 +16,8 @@ export type ModelSelection = {
 }
 
 function detail(m: RemoteModel) {
-  if (m.hidden) return 'CLI 默认隐藏，可能无法调用'
-  if (m.aliasFor) return '指向 ' + m.aliasFor
+  if (m.hidden) return tr('CLI 默认隐藏，可能无法调用')
+  if (m.aliasFor) return tr('指向 ') + m.aliasFor
 }
 
 function normalize(text: string) {
@@ -28,8 +29,8 @@ export function ModelMenu({
   selected,
   locked,
   select,
-  defaultLabel = '默认模型',
-  source = 'CLI 模型',
+  defaultLabel = tr('默认模型'),
+  source = tr('CLI 模型'),
   allowCustom,
   note,
   listId,
@@ -50,10 +51,10 @@ export function ModelMenu({
   if (selected && !models.some((m) => m.id === selected)) models.unshift({ id: selected, efforts: [] })
   const visible = models.filter(matches)
   const groups = [
-    { title: '已配置模型', rows: visible.filter((m) => m.configured && !m.hidden) },
+    { title: tr('已配置模型'), rows: visible.filter((m) => m.configured && !m.hidden) },
     { title: source, rows: visible.filter((m) => !m.configured && !m.hidden && !m.aliasFor) },
-    { title: 'CLI 别名', rows: visible.filter((m) => !m.configured && !m.hidden && m.aliasFor) },
-    { title: 'CLI 默认隐藏', rows: visible.filter((m) => m.hidden) },
+    { title: tr('CLI 别名'), rows: visible.filter((m) => !m.configured && !m.hidden && m.aliasFor) },
+    { title: tr('CLI 默认隐藏'), rows: visible.filter((m) => m.hidden) },
   ].filter((g) => g.rows.length)
   const fallback = { id: '', label: defaultLabel, efforts: [] }
   const rows = groups.flatMap((g) => g.rows)
@@ -61,7 +62,7 @@ export function ModelMenu({
   const exact =
     visible.find((m) => m.id === typed) ?? visible.find((m) => normalize(m.id) === normalize(typed))
   const custom = allowCustom && modelPattern.test(typed) && !typed.includes('://') && !exact
-  if (custom) rows.push({ id: typed, label: '使用自定义 ID', efforts: [] })
+  if (custom) rows.push({ id: typed, label: tr('使用自定义 ID'), efforts: [] })
 
   const focused =
     cursor !== undefined && rows.some((m) => m.id === cursor)
@@ -97,12 +98,12 @@ export function ModelMenu({
             search(e.target.value)
             move(undefined)
           }}
-          placeholder={allowCustom ? '搜索模型或输入完整 ID' : '搜索名称、模型 ID 或别名'}
+          placeholder={allowCustom ? tr('搜索模型或输入完整 ID') : tr('搜索名称、模型 ID 或别名')}
           autoFocus
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          aria-label="搜索模型"
+          aria-label={tr('搜索模型')}
           aria-controls={id}
           aria-activedescendant={index >= 0 ? id + '-' + index : undefined}
           onKeyDown={(e) => {
@@ -121,17 +122,17 @@ export function ModelMenu({
         {!!models.length && (
           <span aria-live="polite">
             {typed ? visible.length + ' / ' : ''}
-            {models.length} 项
+            {models.length} {tr('项')}
           </span>
         )}
       </div>
-      <div className="run-items" role="listbox" aria-label="可选模型" id={id} ref={list}>
+      <div className="run-items" role="listbox" aria-label={tr('可选模型')} id={id} ref={list}>
         {rows.map((m, i) => {
           const heading = headings.get(m.id)
           const hint = detail(m) || note?.(m.id)
           return (
             <div role="presentation" key={m.id}>
-              {heading && (groups.length > 1 || heading.title !== 'CLI 模型') && (
+              {heading && (groups.length > 1 || heading.title !== tr('CLI 模型')) && (
                 <div className="model-section">
                   {heading.title} · {heading.rows.length}
                 </div>
@@ -159,7 +160,7 @@ export function ModelMenu({
         })}
         {!rows.length && (
           <div className="model-section" role="status">
-            没有匹配的模型，请换个关键词
+            {tr('没有匹配的模型，请换个关键词')}
           </div>
         )}
       </div>

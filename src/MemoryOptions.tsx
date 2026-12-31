@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useState, type Ref } from 'react'
 import { BookPlus, LockKeyhole, MessagesSquare } from 'lucide-react'
 import { botRight } from '../shared.ts'
@@ -16,7 +17,7 @@ export function RelationFields({
   const parts = text.split('｜')
   return (
     <div className="relation-fields">
-      {['主体', '关系', '对象'].map((label, i) => (
+      {[tr('主体'), tr('关系'), tr('对象')].map((label, i) => (
         <label key={label}>
           {label}
           <input
@@ -24,7 +25,7 @@ export function RelationFields({
             required
             maxLength={100}
             value={parts[i] ?? ''}
-            placeholder={['林岚', '负责', '北辰项目'][i]}
+            placeholder={[tr('林岚'), tr('负责'), tr('北辰项目')][i]}
             onChange={(e) => {
               const values = [0, 1, 2].map((n) => parts[n] ?? '')
               values[i] = e.target.value.replace(/[｜|]/g, '')
@@ -33,7 +34,7 @@ export function RelationFields({
           />
         </label>
       ))}
-      <small>仅描述关系，不授予任何权限。私聊中请明确说“请记住林岚负责北辰项目”。</small>
+      <small>{tr('仅描述关系，不授予任何权限。私聊中请明确说“请记住林岚负责北辰项目”。')}</small>
     </div>
   )
 }
@@ -85,13 +86,13 @@ export function MemoryOptions({
         <label>
           {local ? <LockKeyhole size={13} /> : <MessagesSquare size={13} />}
           <select
-            aria-label="记忆可见范围"
+            aria-label={tr('记忆可见范围')}
             disabled={locked || editing}
             value={local ? 'local' : 'private'}
             onChange={(e) => save({ action: 'access', localOnly: e.target.value === 'local' })}
           >
-            <option value="local">仅本地</option>
-            <option value="private">本人私聊</option>
+            <option value="local">{tr('仅本地')}</option>
+            <option value="private">{tr('本人私聊')}</option>
           </select>
         </label>
         {item.kind === 'lesson' && !editing && (
@@ -106,7 +107,7 @@ export function MemoryOptions({
             }}
           >
             <BookPlus size={14} />
-            {item.skill ? '私聊技能 · ' + item.skill.name : '转为私聊技能'}
+            {item.skill ? tr('私聊技能 · ') + item.skill.name : tr('转为私聊技能')}
           </button>
         )}
       </div>
@@ -122,17 +123,19 @@ export function MemoryOptions({
             disabled={locked}
             onClick={() => open({ type: 'team', id: bot, answer: item.skill!.content })}
           >
-            起草可发布技能
+            {tr('起草可发布技能')}
           </button>
         )}
       {item.skill && !local && !paused && !!teams.length && !editing && (
         <details className="team-panel">
-          <summary>转为团队技能草稿</summary>
+          <summary>{tr('转为团队技能草稿')}</summary>
           <small>
-            只复制技能说明，原记忆不随草稿共享。请在下一步去除私人信息。保存后团队编辑和审核人可见，发布前不会用于答复。
+            {tr(
+              '只复制技能说明，原记忆不随草稿共享。请在下一步去除私人信息。保存后团队编辑和审核人可见，发布前不会用于答复。',
+            )}
           </small>
-          <select aria-label="目标团队智能体" value={target} onChange={(e) => select(e.target.value)}>
-            <option value="">请选择团队智能体</option>
+          <select aria-label={tr('目标团队智能体')} value={target} onChange={(e) => select(e.target.value)}>
+            <option value="">{tr('请选择团队智能体')}</option>
             {teams.map((b) => (
               <option value={b.id} key={b.id}>
                 {b.name}
@@ -145,7 +148,7 @@ export function MemoryOptions({
             disabled={locked || !target}
             onClick={() => open({ type: 'team', id: target, answer: item.skill!.content })}
           >
-            核对技能草稿
+            {tr('核对技能草稿')}
           </button>
         </details>
       )}
@@ -157,23 +160,25 @@ export function MemoryOptions({
             void save({ action: 'skill', skill: { name, content } })
           }}
         >
-          <strong>从经验创建私聊技能</strong>
+          <strong>{tr('从经验创建私聊技能')}</strong>
           <small>
-            只在你与此智能体的普通私聊中按需使用。不发布到群或共享技能，不运行脚本。编辑原经验会移除关联技能。
+            {tr(
+              '只在你与此智能体的普通私聊中按需使用。不发布到群或共享技能，不运行脚本。编辑原经验会移除关联技能。',
+            )}
           </small>
           <label>
-            私聊技能名称
+            {tr('私聊技能名称')}
             <input
               required
               minLength={2}
               maxLength={48}
-              placeholder="例如，发版检查"
+              placeholder={tr('例如，发版检查')}
               value={name}
               onChange={(e) => rename(e.target.value)}
             />
           </label>
           <label>
-            使用方法
+            {tr('使用方法')}
             <textarea
               required
               rows={3}
@@ -184,8 +189,8 @@ export function MemoryOptions({
           </label>
           <small>
             {local || paused
-              ? '已暂停。恢复本人私聊并开启记忆后可修改。'
-              : '可在提问中点名使用。移除技能会保留原经验。'}
+              ? tr('已暂停。恢复本人私聊并开启记忆后可修改。')
+              : tr('可在提问中点名使用。移除技能会保留原经验。')}
           </small>
           <div className="memory-tools">
             {item.skill && (
@@ -195,17 +200,17 @@ export function MemoryOptions({
                 disabled={locked}
                 onClick={() => save({ action: 'skill', skill: null })}
               >
-                移除技能
+                {tr('移除技能')}
               </button>
             )}
             <button type="button" className="btn" onClick={() => edit(false)}>
-              取消
+              {tr('取消')}
             </button>
             <button
               className="btn primary"
               disabled={locked || paused || local || name.trim().length < 2 || !content.trim()}
             >
-              保存私聊技能
+              {tr('保存私聊技能')}
             </button>
           </div>
         </form>

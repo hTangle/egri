@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useEffect, useRef, useState } from 'react'
 import { fallback } from '../shared.ts'
 import type {
@@ -22,7 +23,8 @@ function client(path: string) {
       signal,
     })
     const data = await r.json()
-    if (!r.ok) throw Error(data.error || '执行端不可用')
+    if (!r.ok)
+      throw Error(typeof data.error === 'string' && data.error ? tr(data.error) : tr('执行端不可用'))
     return data
   }
   return { request, events: path + '/events?id=' }
@@ -33,7 +35,7 @@ export const previewShareRequest = client('/api/runtime/preview-shares').request
 export const nativeRequest = native.request
 export const remoteRequest = bridge.request
 export function errorMessage(e: unknown) {
-  return e instanceof Error ? e.message : '连接中断'
+  return e instanceof Error ? e.message : tr('连接中断')
 }
 
 // Keep the remote index independent of the local SQLite revision. Do not mix accounts when re-logging.
@@ -109,7 +111,7 @@ export function useSessionCatalog(
       })
       .catch(() => {
         if (!ctrl.signal.aborted)
-          set({ ...key, catalog: { models: [] }, error: '无法读取设备模型，可输入模型 ID' })
+          set({ ...key, catalog: { models: [] }, error: tr('无法读取设备模型，可输入模型 ID') })
       })
     return () => ctrl.abort()
   }, [active, s.id, s.model, api, probe])
@@ -118,16 +120,16 @@ export function useSessionCatalog(
   if (api === bridge && current && !current.catalog.models.length && s.agent === 'claude')
     return {
       catalog: { models: fallback.claude.map(({ id }) => ({ id, efforts: [] })) },
-      status: '未获取设备目录，下列为 Claude 常用别名，实际可用性取决于账号。',
+      status: tr('未获取设备目录，下列为 Claude 常用别名，实际可用性取决于账号。'),
     }
   return {
     catalog: current?.catalog ?? { models: [] },
     status:
       current?.error ??
       (active && !current
-        ? '正在读取设备模型…'
+        ? tr('正在读取设备模型…')
         : current && !current.catalog.models.length
-          ? '未获取模型，可使用默认配置或自定义模型 ID'
+          ? tr('未获取模型，可使用默认配置或自定义模型 ID')
           : ''),
   }
 }
@@ -163,7 +165,7 @@ export function useRemoteDetail(id: string, demo: boolean, version: number, api:
         )
         if (ctrl.signal.aborted) break
         if (page.epoch !== detail.epoch || (timeline && page.before && page.before.seq >= cursor.seq))
-          throw Error('会话记录已变化，请重新加载')
+          throw Error(tr('会话记录已变化，请重新加载'))
         pages.push(page.messages)
         cursor = page.before
         if (all) setRead((n) => n + page.messages.length)

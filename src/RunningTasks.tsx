@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useEffect, useState } from 'react'
 import { Activity, SquareTerminal, Workflow, Layers, Info } from 'lucide-react'
 import type { TaskTail, ActiveWork } from '../shared.ts'
@@ -17,15 +18,15 @@ function Elapsed({ ms }: { ms: number }) {
   return (
     <small className="job-age">
       {minutes >= 60
-        ? Math.floor(minutes / 60) + ' 小时 ' + (minutes % 60) + ' 分'
+        ? Math.floor(minutes / 60) + tr(' 小时 ') + (minutes % 60) + tr(' 分')
         : minutes + ':' + String(seconds % 60).padStart(2, '0')}
     </small>
   )
 }
 
-const typeName = (job: ActiveWork) => (job.background ? '后台' : '') + job.kind
+const typeName = (job: ActiveWork) => (job.background ? tr('后台{0}', tr(job.kind)) : tr(job.kind))
 const stateName = (job: ActiveWork) =>
-  job.state === 'paused' ? '已暂停' : job.state === 'pending' ? '等待中' : '运行中'
+  job.state === 'paused' ? tr('已暂停') : job.state === 'pending' ? tr('等待中') : tr('运行中')
 function JobIcon({ job }: { job: ActiveWork }) {
   const Icon =
     job.kind === '命令'
@@ -39,7 +40,7 @@ function JobIcon({ job }: { job: ActiveWork }) {
 }
 function progress(job: ActiveWork) {
   return [
-    job.tools != null && job.tools + ' 次工具调用',
+    job.tools != null && job.tools + tr(' 次工具调用'),
     job.tokens != null && job.tokens.toLocaleString() + ' tokens',
   ]
     .filter(Boolean)
@@ -73,28 +74,33 @@ function TaskDetails({
     }
   }
   return (
-    <Dialog title="后台任务详情" onDismiss={close}>
+    <Dialog title={tr('后台任务详情')} onDismiss={close}>
       <div className="body job-detail">
         <strong>{job.title || typeName(job)}</strong>
         <div className="job-facts">
           <JobIcon job={job} />
           {typeName(job)} · {stateName(job)}
         </div>
-        {parent && <small>上级任务 · {parent.title || typeName(parent)}</small>}
+        {parent && (
+          <small>
+            {tr('上级任务 ·')} {parent.title || typeName(parent)}
+          </small>
+        )}
         {progress(job) && <small>{progress(job)}</small>}
         {data.runtime && job.readable && (
           <>
             <button className="btn" disabled={busy} onClick={read}>
               <SquareTerminal size={15} />
-              {busy ? '正在读取…' : tail ? '刷新输出' : '查看最新输出'}
+              {busy ? tr('正在读取…') : tail ? tr('刷新输出') : tr('查看最新输出')}
             </button>
             {error && <small role="alert">{error}</small>}
             {tail && (
               <>
                 <small>
-                  已输出 {tail.bytes.toLocaleString()} 字节{tail.truncated ? ' · 仅显示末尾片段' : ''}
+                  {tr('已输出')} {tail.bytes.toLocaleString()} {tr('字节')}
+                  {tail.truncated ? tr(' · 仅显示末尾片段') : ''}
                 </small>
-                <pre tabIndex={0}>{tail.output || '任务尚无输出'}</pre>
+                <pre tabIndex={0}>{tail.output || tr('任务尚无输出')}</pre>
               </>
             )}
           </>
@@ -112,7 +118,7 @@ export function SessionJobs({ session, jobs }: { session: string; jobs: ActiveWo
       {[true, false].map((background) => {
         const group = jobs.filter((j) => j.background === background)
         if (!group.length) return null
-        const label = background ? '后台任务' : '当前执行'
+        const label = background ? tr('后台任务') : tr('当前执行')
         return (
           <section key={label} aria-label={label} className="session-jobs">
             <div className="section-title">
@@ -128,16 +134,20 @@ export function SessionJobs({ session, jobs }: { session: string; jobs: ActiveWo
                     key={job.id}
                     className="running-item"
                     aria-haspopup={background ? 'dialog' : undefined}
-                    title={background ? '查看任务详情' : undefined}
+                    title={background ? tr('查看任务详情') : undefined}
                     onClick={background ? () => select(job.id) : undefined}
                   >
                     <JobIcon job={job} />
                     <span>
                       <strong>{job.title || typeName(job)}</strong>
                       <small>
-                        {job.kind} · {stateName(job)}
+                        {tr(job.kind)} · {stateName(job)}
                       </small>
-                      {parent && <small>上级任务 · {parent.title || typeName(parent)}</small>}
+                      {parent && (
+                        <small>
+                          {tr('上级任务 ·')} {parent.title || typeName(parent)}
+                        </small>
+                      )}
                       {progress(job) && <small>{progress(job)}</small>}
                     </span>
                     <span className="job-meta">

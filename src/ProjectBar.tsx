@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Copy, Ellipsis, Folder, History, SquarePen, Trash2 } from 'lucide-react'
 import { needsAction } from './sessions.ts'
@@ -50,7 +51,7 @@ export function ProjectBar({
               ? () => create(block)
               : toggle
         }
-        title={empty ? '新建会话 · ' + (path || title) : path || title}
+        title={empty ? tr('新建会话 · ') + (path || title) : path || title}
       >
         <span className="folder-glyph">
           <Folder />
@@ -58,13 +59,17 @@ export function ProjectBar({
         </span>
         <span>{title}</span>
         {hint && <small>{hint}</small>}
-        {hidden && !!actionable && <em>{actionable} 待处理</em>}
+        {hidden && !!actionable && (
+          <em>
+            {actionable} {tr('待处理')}
+          </em>
+        )}
       </button>
       <button
         className="side-icon"
         ref={options}
-        title="项目操作"
-        aria-label={'项目操作 · ' + title}
+        title={tr('项目操作')}
+        aria-label={tr('项目操作 · ') + title}
         aria-expanded={menu}
         onClick={() => show(!menu)}
       >
@@ -73,8 +78,8 @@ export function ProjectBar({
       {(start || block.peerStart) && (
         <button
           className="side-icon"
-          title={'在「' + title + '」中新建会话'}
-          aria-label={'新建会话 · ' + title}
+          title={tr('在「') + title + tr('」中新建会话')}
+          aria-label={tr('新建会话 · ') + title}
           onClick={() => (block.peerStart ? open({ type: 'new', ...block.peerStart }) : create(block))}
         >
           <SquarePen size={15} />
@@ -82,18 +87,18 @@ export function ProjectBar({
       )}
       {menu && options.current && (
         <QuickMenu anchor={options.current} close={() => show(false)}>
-          {block.catalog && <button onClick={() => open({ type: 'workers' })}>查看设备</button>}
+          {block.catalog && <button onClick={() => open({ type: 'workers' })}>{tr('查看设备')}</button>}
           {path && <small title={path}>{path}</small>}
           {start?.directory && start.device !== 'worker' && !data.demo && (
-            <button aria-label={'查看原生历史 · ' + title} onClick={() => create(block, true)}>
+            <button aria-label={tr('查看原生历史 · ') + title} onClick={() => create(block, true)}>
               <History />
-              查看原生历史
+              {tr('查看原生历史')}
             </button>
           )}
           {path && (
             <button onClick={() => copy(path)}>
               <Copy />
-              {start?.device === 'worker' ? '复制项目名称' : '复制项目路径'}
+              {start?.device === 'worker' ? tr('复制项目名称') : tr('复制项目路径')}
             </button>
           )}
           <MoveActions order={order} />
@@ -102,7 +107,7 @@ export function ProjectBar({
               <hr />
               <button className="remove-project" onClick={remove}>
                 <Trash2 />
-                删除项目
+                {tr('删除项目')}
               </button>
             </>
           )}

@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { RepositoryBranch, RepositoryInfo, RepositoryRemote, SharedRepository } from '../shared.ts'
 import { requestCode } from './ProjectSources.tsx'
@@ -40,7 +41,7 @@ export function RepositoryVersion({
       )
       if (controller.signal.aborted) return
       setLoaded((prev) => new Map(prev).set(remote.name, rows))
-      if (!rows.length) setError('此远端没有可选分支。')
+      if (!rows.length) setError(tr('此远端没有可选分支。'))
     } catch (e) {
       if (!controller.signal.aborted) {
         setLoaded((prev) => new Map(prev).set(remote.name, []))
@@ -74,7 +75,7 @@ export function RepositoryVersion({
   return (
     <>
       <label>
-        只读版本
+        {tr('只读版本')}
         <select
           value={idOf(repo)}
           onChange={(e) => {
@@ -91,40 +92,42 @@ export function RepositoryVersion({
         >
           {!repo.commit && (
             <option value={idOf(repo)} disabled>
-              请选择分支
+              {tr('请选择分支')}
             </option>
           )}
           {!selected && repo.branch && (
             <option value={idOf(repo)} disabled>
-              {remote ? '远端 ' + remote.name + '/' : '本地 '}
+              {remote ? tr('远端 ') + remote.name + '/' : tr('本地 ')}
               {repo.branch}
-              {missing ? '（不可用）' : ''}
+              {missing ? tr('（不可用）') : ''}
             </option>
           )}
-          <optgroup label="跟随本地分支">
+          <optgroup label={tr('跟随本地分支')}>
             {local.map((b) => (
               <option value={idOf(b)} key={idOf(b)}>
-                本地 · {b.branch}
+                {tr('本地 ·')} {b.branch}
               </option>
             ))}
           </optgroup>
           {remoteOptions.length > 0 && (
-            <optgroup label="跟随远端分支">
+            <optgroup label={tr('跟随远端分支')}>
               {remoteOptions.map((b) => (
                 <option value={idOf(b)} key={idOf(b)}>
-                  远端 · {b.remote.name}/{b.branch}
+                  {tr('远端 ·')} {b.remote.name}/{b.branch}
                 </option>
               ))}
             </optgroup>
           )}
           {(info.commit || (!repo.branch && repo.commit)) && (
-            <option value={idOf(fixed)}>固定提交 · {fixed.commit.slice(0, 8)}</option>
+            <option value={idOf(fixed)}>
+              {tr('固定提交 ·')} {fixed.commit.slice(0, 8)}
+            </option>
           )}
           {snapshots.length > 0 && (
-            <optgroup label="固定本地已有版本（不跟随更新）">
+            <optgroup label={tr('固定本地已有版本（不跟随更新）')}>
               {snapshots.map((s) => (
                 <option key={idOf(s)} value={idOf(s)}>
-                  固定 · {s.pinnedFrom} · {s.commit.slice(0, 8)}
+                  {tr('固定 ·')} {s.pinnedFrom} · {s.commit.slice(0, 8)}
                 </option>
               ))}
             </optgroup>
@@ -142,24 +145,26 @@ export function RepositoryVersion({
               onClick={() => void discover(r)}
             >
               {loading === r.name
-                ? '读取中…'
-                : (loaded.has(r.name) ? '刷新' : '载入') + ' ' + r.name + ' 远端分支'}
+                ? tr('读取中…')
+                : (loaded.has(r.name) ? tr('刷新') : tr('载入')) + ' ' + r.name + tr(' 远端分支')}
             </button>
           ))}
         </div>
       )}
       {error && <small role="alert">{error}</small>}
-      {missing && <small role="alert">原分支不可用或远端地址已变化，请重新选择。不会回退到旧版本。</small>}
+      {missing && (
+        <small role="alert">{tr('原分支不可用或远端地址已变化，请重新选择。不会回退到旧版本。')}</small>
+      )}
       <small>
         {!repo.commit
-          ? '载入远端分支后，在上方选择要跟随的分支。'
+          ? tr('载入远端分支后，在上方选择要跟随的分支。')
           : repo.branch
             ? (remote
-                ? '按需访问 Git 服务器，不切换本地分支。'
-                : '按本机分支的提交读取，不自动拉取远端。') +
-              '后续提交自动对授权范围开放。' +
-              (selected ? ' 当前 ' + selected.commit.slice(0, 8) : '')
-            : '只读此提交，后续提交不会自动共享。'}
+                ? tr('按需访问 Git 服务器，不切换本地分支。')
+                : tr('按本机分支的提交读取，不自动拉取远端。')) +
+              tr('后续提交自动对授权范围开放。') +
+              (selected ? tr(' 当前 ') + selected.commit.slice(0, 8) : '')
+            : tr('只读此提交，后续提交不会自动共享。')}
       </small>
     </>
   )

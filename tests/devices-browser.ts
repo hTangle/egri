@@ -195,7 +195,7 @@ try {
   assert.equal((await api('runtime', { op: 'index' }, site.other)).status, 403)
   assert.equal((await api('devices', { op: 'reject' }, site.other)).status, 403)
   browser = await chromium.launch({ channel: 'chrome' })
-  const page = await browser.newPage({ viewport: { width: 1360, height: 860 } })
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1360, height: 860 } })
   page.setDefaultTimeout(10500)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.name))

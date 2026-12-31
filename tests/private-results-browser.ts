@@ -58,7 +58,7 @@ try {
     args: ['--host-resolver-rules=MAP egri.test 127.0.0.1', '--no-proxy-server'],
     channel: existsSync(chromium.executablePath()) ? undefined : 'chrome',
   })
-  const context = await browser.newContext({ serviceWorkers: 'block' })
+  const context = await browser.newContext({ locale: 'zh-CN', serviceWorkers: 'block' })
   await context.addCookies([{ name: 'egri_native', value: f.store.ticket('admin'), url }])
   await context.route('**/*', (r) =>
     r

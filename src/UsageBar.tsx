@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useEffect, useRef, useState } from 'react'
 import { Database, Gauge, Layers3, X } from 'lucide-react'
 import type { TurnUsage } from '../shared.ts'
@@ -44,12 +45,12 @@ export function UsageBar({ usage: u, live }: { usage: TurnUsage; live: boolean }
       <button
         className="usage-summary"
         aria-expanded={open}
-        aria-label="查看 Token 用量与上下文"
-        title="查看 Token 用量与上下文"
+        aria-label={tr('查看 Token 用量与上下文')}
+        title={tr('查看 Token 用量与上下文')}
         ref={button}
         onClick={() => toggle(!open)}
       >
-        {total == null && u.context == null && <span>本轮未收到完整用量</span>}
+        {total == null && u.context == null && <span>{tr('本轮未收到完整用量')}</span>}
         {speed != null && (
           <span>
             <Gauge size={14} />
@@ -65,7 +66,7 @@ export function UsageBar({ usage: u, live }: { usage: TurnUsage; live: boolean }
         {hit != null && (
           <span>
             <Database size={14} />
-            缓存命中 {hit}%
+            {tr('缓存命中')} {hit}%
           </span>
         )}
         {u.context != null && (
@@ -80,19 +81,21 @@ export function UsageBar({ usage: u, live }: { usage: TurnUsage; live: boolean }
                   '%, var(--border) 0)',
               }}
             />
-            上下文 {windowLabel}
+            {tr('上下文')} {windowLabel}
           </span>
         )}
       </button>
       {open && (
-        <section className="usage-panel" aria-label="用量详情">
+        <section className="usage-panel" aria-label={tr('用量详情')}>
           <header>
-            <b>上下文已用 {used != null ? windowLabel : ''}</b>
+            <b>
+              {tr('上下文已用')} {used != null ? windowLabel : ''}
+            </b>
             <span>
               {fmt(u.context)}
               {u.limit ? ' / ' + fmt(u.limit) : ''}
             </span>
-            <button aria-label="关闭用量详情" onClick={() => toggle(false)}>
+            <button aria-label={tr('关闭用量详情')} onClick={() => toggle(false)}>
               <X size={15} />
             </button>
           </header>
@@ -100,7 +103,7 @@ export function UsageBar({ usage: u, live }: { usage: TurnUsage; live: boolean }
             <div
               className="usage-track"
               role="meter"
-              aria-label="上下文已用"
+              aria-label={tr('上下文已用')}
               aria-valuenow={usage}
               aria-valuemin={0}
               aria-valuemax={100}
@@ -124,51 +127,56 @@ export function UsageBar({ usage: u, live }: { usage: TurnUsage; live: boolean }
               <span>≈ {fmt(v.tokens)}</span>
             </div>
           ))}
-          {!!sum && <small>分类由 CLI 估算，各项之和可能与实际占用有差异。</small>}
+          {!!sum && <small>{tr('分类由 CLI 估算，各项之和可能与实际占用有差异。')}</small>}
           {u.nativeAutoCompact && (
             <div className="usage-row">
-              Claude Code 自动压缩
+              {tr('Claude Code 自动压缩')}
               <span>
                 {!u.nativeAutoCompact.enabled
-                  ? '已关闭'
+                  ? tr('已关闭')
                   : u.nativeAutoCompact.threshold
                     ? fmt(u.nativeAutoCompact.threshold) + ' tokens'
-                    : '已开启'}
+                    : tr('已开启')}
               </span>
             </div>
           )}
-          {!u.limit && <small>CLI 未提供上下文上限。</small>}
+          {!u.limit && <small>{tr('CLI 未提供上下文上限。')}</small>}
           <div className="usage-row usage-title">
-            <b>{live ? '本轮已报告' : '最近一轮'} · Tokens</b>
+            <b>{live ? tr('本轮已报告') : tr('最近一轮')} · Tokens</b>
             <span>{fmt(total)}</span>
           </div>
           <div className="usage-row">
-            输入（含缓存）<span>{fmt(u.input)}</span>
+            {tr('输入（含缓存）')}
+            <span>{fmt(u.input)}</span>
           </div>
           <div className="usage-row">
-            输出<span>{fmt(u.output)}</span>
+            {tr('输出')}
+            <span>{fmt(u.output)}</span>
           </div>
           <div className="usage-row">
-            缓存读取{hit != null ? ' · 命中 ' + hit + '%' : ''}
+            {tr('缓存读取')}
+            {hit != null ? tr(' · 命中 ') + hit + '%' : ''}
             <span>{fmt(u.cacheRead)}</span>
           </div>
           {u.cacheWrite != null && (
             <div className="usage-row">
-              缓存写入<span>{fmt(u.cacheWrite)}</span>
+              {tr('缓存写入')}
+              <span>{fmt(u.cacheWrite)}</span>
             </div>
           )}
           {speed != null && (
             <div className="usage-row">
-              平均输出（含工具等待）<span>{speed} tok/s</span>
+              {tr('平均输出（含工具等待）')}
+              <span>{speed} tok/s</span>
             </div>
           )}
           {cumulative && (
             <div className="usage-row usage-title">
-              本会话已统计 {cumulative.turns} 轮
+              {tr('本会话已统计')} {cumulative.turns} {tr('轮')}
               <span>{fmt(cumulative.input + cumulative.output)} tokens</span>
             </div>
           )}
-          <small>按主会话上报数据统计。缓存命中率为缓存读取占输入的比例。— 表示未上报。</small>
+          <small>{tr('按主会话上报数据统计。缓存命中率为缓存读取占输入的比例。— 表示未上报。')}</small>
         </section>
       )}
     </div>

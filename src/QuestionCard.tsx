@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useState } from 'react'
 import { MessageCircleQuestion } from 'lucide-react'
 import type { AgentQuestion, QuestionAnswer } from '../shared.ts'
@@ -43,10 +44,10 @@ export function QuestionCard({
     >
       <div className="question-heading">
         <MessageCircleQuestion size={18} />
-        等待你的回答
+        {tr('等待你的回答')}
         {questions.length > 1 && (
           <small role="status">
-            已完成 {valid.filter(Boolean).length} / {questions.length} 项
+            {tr('已完成')} {valid.filter(Boolean).length} / {questions.length} {tr('项')}
           </small>
         )}
       </div>
@@ -56,11 +57,11 @@ export function QuestionCard({
           <fieldset key={i} disabled={busy || submitted}>
             <legend>
               {questions.length > 1 && i + 1 + ' / ' + questions.length + ' · '}
-              {q.header || '问题'}
-              {q.min === 0 && ' · 可选'}
-              {q.multiSelect && ' · 可多选'}
-              {q.multiSelect && q.min != null && q.min > 1 && ' · 至少选 ' + q.min + ' 项'}
-              {q.multiSelect && q.max != null && ' · 最多选 ' + q.max + ' 项'}
+              {q.header || tr('问题')}
+              {q.min === 0 && tr(' · 可选')}
+              {q.multiSelect && tr(' · 可多选')}
+              {q.multiSelect && q.min != null && q.min > 1 && tr(' · 至少选 ') + q.min + tr(' 项')}
+              {q.multiSelect && q.max != null && tr(' · 最多选 ') + q.max + tr(' 项')}
             </legend>
             <strong>{q.question}</strong>
             {q.options.map((o, j) => {
@@ -97,9 +98,9 @@ export function QuestionCard({
               <textarea
                 rows={q.options.length ? 1 : 2}
                 maxLength={4096}
-                aria-label={'自行回答第 ' + (i + 1) + ' 题'}
+                aria-label={tr('自行回答第 {0} 题', i + 1)}
                 value={answer.text ?? ''}
-                placeholder={q.options.length ? '也可以自己填写答案…' : '输入回答…'}
+                placeholder={q.options.length ? tr('也可以自己填写答案…') : tr('输入回答…')}
                 onChange={(event) =>
                   update(i, {
                     text: event.target.value,
@@ -111,7 +112,7 @@ export function QuestionCard({
           </fieldset>
         )
       })}
-      {failed && <p role="alert">未确认提交结果，答案已保留。请核对请求状态。</p>}
+      {failed && <p role="alert">{tr('未确认提交结果，答案已保留。请核对请求状态。')}</p>}
       <div className="question-actions">
         {!complete && questions.length > 1 && (
           <button
@@ -123,14 +124,14 @@ export function QuestionCard({
               field?.querySelector<HTMLElement>('input,textarea')?.focus({ preventScroll: true })
             }}
           >
-            查看未完成项
+            {tr('查看未完成项')}
           </button>
         )}
         <button type="button" className="btn" disabled={busy || submitted} onClick={() => void send(true)}>
-          跳过
+          {tr('跳过')}
         </button>
         <button className="btn primary" disabled={busy || submitted || !complete}>
-          提交回答
+          {tr('提交回答')}
         </button>
       </div>
     </form>

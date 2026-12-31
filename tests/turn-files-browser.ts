@@ -44,7 +44,7 @@ try {
     model,
   }) as { id: string }
   const url = await app.listen({ host: '127.0.0.1', port: 0 })
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 900 } })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.name))
   page.setDefaultTimeout(9000)

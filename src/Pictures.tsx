@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, DragEvent, RefObject } from 'react'
 import { Paperclip, X } from 'lucide-react'
@@ -12,16 +13,16 @@ type Removal = { remove: (index: number) => void; disabled: boolean }
 
 function Thumbnail({ url, index, open }: { url: string; index: number; open: () => void }) {
   const [failed, fail] = useState(false)
-  if (failed) return <small>图片不可用</small>
+  if (failed) return <small>{tr('图片不可用')}</small>
   return (
     <button
       type="button"
       className="picture-thumbnail"
-      title="查看大图"
+      title={tr('查看大图')}
       aria-haspopup="dialog"
       onClick={open}
     >
-      <img loading="lazy" src={url} alt={'图片 ' + (index + 1)} onError={() => fail(true)} />
+      <img loading="lazy" src={url} alt={tr('图片 ') + (index + 1)} onError={() => fail(true)} />
     </button>
   )
 }
@@ -30,7 +31,7 @@ function PictureStrip({ urls, removal }: { urls: string[]; removal?: Removal }) 
   const [gallery, show] = useState<Gallery>()
   function open(index: number) {
     // Keep the active slide and zoom stable when the session refreshes.
-    show({ index, slides: urls.map((src, i) => ({ src, alt: '图片 ' + (i + 1) })) })
+    show({ index, slides: urls.map((src, i) => ({ src, alt: tr('图片 ') + (i + 1) })) })
   }
   return (
     <div className="picture-strip">
@@ -41,7 +42,7 @@ function PictureStrip({ urls, removal }: { urls: string[]; removal?: Removal }) 
             <button
               type="button"
               className="picture-remove"
-              aria-label={'移除图片 ' + (i + 1)}
+              aria-label={tr('移除图片 ') + (i + 1)}
               disabled={removal.disabled}
               onClick={() => removal.remove(i)}
             >
@@ -81,7 +82,7 @@ function read(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result).split(',')[1])
-    reader.onerror = () => reject(Error('图片读取失败'))
+    reader.onerror = () => reject(Error(tr('图片读取失败')))
     reader.readAsDataURL(file)
   })
 }
@@ -118,15 +119,15 @@ export function useAttachments(
     try {
       for (const file of items) {
         if (file.type.startsWith('image/') || /\.(png|jpg|jpeg|gif|webp)$/i.test(file.name)) {
-          if (!enabled) return notify('当前会话仅支持文本文件')
-          if (file.size > pictureBytes || !file.size) return notify('请选择 10 MB 以内的非空图片')
+          if (!enabled) return notify(tr('当前会话仅支持文本文件'))
+          if (file.size > pictureBytes || !file.size) return notify(tr('请选择 10 MB 以内的非空图片'))
           if (file.type && !/^image\/(jpeg|png|gif|webp)$/.test(file.type))
-            return notify('支持 PNG、JPEG、WebP 和 GIF 图片')
+            return notify(tr('支持 PNG、JPEG、WebP 和 GIF 图片'))
           images.push(file)
         } else {
-          if (file.size > 30000) return notify('仅支持 30 KB 以内的文本文件')
+          if (file.size > 30000) return notify(tr('仅支持 30 KB 以内的文本文件'))
           const body = await file.text()
-          if (body.includes('\u0000')) return notify('不支持此文件格式')
+          if (body.includes('\u0000')) return notify(tr('不支持此文件格式'))
           text.push('\n' + file.name + '\n\x60\x60\x60\n' + body + '\n\x60\x60\x60\n')
         }
       }
@@ -136,7 +137,7 @@ export function useAttachments(
       if (text.length) write((v) => v + text.join(''))
       area.current?.focus()
     } catch {
-      notify('文件读取失败，请重新添加')
+      notify(tr('文件读取失败，请重新添加'))
     }
   }
   const events = {
@@ -177,7 +178,7 @@ export function useAttachments(
           signal: controller.signal,
         })
         const result = await res.json()
-        if (!res.ok || !result.id) throw Error(result.error || '上传图片失败')
+        if (!res.ok || !result.id) throw Error(result.error || tr('上传图片失败'))
         ids.push(result.id)
         setProgress(ids.length)
       }
@@ -186,7 +187,7 @@ export function useAttachments(
         return true
       }
     } catch (err) {
-      if (!controller.signal.aborted) notify(err instanceof Error ? err.message : '图片发送失败')
+      if (!controller.signal.aborted) notify(err instanceof Error ? err.message : tr('图片发送失败'))
     } finally {
       active.current = false
       uploading.current = null
@@ -194,12 +195,12 @@ export function useAttachments(
     }
     return false
   }
-  const label = enabled ? '添加图片或文本文件' : '附加文本文件'
+  const label = enabled ? tr('添加图片或文本文件') : tr('附加文本文件')
   const picker = (
     <>
       <input
         type="file"
-        aria-label="选择消息附件"
+        aria-label={tr('选择消息附件')}
         hidden
         multiple
         ref={input}
@@ -230,10 +231,10 @@ export function useAttachments(
       />
       <small role="status">
         {sending
-          ? '正在上传图片 ' + progress + ' / ' + files.length
+          ? tr('正在上传图片 ') + progress + ' / ' + files.length
           : files.length > pictureLimit
-            ? pictureLimitMessage(pictureLimit) + '，请移除多余图片'
-            : files.length + ' / ' + pictureLimit + ' 张 · 图片随消息交给模型，工作台保留 30 天'}
+            ? pictureLimitMessage(pictureLimit) + tr('，请移除多余图片')
+            : files.length + ' / ' + pictureLimit + tr(' 张 · 图片随消息交给模型，工作台保留 30 天')}
       </small>
     </div>
   )

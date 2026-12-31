@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { Eye, FolderPlus, GitCommitHorizontal, RefreshCw, Search } from 'lucide-react'
 import { codeLimits } from '../shared.ts'
@@ -37,9 +38,9 @@ function Preview({
     return () => ctrl.abort()
   }, [target, directory, commit, path])
   return text !== undefined ? (
-    <pre className="code-preview">{text || '没有正文'}</pre>
+    <pre className="code-preview">{text || tr('没有正文')}</pre>
   ) : (
-    <small role="status">{error || '正在读取提交内容…'}</small>
+    <small role="status">{error || tr('正在读取提交内容…')}</small>
   )
 }
 
@@ -92,7 +93,7 @@ export default function SourceDialog({ session: s, file }: Props) {
               search(file.path)
               inspect(file.path)
               pick([file.path])
-            } else fail('这个文件未提交或不在可选范围内。可手动改选其他文件。')
+            } else fail(tr('这个文件未提交或不在可选范围内。可手动改选其他文件。'))
           }
         })
         .catch((e) => {
@@ -136,7 +137,7 @@ export default function SourceDialog({ session: s, file }: Props) {
       const sid = id || result.id
       if (active.current && sid) {
         select(sid)
-        notify(remove ? '已撤销项目授权' : '已固定本会话的代码版本')
+        notify(remove ? tr('已撤销项目授权') : tr('已固定本会话的代码版本'))
       }
     } catch (e) {
       fail(errorMessage(e))
@@ -146,26 +147,26 @@ export default function SourceDialog({ session: s, file }: Props) {
   }
   if (file && !bots.length)
     return (
-      <Dialog title="请个人助手分析">
+      <Dialog title={tr('请个人助手分析')}>
         <div className="body stack">
-          <p>请先在智能体中创建或启用本机 Claude 个人助手。团队智能体无权访问开发项目。</p>
+          <p>{tr('请先在智能体中创建或启用本机 Claude 个人助手。团队智能体无权访问开发项目。')}</p>
           <button className="btn primary" onClick={() => go('bots')}>
-            管理智能体
+            {tr('管理智能体')}
           </button>
         </div>
       </Dialog>
     )
   const roots = Array.from(new Set([...(machine?.roots ?? []), ...(chosen ? [chosen] : [])]))
   return (
-    <Dialog title="项目代码资料">
+    <Dialog title={tr('项目代码资料')}>
       <div className="body stack code-dialog">
         {conflict ? (
-          <p role="alert">其他窗口已更新授权，请重新打开此面板。</p>
+          <p role="alert">{tr('其他窗口已更新授权，请重新打开此面板。')}</p>
         ) : (
           <>
             {file && (
               <label>
-                个人助手
+                {tr('个人助手')}
                 <select value={bot} disabled={busy} onChange={(e) => pickBot(e.target.value)}>
                   {bots.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -173,15 +174,15 @@ export default function SourceDialog({ session: s, file }: Props) {
                     </option>
                   ))}
                 </select>
-                <small>只使用已提交版本，工作区改动和开发会话不会带入。确认后创建新对话。</small>
+                <small>{tr('只使用已提交版本，工作区改动和开发会话不会带入。确认后创建新对话。')}</small>
               </label>
             )}
             <div className="between">
-              <label htmlFor="code-project">本机 Git 项目</label>
+              <label htmlFor="code-project">{tr('本机 Git 项目')}</label>
               {machine?.canPickProject && (
                 <button className="link" disabled={busy} onClick={add}>
                   <FolderPlus size={15} />
-                  添加本机目录
+                  {tr('添加本机目录')}
                 </button>
               )}
             </div>
@@ -201,16 +202,16 @@ export default function SourceDialog({ session: s, file }: Props) {
               <span>
                 <GitCommitHorizontal size={16} />{' '}
                 {catalog
-                  ? '当前提交 ' + catalog.commit.slice(0, 8)
+                  ? tr('当前提交 ') + catalog.commit.slice(0, 8)
                   : !directory
-                    ? '请添加本机 Git 项目'
+                    ? tr('请添加本机 Git 项目')
                     : error
-                      ? '无法读取提交'
-                      : '正在读取清单…'}
+                      ? tr('无法读取提交')
+                      : tr('正在读取清单…')}
               </span>
               <button
                 className="icon"
-                title="刷新清单"
+                title={tr('刷新清单')}
                 disabled={busy}
                 onClick={() => refresh((v) => v + 1)}
               >
@@ -226,15 +227,15 @@ export default function SourceDialog({ session: s, file }: Props) {
               <div className="code-current">
                 <details>
                   <summary>
-                    已授权 {projectName(original.directory)} · {original.commit.slice(0, 8)} ·{' '}
-                    {original.paths.length} 个文件
+                    {tr('已授权')} {projectName(original.directory)} · {original.commit.slice(0, 8)} ·{' '}
+                    {original.paths.length} {tr('个文件')}
                   </summary>
                   {original.paths.map((p) => (
                     <code key={p}>{p}</code>
                   ))}
                 </details>
                 {original.commit !== catalog?.commit && catalog && (
-                  <small>对话仍使用原版本。要改用当前提交，请重新勾选并确认。</small>
+                  <small>{tr('对话仍使用原版本。要改用当前提交，请重新勾选并确认。')}</small>
                 )}
               </div>
             )}
@@ -244,8 +245,8 @@ export default function SourceDialog({ session: s, file }: Props) {
                   <Search size={16} />
                   <input
                     type="search"
-                    aria-label="筛选代码文件"
-                    placeholder="按文件名或路径筛选"
+                    aria-label={tr('筛选代码文件')}
+                    placeholder={tr('按文件名或路径筛选')}
                     value={filter}
                     onChange={(e) => {
                       search(e.target.value)
@@ -280,7 +281,7 @@ export default function SourceDialog({ session: s, file }: Props) {
                         <button
                           type="button"
                           className="icon"
-                          title={'预览 ' + f.path}
+                          title={tr('预览 ') + f.path}
                           aria-expanded={preview === f.path}
                           onClick={() => inspect(preview === f.path ? '' : f.path)}
                         >
@@ -301,45 +302,47 @@ export default function SourceDialog({ session: s, file }: Props) {
                   {!candidates.length && (
                     <small>
                       {catalog.entries.length
-                        ? '没有匹配的文件'
-                        : '没有可选的已提交源码或文档。每个文件最多 128 KiB。'}
+                        ? tr('没有匹配的文件')
+                        : tr('没有可选的已提交源码或文档。每个文件最多 128 KiB。')}
                     </small>
                   )}
                   {candidates.length > limit && (
                     <button className="link" onClick={() => more(limit + 80)}>
-                      继续显示 · 剩余 {candidates.length - limit} 个
+                      {tr('继续显示 · 剩余')} {candidates.length - limit} {tr('个')}
                     </button>
                   )}
                 </div>
                 <div className="between">
                   <small>
-                    已选 {selected.length} / {codeLimits.files} 个 · {Math.ceil(bytes / 1024)} / 1024 KiB
+                    {tr('已选')} {selected.length} / {codeLimits.files} {tr('个 ·')}{' '}
+                    {Math.ceil(bytes / 1024)} / 1024 KiB
                   </small>
                   <button className="link" disabled={busy || !selected.length} onClick={() => pick([])}>
-                    清空选择
+                    {tr('清空选择')}
                   </button>
                 </div>
               </>
             )}
             <p className="muted">
-              请先预览并排除敏感内容。提问时，所选文件的片段会发给本机 Claude
-              使用的模型。授权后本会话仅限工作台。更换或撤销后保留问答，但新对话不再引用旧问答。
+              {tr(
+                '请先预览并排除敏感内容。提问时，所选文件的片段会发给本机 Claude 使用的模型。授权后本会话仅限工作台。更换或撤销后保留问答，但新对话不再引用旧问答。',
+              )}
             </p>
-            {running && <small>正在回答，撤销会中止当前任务。</small>}
+            {running && <small>{tr('正在回答，撤销会中止当前任务。')}</small>}
             {reset ? (
               <div className="between">
                 <button className="btn" onClick={() => confirm(false)}>
-                  取消
+                  {tr('取消')}
                 </button>
                 <button className="btn" disabled={busy} onClick={() => save(true)}>
-                  确认撤销
+                  {tr('确认撤销')}
                 </button>
               </div>
             ) : (
               <div className="between">
                 {original && (
                   <button className="btn" disabled={busy} onClick={() => confirm(true)}>
-                    撤销授权
+                    {tr('撤销授权')}
                   </button>
                 )}
                 <button
@@ -347,7 +350,7 @@ export default function SourceDialog({ session: s, file }: Props) {
                   disabled={busy || running || s?.archived || !selected.length || !catalog || unchanged}
                   onClick={() => save()}
                 >
-                  {file ? '授权并新建对话' : '确认授权'} {selected.length} 个文件
+                  {file ? tr('授权并新建对话') : tr('确认授权')} {selected.length} {tr('个文件')}
                 </button>
               </div>
             )}

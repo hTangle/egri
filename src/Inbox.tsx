@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { brand } from '../shared.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
@@ -201,13 +202,13 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
       remote.index?.sessions.filter((s) => s.machine === 'local' && s.directory === directory) ?? []
     if (
       !window.confirm(
-        '从工作台删除项目「' +
+        tr('从工作台删除项目「') +
           block.title +
           '」？\n' +
           directory +
-          '\n\n保留磁盘文件和 ' +
+          tr('\n\n保留磁盘文件和 ') +
           affected.length +
-          ' 个会话的历史，重新添加原目录后可恢复。独立分享链接仍然有效。',
+          tr(' 个会话的历史，重新添加原目录后可恢复。独立分享链接仍然有效。'),
       )
     )
       return
@@ -217,7 +218,7 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
       if (scope === block.key) setScope(undefined)
       if (affected.some((s) => 'remote/' + s.id === active)) select('')
       remote.refresh()
-      notify('已从工作台移除项目，文件和会话历史已保留')
+      notify(tr('已从工作台移除项目，文件和会话历史已保留'))
     } catch (e) {
       notify(errorMessage(e))
     } finally {
@@ -263,7 +264,7 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
             {block === recent && scoped && (
               <button
                 className="clear-project"
-                title="查看所有项目的最近会话"
+                title={tr('查看所有项目的最近会话')}
                 onClick={() => setScope(undefined)}
               >
                 <span>{scoped.title}</span>
@@ -273,7 +274,9 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
             {!readOnly && block === recent && (!scoped || scoped.start) && (
               <button
                 className="side-icon"
-                title={byProject ? '新建智能体会话' : scoped ? '在所选项目中新建会话' : '开始新会话'}
+                title={
+                  byProject ? tr('新建智能体会话') : scoped ? tr('在所选项目中新建会话') : tr('开始新会话')
+                }
                 onClick={() => create(scoped || block)}
               >
                 <SquarePen size={15} />
@@ -307,7 +310,7 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
             {(more ? items : preview).map((row) => rowButton(row, block === pins))}
             {block === recent && !items.length && (
               <div className="no-sessions">
-                {key === 'bots' && projects.length ? '暂无项目外会话' : '暂无会话'}
+                {key === 'bots' && projects.length ? tr('暂无项目外会话') : tr('暂无会话')}
               </div>
             )}
             {omitted > 0 && (
@@ -315,7 +318,7 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
                 className="show-older"
                 onClick={() => expand(more ? expanded.filter((x) => x !== key) : [...expanded, key])}
               >
-                {more ? '收起' : '显示更多 · ' + omitted}
+                {more ? tr('收起') : tr('显示更多 · ') + omitted}
               </button>
             )}
           </>
@@ -329,14 +332,14 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
   return (
     <>
       <div className="shade nav-shade" onClick={hide} />
-      <aside className="inbox" aria-label="会话列表">
+      <aside className="inbox" aria-label={tr('会话列表')}>
         <div className="side-start">
           <strong>{brand.name}</strong>
           <button
             className="side-icon"
             aria-expanded={showSearch}
-            title="搜索会话 (⌘ / Ctrl + K)"
-            aria-label="搜索"
+            title={tr('搜索会话 (⌘ / Ctrl + K)')}
+            aria-label={tr('搜索')}
             onClick={() => {
               setShowSearch(!showSearch)
               search('')
@@ -345,7 +348,7 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
           >
             <Search size={16} />
           </button>
-          <button className="side-icon" title="收起会话列表" onClick={hide}>
+          <button className="side-icon" title={tr('收起会话列表')} onClick={hide}>
             <PanelLeftClose size={16} />
           </button>
         </div>
@@ -354,8 +357,8 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
             <Search size={17} />
             <input
               ref={box}
-              aria-label="搜索会话"
-              placeholder="搜索会话、项目或 Agent"
+              aria-label={tr('搜索会话')}
+              placeholder={tr('搜索会话、项目或 Agent')}
               value={query}
               onChange={(e) => {
                 search(e.target.value)
@@ -384,7 +387,7 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
             />
             {query ? (
               <button
-                title="清空搜索"
+                title={tr('清空搜索')}
                 onClick={() => {
                   search('')
                   move(0)
@@ -407,16 +410,16 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
               }
             >
               <SquarePen size={16} />
-              新建会话
+              {tr('新建会话')}
             </button>
           ) : readOnly ? (
             <button className="new-thread" onClick={() => open({ type: 'workers' })}>
-              <SquareTerminal size={16} /> 设备目录 · 只读
+              <SquareTerminal size={16} /> {tr('设备目录 · 只读')}
             </button>
           ) : (
             <button className="new-thread" onClick={() => create(scoped?.start ? scoped : undefined)}>
               <SquarePen size={16} />
-              新建会话
+              {tr('新建会话')}
             </button>
           )}
           {count > 0 && filter !== '待处理' && (
@@ -427,7 +430,7 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
                 move(0)
               }}
             >
-              {count} 待处理
+              {count} {tr('待处理')}
             </button>
           )}
         </div>
@@ -442,14 +445,14 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
                 })
               }
             >
-              <CalendarClock size={16} /> 定时任务
+              <CalendarClock size={16} /> {tr('定时任务')}
             </button>
           </div>
         )}
         {!!peers.length && (
           <select
             className="device-selector"
-            aria-label="按设备筛选"
+            aria-label={tr('按设备筛选')}
             value={selectedDevice}
             onChange={(e) => {
               setDevice(e.target.value)
@@ -457,11 +460,11 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
               move(0)
             }}
           >
-            <option value="">全部设备</option>
-            <option value="local">中心设备</option>
+            <option value="">{tr('全部设备')}</option>
+            <option value="local">{tr('中心设备')}</option>
             {peers.map((p) => (
               <option key={p.id} value={'peer:' + p.id}>
-                {p.name} · {p.online ? '在线' : '离线'}
+                {p.name} · {p.online ? tr('在线') : tr('离线')}
               </option>
             ))}
           </select>
@@ -470,7 +473,7 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
           {remote.error && (
             <button className="connection-error" onClick={remote.refresh} title={remote.error}>
               <CircleAlert size={15} />
-              设备连接异常，点击重试
+              {tr('设备连接异常，点击重试')}
             </button>
           )}
           {pins && render(pins)}
@@ -479,11 +482,17 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
               className="side-scope"
               ref={options}
               aria-expanded={menu}
-              aria-label="筛选与排序"
-              title="筛选与排序"
+              aria-label={tr('筛选与排序')}
+              title={tr('筛选与排序')}
               onClick={() => showMenu(!menu)}
             >
-              {filter !== '全部' ? filter : searching ? '搜索结果' : showProjects ? '项目' : '会话'}
+              {filter !== '全部'
+                ? tr(filter)
+                : searching
+                  ? tr('搜索结果')
+                  : showProjects
+                    ? tr('项目')
+                    : tr('会话')}
               <Ellipsis size={15} />
             </button>
             {menu && options.current && (
@@ -497,14 +506,14 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
                     }}
                   >
                     {mode === 'projects' ? <Folder /> : <History />}
-                    {mode === 'projects' ? '按项目分组' : '按最近更新'}
+                    {mode === 'projects' ? tr('按项目分组') : tr('按最近更新')}
                     {prefs.layout === mode && <Check />}
                   </button>
                 ))}
                 {byProject && !!populated.length && (
                   <button onClick={foldProjects}>
                     {collapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
-                    {collapsed ? '展开所有项目' : '折叠所有项目'}
+                    {collapsed ? tr('展开所有项目') : tr('折叠所有项目')}
                   </button>
                 )}
                 <hr />
@@ -516,7 +525,7 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
                       move(0)
                     }}
                   >
-                    {f === '全部' ? '全部会话' : f === '咨询' ? '智能体咨询' : f}
+                    {f === '全部' ? tr('全部会话') : f === '咨询' ? tr('智能体咨询') : tr(f)}
                     {filter === f && <Check />}
                   </button>
                 ))}
@@ -524,15 +533,15 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
             )}
 
             {!grouped ? (
-              <button className="side-icon" title="清除筛选" onClick={reset}>
+              <button className="side-icon" title={tr('清除筛选')} onClick={reset}>
                 <X size={15} />
               </button>
             ) : (
               picker && (
                 <button
                   className="side-icon"
-                  title="添加项目"
-                  aria-label="添加项目"
+                  title={tr('添加项目')}
+                  aria-label={tr('添加项目')}
                   disabled={picking}
                   onClick={addProject}
                 >
@@ -542,14 +551,18 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
             )}
           </div>
           {projects.map(render)}
-          {showProjects && !projects.length && <div className="no-sessions">点 + 添加项目</div>}
+          {showProjects && !projects.length && <div className="no-sessions">{tr('点 + 添加项目')}</div>}
           {recent && render(recent)}
           {results.map((row) => rowButton(row))}
           {!grouped && !results.length && (
             <div className="no-sessions">
-              {searching ? '没有匹配的会话' : filter === '待处理' ? '没有待处理的任务' : '暂无会话'}
+              {searching
+                ? tr('没有匹配的会话')
+                : filter === '待处理'
+                  ? tr('没有待处理的任务')
+                  : tr('暂无会话')}
               <button className="link" onClick={reset}>
-                查看全部会话
+                {tr('查看全部会话')}
               </button>
             </div>
           )}

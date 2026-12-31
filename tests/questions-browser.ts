@@ -64,7 +64,7 @@ try {
     permission: 'full-access',
     confirmFullAccess: true,
   }) as { id: string }
-  const page = await browser.newPage({ viewport: { width: 1400, height: 910 } })
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1400, height: 910 } })
   page.setDefaultTimeout(6000)
   const send = async (text: string) => {
     const area = page.locator('.composer textarea')

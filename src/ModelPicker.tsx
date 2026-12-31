@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
@@ -10,7 +11,7 @@ type Props = ModelSelection & {
   onOpen?: () => void
 }
 
-export function ModelPicker({ label = '模型', action, onOpen, ...selection }: Props) {
+export function ModelPicker({ label = tr('模型'), action, onOpen, ...selection }: Props) {
   const { selected, catalog, locked, defaultLabel, select } = selection
   const [expanded, expand] = useState(false)
   const container = useRef<HTMLDivElement>(null)

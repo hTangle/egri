@@ -12,7 +12,11 @@ try {
   for (let i = 0; i < 34; i++) f.create('sample-' + i + '-' + 'long-name-'.repeat(7), 'private')
   await f.defaults('skill', ['oc_red'])
   const url = await f.app.listen({ host: '127.0.0.1', port: 0 })
-  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1640, height: 1029 } })
+  const ctx = await browser.newContext({
+    locale: 'zh-CN',
+    serviceWorkers: 'block',
+    viewport: { width: 1640, height: 1029 },
+  })
   await ctx.addCookies([{ name: 'egri', url, value: f.cookies().egri }])
   await ctx.route('**/*', (r) =>
     r

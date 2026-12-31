@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useReturnPosition } from './workspace-update.ts'
 import { nativeRequest } from './remote.ts'
 import { PageState } from './PageState.tsx'
@@ -132,7 +133,7 @@ function Patch({ file, full = false }: { file: Change; full?: boolean }) {
         {full ? (
           <CopyButton text={file.patch} />
         ) : (
-          <button className="icon" title="展开差异" onClick={() => open({ type: 'diff', file })}>
+          <button className="icon" title={tr('展开差异')} onClick={() => open({ type: 'diff', file })}>
             <Maximize2 size={15} />
           </button>
         )}
@@ -148,13 +149,13 @@ function Patch({ file, full = false }: { file: Change; full?: boolean }) {
                   rows.slice(0, 10)
                 )
               ) : (
-                <p className="muted">未获取到文本差异</p>
+                <p className="muted">{tr('未获取到文本差异')}</p>
               )}
             </div>
           </div>
           {!expanded && rows.length > 10 && (
             <button className="morelines" onClick={() => expand(true)}>
-              展开剩余 {rows.length - 10} 行
+              {tr('展开剩余')} {rows.length - 10} {tr('行')}
             </button>
           )}
         </>
@@ -164,7 +165,7 @@ function Patch({ file, full = false }: { file: Change; full?: boolean }) {
 }
 export function DiffDialog({ file }: { file: Change }) {
   return (
-    <Dialog title="文件变更" wide>
+    <Dialog title={tr('文件变更')} wide>
       <div className="body">
         <Patch file={file} full />
       </div>
@@ -199,7 +200,7 @@ function ProjectImage({ href, alt, project }: { href: string; alt: string; proje
   if (!link || !projectImage(link.path)) return <span>{alt}</span>
   const content = (
     <span className="project-image" ref={node}>
-      {image ? <img src={image} alt={alt} /> : alt || '查看图片'}
+      {image ? <img src={image} alt={alt} /> : alt || tr('查看图片')}
     </span>
   )
   if (linked) return content
@@ -293,17 +294,17 @@ export const Text = memo(function Text({
 function Delivery({ delivery }: { delivery: NonNullable<Message['delivery']> }) {
   const { state, platform } = delivery
   const label = {
-    sending: '正在发送',
-    retrying: '等待重新投递至',
-    sent: '已提交至',
-    notified: '已发送状态提示至',
-    skipped: '未发送至',
-    failed: '发送失败',
-    unknown: '发送状态未知',
+    sending: tr('正在发送'),
+    retrying: tr('等待重新投递至'),
+    sent: tr('已提交至'),
+    notified: tr('已发送状态提示至'),
+    skipped: tr('未发送至'),
+    failed: tr('发送失败'),
+    unknown: tr('发送状态未知'),
   }
   return (
     <Badge state={state === 'sent' ? 'ok' : state === 'sending' ? 'gray' : 'warn'}>
-      {label[state]} {platformNames[platform]}
+      {label[state]} {tr(platformNames[platform])}
     </Badge>
   )
 }
@@ -347,7 +348,7 @@ function Turn({ m, s, name, index }: { index: number; m: Message; s: Session; na
                 })
               }
             >
-              编辑开发草稿
+              {tr('编辑开发草稿')}
             </button>
           </div>
         )}
@@ -365,7 +366,7 @@ function Turn({ m, s, name, index }: { index: number; m: Message; s: Session; na
         {retry && (
           <button className="link" onClick={resend}>
             <RefreshCw size={13} />
-            重试
+            {tr('重试')}
           </button>
         )}
       </div>
@@ -376,12 +377,12 @@ function Turn({ m, s, name, index }: { index: number; m: Message; s: Session; na
         {data.bots.find((b) => b.id === s.bot)?.avatar || <Logo agent={s.agent} size={24} />}
         <strong>{name}</strong>
         {m.run && s.agent && (
-          <span className="run-label" title={'本次设置 · ' + modeName(s.agent, m.run.mode)}>
-            {modelName(s.agent, m.run.model)} · 强度 {effortNames[m.run.effort]}
+          <span className="run-label" title={tr('本次设置 · ') + tr(modeName(s.agent, m.run.mode))}>
+            {modelName(s.agent, m.run.model)} {tr('· 强度')} {tr(effortNames[m.run.effort])}
           </span>
         )}
         <span>{time(m.time)}</span>
-        {m.draft && <Badge state="warn">草稿 · 未发送</Badge>}
+        {m.draft && <Badge state="warn">{tr('草稿 · 未发送')}</Badge>}
         {m.delivery && <Delivery delivery={m.delivery} />}
       </div>
       <div className="answer">
@@ -389,7 +390,8 @@ function Turn({ m, s, name, index }: { index: number; m: Message; s: Session; na
           <div className="steps">
             <button onClick={() => setShow(!show)}>
               <CircleCheck size={15} />
-              已完成 {m.steps.length} 个步骤{show ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              {tr('已完成')} {m.steps.length} {tr('个步骤')}
+              {show ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             </button>
             {show && (
               <ol>
@@ -412,7 +414,7 @@ function Turn({ m, s, name, index }: { index: number; m: Message; s: Session; na
           <CopyButton text={m.body + (m.after ? '\n' + m.after : '')} />
           {s.bot && <BotActions session={s} origin={m.id} answer={m.body} />}
           {retry && (
-            <button title="重新生成" className="icon" onClick={resend}>
+            <button title={tr('重新生成')} className="icon" onClick={resend}>
               <RefreshCw size={15} />
             </button>
           )}
@@ -429,13 +431,13 @@ function Details({ s, close, name }: { s: Session; close: () => void; name: stri
   return (
     <aside className="details">
       <div className="detail-heading">
-        <h4>会话详情</h4>
+        <h4>{tr('会话详情')}</h4>
         {s.agent && !s.archived && (
           <button className="link edit-settings" onClick={() => open({ type: 'settings', id: s.id })}>
-            设置
+            {tr('设置')}
           </button>
         )}
-        <button className="icon" title="关闭详情" onClick={close}>
+        <button className="icon" title={tr('关闭详情')} onClick={close}>
           <X size={17} />
         </button>
       </div>
@@ -443,20 +445,20 @@ function Details({ s, close, name }: { s: Session; close: () => void; name: stri
         <div className="prop">
           <span>
             <Radio />
-            会话状态
+            {tr('会话状态')}
           </span>
           {s.status === 'idle' ? (
-            <Badge state="ok">已完成</Badge>
+            <Badge state="ok">{tr('已完成')}</Badge>
           ) : s.status === 'failed' ? (
-            <Badge state="warn">已中断</Badge>
+            <Badge state="warn">{tr('已中断')}</Badge>
           ) : (
-            <Badge>{s.status === 'waiting' ? '排队中' : '执行中'}</Badge>
+            <Badge>{s.status === 'waiting' ? tr('排队中') : tr('执行中')}</Badge>
           )}
         </div>
         <div className="prop">
           <span>
             {bot ? <MessageSquareText /> : <Terminal />}
-            {bot ? '智能体' : 'Agent'}
+            {bot ? tr('智能体') : 'Agent'}
           </span>
           <b>
             <Logo agent={s.agent} size={16} />
@@ -468,42 +470,42 @@ function Details({ s, close, name }: { s: Session; close: () => void; name: stri
             <div className="prop">
               <span>
                 <Box />
-                模型
+                {tr('模型')}
               </span>
               <b>{modelName(s.agent, settings.model)}</b>
             </div>
             <div className="prop">
               <span>
                 <Brain />
-                思考强度
+                {tr('思考强度')}
               </span>
-              <b>{effortNames[settings.effort]}</b>
+              <b>{tr(effortNames[settings.effort])}</b>
             </div>
             <div className="prop">
               <span>
                 <ShieldCheck />
-                工作模式
+                {tr('工作模式')}
               </span>
-              <b>{modeName(s.agent, settings.mode)}</b>
+              <b>{tr(modeName(s.agent, settings.mode))}</b>
             </div>
             <div className="prop">
               <span>
                 <Server />
-                服务器
+                {tr('服务器')}
               </span>
-              <b>{data.worker || '离线'}</b>
+              <b>{data.worker || tr('离线')}</b>
             </div>
             <div className="prop">
               <span>
                 <Folder />
-                工作目录
+                {tr('工作目录')}
               </span>
               <b>{s.project}</b>
             </div>
             <div className="prop">
               <span>
                 <GitBranch />
-                分支
+                {tr('分支')}
               </span>
               <code>{s.branch}</code>
             </div>
@@ -514,24 +516,24 @@ function Details({ s, close, name }: { s: Session; close: () => void; name: stri
               <div className="prop">
                 <span>
                   <Box />
-                  模型
+                  {tr('模型')}
                 </span>
-                <b>{s.botModel?.id || bot.model || '跟随智能体默认'}</b>
+                <b>{s.botModel?.id || bot.model || tr('跟随智能体默认')}</b>
               </div>
             )}
             <div className="prop">
               <span>
                 <ShieldCheck />
-                权限
+                {tr('权限')}
               </span>
-              <b>独立上下文</b>
+              <b>{tr('独立上下文')}</b>
             </div>
             <div className="prop">
               <span>
                 <MessageSquareText />
-                范围
+                {tr('范围')}
               </span>
-              <b>{isGroup ? '群聊' : '个人'}</b>
+              <b>{isGroup ? tr('群聊') : tr('个人')}</b>
             </div>
           </>
         )}
@@ -540,7 +542,7 @@ function Details({ s, close, name }: { s: Session; close: () => void; name: stri
         <section>
           <div className="section-title">
             <h4>
-              文件变更 <small>{s.changes.length}</small>
+              {tr('文件变更')} <small>{s.changes.length}</small>
             </h4>
             {s.changes.length > 0 && <Stats changes={s.changes} />}
           </div>
@@ -556,17 +558,18 @@ function Details({ s, close, name }: { s: Session; close: () => void; name: stri
               <Stats changes={[f]} />
             </button>
           ))}
-          {!s.changes.length && <p className="muted">暂无变更</p>}
+          {!s.changes.length && <p className="muted">{tr('暂无变更')}</p>}
         </section>
       )}
       {s.codeVersion ? (
         <section>
-          <h4>项目资料</h4>
+          <h4>{tr('项目资料')}</h4>
           <p className="muted">
-            该会话仅在工作台使用。{s.code ? '仅检索所选文件的固定版本。' : '授权已撤销。'}
+            {tr('该会话仅在工作台使用。')}
+            {s.code ? tr('仅检索所选文件的固定版本。') : tr('授权已撤销。')}
           </p>
           <button className="link" onClick={() => open({ type: 'sources', id: s.id })}>
-            管理授权
+            {tr('管理授权')}
           </button>
         </section>
       ) : (
@@ -683,7 +686,7 @@ function Composer({
   if (s.archived)
     return (
       <button className="btn primary restore" onClick={() => act('update', { id: s.id, archived: false })}>
-        恢复会话
+        {tr('恢复会话')}
       </button>
     )
   if (s.inbox) {
@@ -705,15 +708,18 @@ function Composer({
         {s.notice && <div className="error">{s.notice}</div>}
         <div>
           <Brand p={origin} />
-          <strong>{platformNames[origin]}机器人</strong>
+          <strong>
+            {tr(platformNames[origin])}
+            {tr('机器人')}
+          </strong>
           <span className="grow">
             {!s.links.length
-              ? '已停止同步'
+              ? tr('已停止同步')
               : policy === 'draft'
-                ? '只生成草稿'
+                ? tr('只生成草稿')
                 : policy === 'paused'
-                  ? '已暂停回复'
-                  : '原会话回复'}
+                  ? tr('已暂停回复')
+                  : tr('原会话回复')}
           </span>
           {retryReview && (
             <button
@@ -728,19 +734,21 @@ function Composer({
                 }
               }}
             >
-              重试评审并回复私聊
+              {tr('重试评审并回复私聊')}
             </button>
           )}
           {busy ? (
             <button className="btn" onClick={() => act('stop', { id: s.id })}>
-              停止处理
+              {tr('停止处理')}
             </button>
           ) : (
             <BotActions session={s} />
           )}
         </div>
         <small>
-          请在{platformNames[origin]}中给机器人发消息。这里记录收到的消息、智能体的处理结果和发送状态。
+          {tr('请在')}
+          {tr(platformNames[origin])}
+          {tr('中给机器人发消息。这里记录收到的消息、智能体的处理结果和发送状态。')}
         </small>
       </div>
     )
@@ -757,9 +765,13 @@ function Composer({
           <div className="workspace-shortcuts">
             {(
               [
-                [MessageSquareText, '分析问题', '请帮我分析这个问题，列出可能的原因和验证方法。\n'],
-                [CircleCheck, '整理待办', '请从下面的内容中整理出待办事项，标明负责人和截止时间。\n'],
-                [Pencil, '起草回复', '请根据以下信息，帮我起草一段简短的回复。\n'],
+                [MessageSquareText, tr('分析问题'), tr('请帮我分析这个问题，列出可能的原因和验证方法。\n')],
+                [
+                  CircleCheck,
+                  tr('整理待办'),
+                  tr('请从下面的内容中整理出待办事项，标明负责人和截止时间。\n'),
+                ],
+                [Pencil, tr('起草回复'), tr('请根据以下信息，帮我起草一段简短的回复。\n')],
               ] as const
             ).map(([Icon, title, prompt]) => (
               <button
@@ -778,11 +790,13 @@ function Composer({
         )}
       {s.notice && <div className="error">{s.notice}</div>}
       {s.links.length > 0 && policy && policy !== 'auto' ? (
-        <p className="muted">仅保存在工作台，回复不会发到办公平台。</p>
+        <p className="muted">{tr('仅保存在工作台，回复不会发到办公平台。')}</p>
       ) : (
         s.links[0]?.group && (
           <div className="error">
-            此消息和回复将同步发送至{platformNames[s.links[0].platform]}群 {s.links[0].chat}
+            {tr('此消息和回复将同步发送至')}
+            {tr(platformNames[s.links[0].platform])}
+            {tr('群')} {s.links[0].chat}
           </div>
         )
       )}
@@ -791,9 +805,9 @@ function Composer({
           <div className="between">
             <strong>
               <ShieldCheck size={15} />
-              仅本次可见 · 60 秒后隐藏
+              {tr('仅本次可见 · 60 秒后隐藏')}
             </strong>
-            <button className="icon" title="隐藏活动" onClick={() => showReport('')}>
+            <button className="icon" title={tr('隐藏活动')} onClick={() => showReport('')}>
               <X size={15} />
             </button>
           </div>
@@ -812,7 +826,7 @@ function Composer({
           readOnly={sending}
           rows={1}
           value={value}
-          placeholder={`给 ${name} 发送消息…`}
+          placeholder={tr('给 {0} 发送消息…', name)}
           onBlur={history.reset}
           onChange={(e) => {
             history.reset()
@@ -840,7 +854,7 @@ function Composer({
             <>
               <button
                 className="selector"
-                title="选择智能体并新建会话"
+                title={tr('选择智能体并新建会话')}
                 onClick={() => open({ type: 'new', bot: true })}
               >
                 <Logo agent={s.agent} size={16} />
@@ -860,13 +874,13 @@ function Composer({
             </>
           )}
           {busy ? (
-            <button className="submit" title="停止任务" onClick={() => act('stop', { id: s.id })}>
+            <button className="submit" title={tr('停止任务')} onClick={() => act('stop', { id: s.id })}>
               <Square fill="white" size={13} />
             </button>
           ) : (
             <button
               className="submit"
-              title="发送"
+              title={tr('发送')}
               disabled={(!value.trim() && !pictures.has) || sending || saving}
               onClick={send}
             >
@@ -878,19 +892,19 @@ function Composer({
       <div className={canStartDev ? 'compose-hint assistant-hint' : 'compose-hint'}>
         {canStartDev ? (
           <>
-            智能体咨询 · 使用独立权限
+            {tr('智能体咨询 · 使用独立权限')}
             <button
               className="link"
-              title="在新开发会话中选择模型和访问权限"
+              title={tr('在新开发会话中选择模型和访问权限')}
               onClick={() => open({ type: 'new' })}
             >
               <Terminal size={13} />
-              新建开发会话
+              {tr('新建开发会话')}
             </button>
           </>
         ) : (
           <>
-            <CornerDownLeft size={12} /> 发送 <span>·</span> Shift + Enter 换行
+            <CornerDownLeft size={12} /> {tr('发送')} <span>·</span> {tr('Shift + Enter 换行')}
           </>
         )}
       </div>
@@ -903,7 +917,11 @@ function Elapsed({ start }: { start: number }) {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
-  return <span className="run-label">已用 {Math.max(0, Math.floor((now - start) / 1000))} 秒</span>
+  return (
+    <span className="run-label">
+      {tr('已用')} {Math.max(0, Math.floor((now - start) / 1000))} {tr('秒')}
+    </span>
+  )
 }
 
 export default function Chat({
@@ -935,13 +953,13 @@ export default function Chat({
       <main>
         <header>
           {menu}
-          <h3>会话</h3>
+          <h3>{tr('会话')}</h3>
         </header>
         {remote.error && (data.runtime || data.bridge) ? (
           <div className="empty">
             <PageState
               kind="error"
-              title="暂时无法读取设备与会话"
+              title={tr('暂时无法读取设备与会话')}
               detail={remote.error}
               action={remote.refresh}
             />
@@ -949,16 +967,16 @@ export default function Chat({
         ) : (
           <div className="empty">
             <img src={brand.icon} alt={brand.name} width="48" />
-            <h2>开始一段新会话</h2>
-            <p>选择项目开始编程，或使用智能体分析问题、整理答复。</p>
+            <h2>{tr('开始一段新会话')}</h2>
+            <p>{tr('选择项目开始编程，或使用智能体分析问题、整理答复。')}</p>
             <button className="btn primary" onClick={() => open({ type: 'new' })}>
-              新建会话
+              {tr('新建会话')}
             </button>
           </div>
         )}
       </main>
     )
-  const name = s.agent ? agents[s.agent] : data.bots.find((b) => b.id === s.bot)?.name || '智能体'
+  const name = s.agent ? agents[s.agent] : data.bots.find((b) => b.id === s.bot)?.name || tr('智能体')
   return (
     <main>
       <ThreadBar
@@ -971,21 +989,23 @@ export default function Chat({
         project={s.project}
         channel={s.inbox}
         location={
-          s.bot ? name : [data.worker || '设备离线', s.branch, '轻量执行'].filter(Boolean).join(' · ')
+          s.bot
+            ? name
+            : [data.worker || tr('设备离线'), s.branch, tr('轻量执行')].filter(Boolean).join(' · ')
         }
         rename={() => open({ type: 'rename' })}
         status={
           s.archived
-            ? '已归档'
+            ? tr('已归档')
             : busy
               ? s.status === 'waiting'
-                ? '排队中'
-                : '执行中'
+                ? tr('排队中')
+                : tr('执行中')
               : s.status === 'failed'
-                ? '已中断'
+                ? tr('已中断')
                 : s.bot
-                  ? '就绪'
-                  : '已完成'
+                  ? tr('就绪')
+                  : tr('已完成')
         }
         tone={s.archived ? 'off' : busy ? 'busy' : s.status === 'failed' ? 'warn' : 'ok'}
         sync={!s.inbox && !s.codeVersion && !s.links[0]?.group ? () => open({ type: 'sync' }) : undefined}
@@ -993,11 +1013,11 @@ export default function Chat({
       >
         <button onClick={() => open({ type: 'rename' })}>
           <Pencil />
-          重命名
+          {tr('重命名')}
         </button>
         <button onClick={() => act('update', { id: s.id, archived: !s.archived })}>
           <Archive />
-          {s.archived ? '恢复会话' : '归档会话'}
+          {s.archived ? tr('恢复会话') : tr('归档会话')}
         </button>
       </ThreadBar>
       <div className="chat-layout">
@@ -1017,7 +1037,7 @@ export default function Chat({
                 <div className="empty">
                   <Logo agent={s.agent} size={38} />
                   <h2>{name}</h2>
-                  <p>{s.bot ? '有什么可以帮你的？' : '在 ' + s.project + ' 中开始编程'}</p>
+                  <p>{s.bot ? tr('有什么可以帮你的？') : tr('在 {0} 中开始编程', s.project)}</p>
                   {s.bot && !s.archived && !s.inbox && <div ref={setStarters} />}
                 </div>
               )}
@@ -1036,12 +1056,14 @@ export default function Chat({
                 <div className="pending">
                   <LoaderCircle size={16} className="spin" />
                   <span role="status">
-                    {s.progress.at(-1) ?? (s.status === 'waiting' ? '等待执行…' : name + ' 正在处理…')}
+                    {s.progress.at(-1) ??
+                      (s.status === 'waiting' ? tr('等待执行…') : name + tr(' 正在处理…'))}
                   </span>
                   {s.inbox && <Elapsed start={s.updated} />}
                   {s.activeRun && s.agent && (
                     <span className="run-label">
-                      {modelName(s.agent, s.activeRun.model)} · 强度 {effortNames[s.activeRun.effort]}
+                      {modelName(s.agent, s.activeRun.model)} {tr('· 强度')}{' '}
+                      {tr(effortNames[s.activeRun.effort])}
                     </span>
                   )}
                 </div>

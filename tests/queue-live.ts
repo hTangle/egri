@@ -31,6 +31,7 @@ try {
       const results = await Promise.allSettled(
         agents.map(async (agent, i) => {
           const page = await browser.newPage({
+            locale: 'zh-CN',
             viewport: agent === 'opencode' ? { width: 390, height: 844 } : { width: 1340, height: 860 },
           })
           page.setDefaultTimeout(13000)

@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { memoryKinds, type MemoryReview } from '../shared.ts'
 
 export function MemoryReviews({
@@ -14,24 +15,30 @@ export function MemoryReviews({
   resolve: (id: string, accept: boolean) => void
 }) {
   return (
-    <section aria-label="记忆更正建议" className="memory-tip memory-reviews">
+    <section aria-label={tr('记忆更正建议')} className="memory-tip memory-reviews">
       <div className="between">
-        <strong>待确认的更正 · {total}</strong>
-        {total > items.length && <small>处理后显示其余 {total - items.length} 条</small>}
+        <strong>
+          {tr('待确认的更正 ·')} {total}
+        </strong>
+        {total > items.length && (
+          <small>
+            {tr('处理后显示其余')} {total - items.length} {tr('条')}
+          </small>
+        )}
       </div>
       <small>
-        {paused ? '记忆已暂停，恢复后可采纳。' : '采纳前继续使用原文。保留原文会移除这条建议。'}
+        {paused ? tr('记忆已暂停，恢复后可采纳。') : tr('采纳前继续使用原文。保留原文会移除这条建议。')}
       </small>
       {items.map((item) => (
         <article key={item.id}>
           <small>{memoryKinds[item.kind]}</small>
           <dl>
             <div>
-              <dt>原文</dt>
+              <dt>{tr('原文')}</dt>
               <dd>{item.before}</dd>
             </div>
             <div>
-              <dt>建议</dt>
+              <dt>{tr('建议')}</dt>
               <dd>{item.after}</dd>
             </div>
           </dl>
@@ -42,7 +49,7 @@ export function MemoryReviews({
               disabled={disabled}
               onClick={() => resolve(item.id, false)}
             >
-              保留原文
+              {tr('保留原文')}
             </button>
             <button
               type="button"
@@ -50,7 +57,7 @@ export function MemoryReviews({
               disabled={disabled || paused}
               onClick={() => resolve(item.id, true)}
             >
-              采纳更正
+              {tr('采纳更正')}
             </button>
           </div>
         </article>

@@ -1,24 +1,49 @@
+import { tr } from './i18n.ts'
 import { useEffect, useState } from 'react'
 import type { Compaction, RemoteMessage, RunProgress } from '../shared.ts'
 import { ArrowUpRight, CircleAlert, Files } from 'lucide-react'
 
 export const phases: Record<RunProgress['phase'], string> = {
-  starting: '正在启动 Claude Code',
-  waiting: '等待模型响应',
-  responding: '正在生成回复',
-  thinking: '模型思考中',
-  preparing: '正在准备工具参数',
-  tool: '正在调用工具',
-  retrying: '模型请求重试中',
-  throttled: '模型限流，正在重试',
-  compacting: '正在压缩上下文',
-  background: '等待后台任务结束',
-  finishing: '正在汇总用量',
+  get starting() {
+    return tr('正在启动 Claude Code')
+  },
+  get waiting() {
+    return tr('等待模型响应')
+  },
+  get responding() {
+    return tr('正在生成回复')
+  },
+  get thinking() {
+    return tr('模型思考中')
+  },
+  get preparing() {
+    return tr('正在准备工具参数')
+  },
+  get tool() {
+    return tr('正在调用工具')
+  },
+  get retrying() {
+    return tr('模型请求重试中')
+  },
+  get throttled() {
+    return tr('模型限流，正在重试')
+  },
+  get compacting() {
+    return tr('正在压缩上下文')
+  },
+  get background() {
+    return tr('等待后台任务结束')
+  },
+  get finishing() {
+    return tr('正在汇总用量')
+  },
 }
 
 function duration(ms: number) {
   const seconds = Math.max(0, Math.floor(ms / 1000))
-  return seconds < 60 ? seconds + ' 秒' : Math.floor(seconds / 60) + ' 分 ' + (seconds % 60) + ' 秒'
+  return seconds < 60
+    ? seconds + tr(' 秒')
+    : Math.floor(seconds / 60) + tr(' 分 ') + (seconds % 60) + tr(' 秒')
 }
 
 function useElapsed(elapsedMs: number, running: boolean) {
@@ -35,11 +60,21 @@ function useElapsed(elapsedMs: number, running: boolean) {
 }
 
 const compactLabels = {
-  running: '正在压缩上下文',
-  completed: '上下文已压缩',
-  failed: '上下文压缩失败',
-  interrupted: '上下文压缩已中断',
-  unknown: '压缩结果未确认',
+  get running() {
+    return tr('正在压缩上下文')
+  },
+  get completed() {
+    return tr('上下文已压缩')
+  },
+  get failed() {
+    return tr('上下文压缩失败')
+  },
+  get interrupted() {
+    return tr('上下文压缩已中断')
+  },
+  get unknown() {
+    return tr('压缩结果未确认')
+  },
 }
 export function CompactStatus({
   info,
@@ -60,17 +95,27 @@ export function CompactStatus({
       <div>
         <div className="compact-meta">
           <strong role="status">{compactLabels[info.state]}</strong>
-          {info.recovery && <span>{info.recovery.resumed ? '主模型已续接' : '自动恢复 · 仅一次'}</span>}
-          {info.model && <span>模型 · {info.model}</span>}
-          {info.historical && <span>上轮最近一次 · 网关记录</span>}
+          {info.recovery && (
+            <span>{info.recovery.resumed ? tr('主模型已续接') : tr('自动恢复 · 仅一次')}</span>
+          )}
+          {info.model && (
+            <span>
+              {tr('模型 ·')} {info.model}
+            </span>
+          )}
+          {info.historical && <span>{tr('上轮最近一次 · 网关记录')}</span>}
           <span>
-            耗时 {elapsed < 1000 && info.state !== 'running' ? elapsed + ' 毫秒' : duration(elapsed)}
+            {tr('耗时')}{' '}
+            {elapsed < 1000 && info.state !== 'running' ? elapsed + tr(' 毫秒') : duration(elapsed)}
           </span>
-          <span>重试 {info.retries} 次</span>
+          <span>
+            {tr('重试')} {info.retries} {tr('次')}
+          </span>
         </div>
         {info.recovery && (
           <div className="compact-reason">
-            首次压缩耗时 {duration(info.recovery.elapsedMs)}，重试 {info.recovery.retries} 次。
+            {tr('首次压缩耗时')} {duration(info.recovery.elapsedMs)}
+            {tr('，重试')} {info.recovery.retries} {tr('次。')}
             {info.recovery.reason}
           </div>
         )}
@@ -78,11 +123,11 @@ export function CompactStatus({
       </div>
       {warning && configure && (
         <button className="link" disabled={busy} onClick={configure}>
-          选择压缩模型
+          {tr('选择压缩模型')}
         </button>
       )}
       <button className="link" disabled={busy} onClick={handoff}>
-        带摘要新建会话 <ArrowUpRight size={14} />
+        {tr('带摘要新建会话')} <ArrowUpRight size={14} />
       </button>
     </div>
   )
@@ -91,7 +136,7 @@ export function DeadlineStatus({ idleMs }: { idleMs: number }) {
   const left = Math.max(0, -useElapsed(-idleMs, true))
   return (
     <small className="deadline-status" data-soon={left <= 300000}>
-      {left === 0 ? '正在核对执行状态' : '若无新进展，' + duration(left) + ' 后停止'}
+      {left === 0 ? tr('正在核对执行状态') : tr('若无新进展，{0} 后停止', duration(left))}
     </small>
   )
 }
@@ -100,11 +145,11 @@ export function NativeWork({ progress }: { progress: RunProgress }) {
   if (!progress.executing && !progress.background) return null
   return (
     <span>
-      无进展计时已暂停
+      {tr('无进展计时已暂停')}
       {progress.bashTimeoutMs
-        ? ' · Bash 指定超时 ' +
+        ? tr(' · Bash 指定超时 ') +
           (progress.bashTimeoutMs < 1000
-            ? progress.bashTimeoutMs + ' 毫秒'
+            ? progress.bashTimeoutMs + tr(' 毫秒')
             : duration(progress.bashTimeoutMs))
         : ''}
     </span>
@@ -117,10 +162,16 @@ export function LiveProgress({ progress }: { progress: RunProgress }) {
   return (
     <span className="run-progress">
       {phase !== 'compacting' && <span role="status">{phases[phase]}</span>}
-      {!!progress.background && <span>后台运行中 {progress.background} 项</span>}
+      {!!progress.background && (
+        <span>
+          {tr('后台运行中')} {progress.background} {tr('项')}
+        </span>
+      )}
       <NativeWork progress={progress} />
-      <span>本轮 {duration(elapsed)}</span>
-      <span>{steps ? steps + ' 个工具步骤' : '暂无工具调用记录'}</span>
+      <span>
+        {tr('本轮')} {duration(elapsed)}
+      </span>
+      <span>{steps ? steps + tr(' 个工具步骤') : tr('暂无工具调用记录')}</span>
     </span>
   )
 }
@@ -144,6 +195,6 @@ export function singleReply(rows: (RemoteMessage | RemoteMessage[])[], index: nu
   )
     return
   const elapsed = duration(row.time - previous.time)
-  if (row.role === 'error') return `本轮 ${elapsed}，没有保存的正文或工具调用记录。`
-  if (row.role === 'agent') return `首条回复用时 ${elapsed} · 无工具调用记录`
+  if (row.role === 'error') return tr('本轮 {0}，没有保存的正文或工具调用记录。', elapsed)
+  if (row.role === 'agent') return tr('首条回复用时 {0} · 无工具调用记录', elapsed)
 }

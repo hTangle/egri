@@ -1,12 +1,13 @@
+import { tr } from './i18n.ts'
 import { useState } from 'react'
 import { groupIdPattern, type AssetGroups, type AssetKind, type TeamView } from '../team.ts'
 import { toggleKey } from './Grants.tsx'
 
 function scopeLabel(excluded?: string[], detail = false) {
-  if (!excluded) return '不向群聊开放'
+  if (!excluded) return tr('不向群聊开放')
   return (
-    '所有已启用的群' +
-    (excluded.length ? ' · 排除 ' + (detail ? excluded.join('、') : excluded.length + ' 个群') : '')
+    tr('所有已启用的群') +
+    (excluded.length ? tr(' · 排除 ') + (detail ? excluded.join('、') : excluded.length + tr(' 个群')) : '')
   )
 }
 
@@ -16,14 +17,15 @@ export function groupAudience(
   v: AssetGroups & { groupsExpired?: boolean },
   detail = false,
 ) {
-  if (v.groupsExpired) return '原群授权已失效，请修订后重新授权'
-  if (!v.groupMode) return detail ? v.groups.join('、') : v.groups.length ? v.groups.length + ' 个群' : ''
+  if (v.groupsExpired) return tr('原群授权已失效，请修订后重新授权')
+  if (!v.groupMode)
+    return detail ? v.groups.join('、') : v.groups.length ? v.groups.length + tr(' 个群') : ''
   if (v.groupMode === 'all') return scopeLabel(v.excludedGroups ?? [], detail)
   const defaults = view.groupDefaults?.[kind]
   const effective = defaults?.enabled
     ? [...new Set([...defaults.excluded, ...(v.excludedGroups ?? [])])]
     : undefined
-  return '跟随默认 · ' + scopeLabel(effective, detail)
+  return tr('跟随默认 · ') + scopeLabel(effective, detail)
 }
 
 type PickerProps = {
@@ -39,7 +41,7 @@ type PickerProps = {
 export function Picker({ view, selected, change, input, typeId, exclude, inherited = [] }: PickerProps) {
   const choices = [...new Set([...selected, ...inherited, ...view.groups.map((g) => g.chat)])]
   const limit = exclude ? 200 : 20
-  const add = exclude ? '排除群' : '添加群'
+  const add = exclude ? tr('排除群') : tr('添加群')
   const id = input.trim()
   const valid =
     groupIdPattern.test(id) && !selected.includes(id) && !inherited.includes(id) && selected.length < limit
@@ -47,11 +49,12 @@ export function Picker({ view, selected, change, input, typeId, exclude, inherit
     <>
       {view.personal && (
         <small>
-          {exclude ? '勾选要排除的群' : '勾选允许使用的群'} · 已选 {selected.length} / {limit}
+          {exclude ? tr('勾选要排除的群') : tr('勾选允许使用的群')} {tr('· 已选')} {selected.length} /{' '}
+          {limit}
         </small>
       )}
       {!choices.length && !exclude && view.personal && !view.allowGroupId && (
-        <small>暂无可选群，请先在「群规则」启用群问答。</small>
+        <small>{tr('暂无可选群，请先在「群规则」启用群问答。')}</small>
       )}
       {!!choices.length && (
         <div className="asset-chats">
@@ -65,8 +68,8 @@ export function Picker({ view, selected, change, input, typeId, exclude, inherit
                   disabled={locked || (!selected.includes(chat) && selected.length >= limit)}
                   onChange={() => change(toggleKey(selected, chat))}
                 />
-                {exclude ? '排除群' : '群'} · {chat}
-                {locked ? '（默认已排除）' : ''}
+                {exclude ? tr('排除群') : tr('群')} · {chat}
+                {locked ? tr('（默认已排除）') : ''}
               </label>
             )
           })}
@@ -76,8 +79,8 @@ export function Picker({ view, selected, change, input, typeId, exclude, inherit
         <div className="team-bar">
           <input
             className="grow"
-            aria-label="飞书群 ID"
-            placeholder={exclude ? '要排除的群 ID（oc_…）' : '其他启用问答的群 ID（oc_…）'}
+            aria-label={tr('飞书群 ID')}
+            placeholder={exclude ? tr('要排除的群 ID（oc_…）') : tr('其他启用问答的群 ID（oc_…）')}
             value={input}
             maxLength={160}
             onChange={(e) => typeId(e.target.value)}
@@ -95,7 +98,13 @@ export function Picker({ view, selected, change, input, typeId, exclude, inherit
           </button>
         </div>
       )}
-      {id && <small>请核对群 ID 后点击「{add}」，或清空输入框。不会联系飞书验证群 ID。</small>}
+      {id && (
+        <small>
+          {tr('请核对群 ID 后点击「')}
+          {add}
+          {tr('」，或清空输入框。不会联系飞书验证群 ID。')}
+        </small>
+      )}
     </>
   )
 }
@@ -111,7 +120,7 @@ export function GroupDefault(props: DefaultProps) {
   return (
     <details className="team-panel">
       <summary>
-        默认群聊范围 <small>{scopeLabel(initial?.enabled ? initial.excluded : undefined)}</small>
+        {tr('默认群聊范围')} <small>{scopeLabel(initial?.enabled ? initial.excluded : undefined)}</small>
       </summary>
       <GroupDefaultForm {...props} />
     </details>
@@ -138,12 +147,15 @@ export function GroupDefaultForm({ view, kind, save }: DefaultProps) {
             typeId('')
           }}
         />
-        默认对所有已启用的群开放
+        {tr('默认对所有已启用的群开放')}
       </label>
       <small>
-        保存后立即更新 {count} 项跟随默认范围的{kind === 'skill' ? '文字技能' : '文档'}。
-        {kind === 'skill' && view.localSkills && '所有已授权的本机 Skills 也会同步调整。'}
-        开启后新建条目默认跟随，今后启用的群也可使用。关闭后保留排除名单。私聊和单独设置范围的条目不变。
+        {tr('保存后立即更新')} {count} {tr('项跟随默认范围的')}
+        {kind === 'skill' ? tr('文字技能') : tr('文档')}。
+        {kind === 'skill' && view.localSkills && tr('所有已授权的本机 Skills 也会同步调整。')}
+        {tr(
+          '开启后新建条目默认跟随，今后启用的群也可使用。关闭后保留排除名单。私聊和单独设置范围的条目不变。',
+        )}
       </small>
       {enabled && <Picker {...{ view, selected: excluded, change, input, typeId }} exclude />}
       <div className="team-bar">
@@ -152,7 +164,7 @@ export function GroupDefaultForm({ view, kind, save }: DefaultProps) {
           disabled={!!input.trim()}
           onClick={() => save({ action: 'groupDefault', kind, enabled, excluded })}
         >
-          保存默认范围
+          {tr('保存默认范围')}
         </button>
       </div>
     </div>
@@ -181,7 +193,7 @@ export function AssetGroupPicker({
       {view.personal && (
         <>
           <label>
-            群聊范围
+            {tr('群聊范围')}
             <select
               disabled={!!input.trim()}
               value={mode ?? 'selected'}
@@ -193,18 +205,20 @@ export function AssetGroupPicker({
                 })
               }}
             >
-              <option value="selected">仅指定群（不选则不共享）</option>
-              <option value="default">跟随默认 · {scopeLabel(defaults)}</option>
-              <option value="all">所有已启用的群（独立设置）</option>
+              <option value="selected">{tr('仅指定群（不选则不共享）')}</option>
+              <option value="default">
+                {tr('跟随默认 ·')} {scopeLabel(defaults)}
+              </option>
+              <option value="all">{tr('所有已启用的群（独立设置）')}</option>
             </select>
           </label>
           <small>
             {mode === 'default'
-              ? '默认范围变更会同步生效，本条目还可以额外排除群。'
+              ? tr('默认范围变更会同步生效，本条目还可以额外排除群。')
               : mode === 'all'
-                ? '包括今后启用的群，不受默认排除名单限制。'
-                : '只有勾选的群可使用。'}
-            群内答复全群可见，发布不会向群发消息。
+                ? tr('包括今后启用的群，不受默认排除名单限制。')
+                : tr('只有勾选的群可使用。')}
+            {tr('群内答复全群可见，发布不会向群发消息。')}
           </small>
         </>
       )}

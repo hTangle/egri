@@ -891,8 +891,8 @@ export type ApprovalScope = {
   reason?: 'plan' | 'argument' | 'rule' | 'mode' | 'sandbox'
 }
 
-export function approvalSummary(scope: ApprovalScope) {
-  if (scope.piGuard) return '网页 · Pi 审批扩展已验证。只允许本次操作，拒绝将停止本轮。'
+export function approvalSummary(scope: ApprovalScope, tr: (s: string) => string = (s) => s) {
+  if (scope.piGuard) return tr('网页 · Pi 审批扩展已验证。只允许本次操作，拒绝将停止本轮。')
   const entry = {
     web: '网页',
     device: '跨设备',
@@ -917,12 +917,15 @@ export function approvalSummary(scope: ApprovalScope) {
       sandbox: 'CLI 沙箱限制',
     }[scope.reason]
   return [
-    entry + ' · ' + (remoteAgents[scope.agent] ?? scope.agent) + (scope.child ? ' 子任务' : ''),
-    scope.configured !== scope.granted && '会话设置 ' + mode(scope.configured),
-    scope.requested !== scope.granted && '入口授权 ' + mode(scope.granted),
-    '本轮下发 ' + mode(scope.requested),
-    scope.reported ? '主会话回报 ' + mode(scope.reported) : 'CLI 未回报实际模式',
-    reason || 'CLI 未提供审批原因',
+    tr(entry) +
+      ' · ' +
+      (remoteAgents[scope.agent] ?? scope.agent) +
+      (scope.child ? ' ' + tr('子任务') : ''),
+    scope.configured !== scope.granted && tr('会话设置') + ' ' + tr(mode(scope.configured)),
+    scope.requested !== scope.granted && tr('入口授权') + ' ' + tr(mode(scope.granted)),
+    tr('本轮下发') + ' ' + tr(mode(scope.requested)),
+    scope.reported ? tr('主会话回报') + ' ' + tr(mode(scope.reported)) : tr('CLI 未回报实际模式'),
+    tr(reason || 'CLI 未提供审批原因'),
   ]
     .filter(Boolean)
     .join(' · ')

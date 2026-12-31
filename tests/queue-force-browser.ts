@@ -58,7 +58,10 @@ try {
   }) as { id: string }
   const detail = () => runtime.detail(id)
   const address = await app.listen({ host: '127.0.0.1', port: 0 })
-  const page = await browser.newPage({ viewport: { width: live === 'codex' ? 1280 : 390, height: 844 } })
+  const page = await browser.newPage({
+    locale: 'zh-CN',
+    viewport: { width: live === 'codex' ? 1280 : 390, height: 844 },
+  })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.name))
   page.setDefaultTimeout(10000)

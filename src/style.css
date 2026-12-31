@@ -1718,3 +1718,7 @@ input[type='checkbox'] {
 .group-access .toggle {
   flex: none;
 }
+
+:lang(en) .matches:empty:after {
+  content: 'No matching sessions';
+}

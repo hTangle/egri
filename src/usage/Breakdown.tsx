@@ -1,3 +1,4 @@
+import { dateLocale, tr } from '../i18n.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react'
 import type { TokenReport, TokenTotals } from '../../usage-stats.ts'
@@ -21,7 +22,9 @@ export function Ranking({ info, split, changeSplit }: SplitProps) {
   return (
     <section className="u-panel">
       <div className="u-tools">
-        <h3>{dimensions[split]}用量明细</h3>
+        <h3>
+          {dimensions[split]} · {tr('用量明细')}
+        </h3>
         <span className="u-flex" />
         <Split split={split} changeSplit={changeSplit} />
       </div>
@@ -38,7 +41,7 @@ export function Ranking({ info, split, changeSplit }: SplitProps) {
                       sort(k)
                     }}
                   >
-                    {k === 'hit' ? '命中率' : metrics[k]}
+                    {k === 'hit' ? tr('命中率') : metrics[k]}
                     {key === k && (desc ? <ArrowDown size={14} /> : <ArrowUp size={14} />)}
                   </button>
                 </th>
@@ -48,7 +51,7 @@ export function Ranking({ info, split, changeSplit }: SplitProps) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.name}>
-                <th scope="row">{r.name}</th>
+                <th scope="row">{split === 'source' ? tr(r.name) : r.name}</th>
                 {columns.map((c) => {
                   const n = get(r.total, c)
                   return <td key={c}>{n === null ? '—' : c === 'hit' ? percent(n) : number(n)}</td>
@@ -57,7 +60,7 @@ export function Ranking({ info, split, changeSplit }: SplitProps) {
             ))}
           </tbody>
         </table>
-        {!rows.length && <p className="u-empty">该时段没有调用记录</p>}
+        {!rows.length && <p className="u-empty">{tr('该时段没有调用记录')}</p>}
       </div>
     </section>
   )
@@ -77,18 +80,18 @@ export function Heatmap({ info, pick }: { info: TokenReport; pick: (day: string)
     return (
       d.day +
       ' · ' +
-      (d.tokens == null ? '未报告' : number(d.tokens) + ' tokens') +
-      (d.missing && d.tokens != null ? '（部分未报告）' : '')
+      (d.tokens == null ? tr('未报告') : number(d.tokens) + ' tokens') +
+      (d.missing && d.tokens != null ? tr('（部分未报告）') : '')
     )
   }
   return (
-    <section className="u-panel u-heat" aria-label="用量热力图">
+    <section className="u-panel u-heat" aria-label={tr('用量热力图')}>
       <div className="u-tools">
-        <h3>用量热力图</h3>
-        <span className="u-sub">最近 53 周</span>
+        <h3>{tr('用量热力图')}</h3>
+        <span className="u-sub">{tr('最近 53 周')}</span>
         <span className="u-flex" />
         <span className="u-sub">
-          {active != null && days[active] ? detail(active) : '选择日期查看当天用量'}
+          {active != null && days[active] ? detail(active) : tr('选择日期查看当天用量')}
           <ChevronRight size={14} />
         </span>
       </div>
@@ -116,25 +119,27 @@ export function Heatmap({ info, pick }: { info: TokenReport; pick: (day: string)
               >
                 {parts[2] === '01' && week < 54 && (
                   <span style={{ bottom: 'calc(' + ((i % 7) + 1) + '00% + ' + ((i % 7) * 4 + 6) + 'px)' }}>
-                    {Number(parts[1])}月
+                    {new Date(2024, Number(parts[1]) - 1, 1).toLocaleString(dateLocale(), {
+                      month: 'short',
+                    })}
                   </span>
                 )}
               </button>
             )
           })}
-          {['一', '三', '五', '日'].map((s, i) => (
+          {[1, 3, 5, 7].map((s, i) => (
             <span key={s} style={{ gridColumn: 1, gridRow: 2 + i * 2 }}>
-              周{s}
+              {new Date(2024, 0, s).toLocaleString(dateLocale(), { weekday: 'short' })}
             </span>
           ))}
         </div>
       </div>
       <div className="u-scale">
-        <span>少</span>
+        <span>{tr('少')}</span>
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <i data-level={i} key={i} />
         ))}
-        <span>多</span>
+        <span>{tr('多')}</span>
       </div>
     </section>
   )

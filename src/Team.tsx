@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { PageState } from './PageState.tsx'
 import { useEffect, useState } from 'react'
 import { BookOpen, Boxes, FileUp, History, ShieldCheck, Workflow } from 'lucide-react'
@@ -18,32 +19,80 @@ type Draft = AssetGroups & {
   revision?: string
 }
 const labels = {
-  knowledge: '知识库',
-  local: '本机 Skills',
-  skill: '技能',
-  audit: '审核与发布',
-  manage: '管理范围',
+  get knowledge() {
+    return tr('知识库')
+  },
+  get local() {
+    return tr('本机 Skills')
+  },
+  get skill() {
+    return tr('技能')
+  },
+  get audit() {
+    return tr('审核与发布')
+  },
+  get manage() {
+    return tr('管理范围')
+  },
 }
 const actions: Record<string, string> = {
-  draft: '起草',
-  submit: '提交',
-  approve: '审核通过',
-  reject: '退回',
-  publish: '发布',
-  directPublish: '管理员直接发布',
-  directRollback: '管理员直接回滚',
-  requireReview: '开启独立审核',
-  allowDirect: '允许管理员直接发布和回滚',
-  rollback: '切换版本',
-  withdraw: '下线',
-  configure: '更新基本配置',
-  members: '更新使用人',
-  groups: '更新群规则',
-  setGroupDefault: '设置默认群范围',
-  resetGroupDefault: '关闭默认群共享',
-  grantLocal: '授权群聊使用本机技能',
-  revokeLocal: '撤销本机技能群授权',
-  excludeLocal: '更新本机技能排除群',
+  get draft() {
+    return tr('起草')
+  },
+  get submit() {
+    return tr('提交')
+  },
+  get approve() {
+    return tr('审核通过')
+  },
+  get reject() {
+    return tr('退回')
+  },
+  get publish() {
+    return tr('发布')
+  },
+  get directPublish() {
+    return tr('管理员直接发布')
+  },
+  get directRollback() {
+    return tr('管理员直接回滚')
+  },
+  get requireReview() {
+    return tr('开启独立审核')
+  },
+  get allowDirect() {
+    return tr('允许管理员直接发布和回滚')
+  },
+  get rollback() {
+    return tr('切换版本')
+  },
+  get withdraw() {
+    return tr('下线')
+  },
+  get configure() {
+    return tr('更新基本配置')
+  },
+  get members() {
+    return tr('更新使用人')
+  },
+  get groups() {
+    return tr('更新群规则')
+  },
+  get setGroupDefault() {
+    return tr('设置默认群范围')
+  },
+  get resetGroupDefault() {
+    return tr('关闭默认群共享')
+  },
+  get grantLocal() {
+    return tr('授权群聊使用本机技能')
+  },
+  get revokeLocal() {
+    return tr('撤销本机技能群授权')
+  },
+  get excludeLocal() {
+    return tr('更新本机技能排除群')
+  },
 }
 export default function Team({ id, answer }: { id: string; answer?: string }) {
   const { act, data, notify } = useUI()
@@ -64,7 +113,7 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
     fetch('/api/team?bot=' + encodeURIComponent(id), { signal: c.signal, cache: 'no-store' })
       .then(async (r) => {
         const json = await r.json()
-        if (!r.ok) throw Error(json.error || '读取失败')
+        if (!r.ok) throw Error(json.error || tr('读取失败'))
         if (!c.signal.aborted) {
           set(json)
           error('')
@@ -80,14 +129,17 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
   }, [id, version, allowed, data.me.grantVersion])
   if (!allowed || !v || failed)
     return (
-      <Dialog title="团队资料" drawer={data.bots.some((b) => b.id === id && b.backend === 'personal')}>
+      <Dialog
+        title={tr('团队资料')}
+        drawer={data.bots.some((b) => b.id === id && b.backend === 'personal')}
+      >
         <div className="body">
           {!allowed ? (
-            <PageState kind="locked" title="管理授权已变更" />
+            <PageState kind="locked" title={tr('管理授权已变更')} />
           ) : failed ? (
             <PageState
               kind="error"
-              title="暂时无法读取资料"
+              title={tr('暂时无法读取资料')}
               detail={failed}
               action={() => {
                 error('')
@@ -95,7 +147,7 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
               }}
             />
           ) : (
-            <PageState title="正在读取资料…" />
+            <PageState title={tr('正在读取资料…')} />
           )}
         </div>
       </Dialog>
@@ -124,7 +176,7 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
       bump((n) => n + 1)
       if (ok) {
         edit(undefined)
-        notify('已保存')
+        notify(tr('已保存'))
         return true
       }
       return false
@@ -134,7 +186,7 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
   }
   return (
     <Dialog
-      title={view.name + (view.personal ? ' · 知识库与技能' : ' · 团队资料')}
+      title={view.name + (view.personal ? tr(' · 知识库与技能') : tr(' · 团队资料'))}
       wide
       drawer={view.personal}
     >
@@ -166,9 +218,9 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
                     >
                       <Icon size={16} />
                       {view.personal && t === 'audit'
-                        ? '发布记录'
+                        ? tr('发布记录')
                         : t === 'skill' && view.localSkills
-                          ? '文字技能'
+                          ? tr('文字技能')
                           : labels[t]}
                     </button>
                   )
@@ -186,34 +238,34 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
                   {admin && !view.personal && (
                     <section className="team-policy">
                       <div>
-                        <strong>发布和回滚需独立审核</strong>
+                        <strong>{tr('发布和回滚需独立审核')}</strong>
                         <small>
                           {view.reviewRequired
-                            ? '知识库和技能须由作者以外的人审核。单人使用可关闭。'
-                            : '系统管理员可直接发布和回滚。其他成员仍需独立审核。'}
+                            ? tr('知识库和技能须由作者以外的人审核。单人使用可关闭。')
+                            : tr('系统管理员可直接发布和回滚。其他成员仍需独立审核。')}
                         </small>
                       </div>
                       <Toggle
-                        label="发布和回滚需独立审核"
+                        label={tr('发布和回滚需独立审核')}
                         on={view.reviewRequired}
                         change={(required) => void save({ action: 'policy', required })}
                       />
                     </section>
                   )}
                   {active === 'audit' ? (
-                    !admin && <small>请核对内容和使用范围。作者不能通过自己的版本。</small>
+                    !admin && <small>{tr('请核对内容和使用范围。作者不能通过自己的版本。')}</small>
                   ) : (
                     <small>
                       {active === 'skill'
-                        ? '文字技能随每次问答提供，不会安装脚本或授予工具权限。'
-                        : '支持导入 Markdown 和纯文本。发布后按问题在本地检索，引用附带版本和行号。'}
+                        ? tr('文字技能随每次问答提供，不会安装脚本或授予工具权限。')
+                        : tr('支持导入 Markdown 和纯文本。发布后按问题在本地检索，引用附带版本和行号。')}
                     </small>
                   )}
                   <div className="team-bar">
                     <input
                       className="grow"
                       type="search"
-                      placeholder="搜索条目名称"
+                      placeholder={tr('搜索条目名称')}
                       value={filter}
                       onChange={(e) => query(e.target.value)}
                     />
@@ -231,19 +283,19 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
                           })
                         }
                       >
-                        {active === 'knowledge' ? '导入文档' : '新建技能'}
+                        {active === 'knowledge' ? tr('导入文档') : tr('新建技能')}
                       </button>
                     )}
                     <button className="btn" onClick={() => bump((n) => n + 1)}>
-                      刷新
+                      {tr('刷新')}
                     </button>
                   </div>
                   {!rows.length && (
                     <PageState
                       kind="empty"
-                      title={filter ? '当前没有匹配的条目。' : '还没有条目'}
+                      title={filter ? tr('当前没有匹配的条目。') : tr('还没有条目')}
                       action={filter ? () => query('') : undefined}
-                      label="清除筛选"
+                      label={tr('清除筛选')}
                     />
                   )}
                   {rows.map((item) => {
@@ -264,14 +316,14 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
                         <summary>
                           {item.name}{' '}
                           <small>
-                            {item.kind === 'skill' ? '技能' : '文档'} ·{' '}
-                            {item.active ? '生效 v' + item.active : '未上线'}
+                            {item.kind === 'skill' ? tr('技能') : tr('文档')} ·{' '}
+                            {item.active ? tr('生效 v') + item.active : tr('未上线')}
                           </small>{' '}
                           {view.personal && item.active && (
                             <small>{audience(view, item.kind, item.versions[item.active - 1])}</small>
                           )}
                           <Badge state={last.state === 'pending' ? 'warn' : 'gray'}>
-                            v{last.version} {assetState[last.state]}
+                            v{last.version} {tr(assetState[last.state])}
                           </Badge>
                         </summary>
                         {focus === item.id && (
@@ -295,7 +347,7 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
                                     })
                                   }
                                 >
-                                  修订内容
+                                  {tr('修订内容')}
                                 </button>
                               )}
                             {[...item.versions].reverse().map((ver) => (
@@ -315,7 +367,7 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
                   })}
                   {active === 'audit' && (
                     <details>
-                      <summary>最近操作记录</summary>
+                      <summary>{tr('最近操作记录')}</summary>
                       {view.events.map((e, i) => (
                         <p key={i}>
                           <small>
@@ -336,7 +388,10 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
   )
 }
 function audience(view: TeamView, kind: AssetKind, v: AssetRevision) {
-  return [v.private && '本人私聊', groupAudience(view, kind, v)].filter(Boolean).join(' · ') || '无可用范围'
+  return (
+    [v.private && tr('本人私聊'), groupAudience(view, kind, v)].filter(Boolean).join(' · ') ||
+    tr('无可用范围')
+  )
 }
 function Editor({
   view,
@@ -379,7 +434,7 @@ function Editor({
       }}
     >
       <label>
-        {doc ? '文档名称' : '技能名称'}
+        {doc ? tr('文档名称') : tr('技能名称')}
         <input
           value={d.name}
           readOnly={!!d.asset}
@@ -391,7 +446,7 @@ function Editor({
       {doc && (
         <label>
           <span>
-            <FileUp size={16} /> 导入 UTF-8 文档
+            <FileUp size={16} /> {tr('导入 UTF-8 文档')}
           </span>
           <input
             type="file"
@@ -400,21 +455,21 @@ function Editor({
               const file = e.target.files?.[0]
               if (!file) return
               if (file.size > 800000 || !/[.](txt|md|markdown)$/i.test(file.name))
-                return notify('请选择不超过 800 KB 的 Markdown 或文本文件')
+                return notify(tr('请选择不超过 800 KB 的 Markdown 或文本文件'))
               try {
                 const content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
                 if (content.length > max || content.includes('\0'))
-                  return notify('文档格式或长度不符合要求')
+                  return notify(tr('文档格式或长度不符合要求'))
                 edit({ ...d, name: d.name || file.name, content })
               } catch {
-                notify('请检查文件编码并使用 UTF-8')
+                notify(tr('请检查文件编码并使用 UTF-8'))
               }
             }}
           />
         </label>
       )}
       <label>
-        {doc ? '文档内容' : '技能说明'}
+        {doc ? tr('文档内容') : tr('技能说明')}
         <textarea
           rows={9}
           required
@@ -425,15 +480,15 @@ function Editor({
       </label>
       <small>
         {view.personal
-          ? '请移除凭据和不应公开的内容。'
-          : '只提交允许团队审核的内容，请移除个人信息和凭据。'}
+          ? tr('请移除凭据和不应公开的内容。')
+          : tr('只提交允许团队审核的内容，请移除个人信息和凭据。')}
         {d.content.length} / {max}
       </small>
       <section className="team-panel stack">
-        <strong>发布后的使用范围</strong>
+        <strong>{tr('发布后的使用范围')}</strong>
         <label className="check">
           <input type="checkbox" checked={d.private} onChange={() => edit({ ...d, private: !d.private })} />
-          {view.personal ? '本人私聊（工作台与飞书）' : '获授权的咨询用户（工作台与私聊）'}
+          {view.personal ? tr('本人私聊（工作台与飞书）') : tr('获授权的咨询用户（工作台与私聊）')}
         </label>
         <AssetGroupPicker
           view={view}
@@ -442,22 +497,22 @@ function Editor({
           typeId={setChat}
           change={(g) => edit({ ...d, ...g })}
         />
-        {!hasAudience && <small>至少选择一个可用范围。</small>}
+        {!hasAudience && <small>{tr('至少选择一个可用范围。')}</small>}
         {stale && (
           <div className="team-bar">
-            <small>配置刚刚发生变化，请重新核对使用范围。</small>
+            <small>{tr('配置刚刚发生变化，请重新核对使用范围。')}</small>
             <button className="btn" type="button" onClick={() => reset(view.revision)}>
-              已核对范围
+              {tr('已核对范围')}
             </button>
           </div>
         )}
       </section>
       {direct && !view.personal && (
-        <small>直接发布会立即按以上范围生效。替换旧版时会停止使用旧版的咨询。</small>
+        <small>{tr('直接发布会立即按以上范围生效。替换旧版时会停止使用旧版的咨询。')}</small>
       )}
       <div className="team-bar">
         <button className={direct ? 'btn' : 'btn primary'} disabled={invalid}>
-          保存草稿
+          {tr('保存草稿')}
         </button>
         {direct && (
           <button
@@ -466,11 +521,11 @@ function Editor({
             disabled={invalid}
             onClick={() => save({ ...fields, directRevision: view.revision })}
           >
-            直接发布
+            {tr('直接发布')}
           </button>
         )}
         <button type="button" className="btn" onClick={() => edit()}>
-          取消
+          {tr('取消')}
         </button>
       </div>
     </form>
@@ -513,50 +568,56 @@ function Version({
   return (
     <section className="team-version stack">
       <strong>
-        v{v.version} · {assetState[v.state]}
-        {item.active === v.version ? ' · 当前生效' : ''}
+        v{v.version} · {tr(assetState[v.state])}
+        {item.active === v.version ? tr(' · 当前生效') : ''}
       </strong>
       <small>
-        作者 {v.author} · {new Date(v.submitted).toLocaleString()}{' '}
-        {v.reviewer ? ' · 审核 ' + v.reviewer : ''}{' '}
-        {v.publisher ? (v.direct ? ' · 直接发布 ' : ' · 发布 ') + v.publisher : ''}
+        {tr('作者')} {v.author} · {new Date(v.submitted).toLocaleString()}{' '}
+        {v.reviewer ? tr(' · 审核 ') + v.reviewer : ''}{' '}
+        {v.publisher ? (v.direct ? tr(' · 直接发布 ') : tr(' · 发布 ')) + v.publisher : ''}
       </small>
       <small>
-        范围 ·{' '}
+        {tr('范围 ·')}{' '}
         {[
-          ...(v.private ? [view.personal ? '本人私聊' : '授权用户'] : []),
+          ...(v.private ? [view.personal ? tr('本人私聊') : tr('授权用户')] : []),
           groupAudience(view, item.kind, v, true),
         ]
           .filter(Boolean)
           .join('、')}
       </small>
       <pre>{v.content}</pre>
-      {v.comment && <p>审核意见 · {v.comment}</p>}
+      {v.comment && (
+        <p>
+          {tr('审核意见 ·')} {v.comment}
+        </p>
+      )}
       {v.state === 'draft' && mine && !direct && view.rights.includes(item.kind) && (
         <button className="btn" onClick={() => act('submit')}>
-          提交审核
+          {tr('提交审核')}
         </button>
       )}
-      {needsReview && !direct && <small>此版本缺少有效的独立审核，需由其他人审核后才能启用。</small>}
+      {needsReview && !direct && (
+        <small>{tr('此版本缺少有效的独立审核，需由其他人审核后才能启用。')}</small>
+      )}
       {review &&
         !(canDirect && mine) &&
         (needsReview || ['pending', 'approved', 'draft'].includes(v.state)) && (
           <div className="team-bar">
             <input
               className="grow"
-              placeholder={v.state === 'published' ? '审核意见' : '审核意见（退回必填）'}
+              placeholder={v.state === 'published' ? tr('审核意见') : tr('审核意见（退回必填）')}
               maxLength={400}
               value={comment}
               onChange={(e) => note(e.target.value)}
             />
             {(v.state === 'pending' || needsReview) && (
               <button className="btn" disabled={mine} onClick={() => act('approve')}>
-                {mine ? '需他人审核' : '审核通过'}
+                {mine ? tr('需他人审核') : tr('审核通过')}
               </button>
             )}
             {v.state !== 'published' && (
               <button className="btn" disabled={!comment.trim()} onClick={() => act('reject')}>
-                退回
+                {tr('退回')}
               </button>
             )}
           </div>
@@ -568,24 +629,25 @@ function Version({
               <small>
                 {view.personal
                   ? confirm === 'rollback'
-                    ? '将恢复此版本的内容和使用范围。'
-                    : '下线后，私聊和群聊都不再使用此条目。'
-                  : '切换后使用旧版的咨询将隔离旧上下文，相关执行会停止。'}
+                    ? tr('将恢复此版本的内容和使用范围。')
+                    : tr('下线后，私聊和群聊都不再使用此条目。')
+                  : tr('切换后使用旧版的咨询将隔离旧上下文，相关执行会停止。')}
               </small>
               <button className="btn primary" onClick={() => act(confirm)}>
-                确认{actions[confirm]}
+                {tr('确认')}
+                {actions[confirm]}
               </button>
               <button className="btn" onClick={() => ask('')}>
-                取消
+                {tr('取消')}
               </button>
             </>
           ) : canDirect && operation === 'publish' ? (
             <button className="btn primary" onClick={() => act('publish')}>
-              直接发布
+              {tr('直接发布')}
             </button>
           ) : (
             <button className="btn" onClick={() => ask(operation)}>
-              {operation === 'rollback' ? '回滚到 v' + v.version : actions[operation]}
+              {operation === 'rollback' ? tr('回滚到 v') + v.version : actions[operation]}
             </button>
           )}
         </div>
@@ -602,25 +664,25 @@ function Scope({ view: v, save }: { view: TeamView; save: Save }) {
       {v.rights.includes('configure') && (
         <section className="team-panel stack">
           <label>
-            智能体名称
+            {tr('智能体名称')}
             <input value={name} onChange={(e) => rename(e.target.value)} />
           </label>
           <label>
-            咨询上下文
+            {tr('咨询上下文')}
             <select value={context} onChange={(e) => change(e.target.value as NonNullable<Bot['context']>)}>
-              <option value="current">仅本轮</option>
-              <option value="short">最近 5 条</option>
-              <option value="standard">最近 14 条</option>
+              <option value="current">{tr('仅本轮')}</option>
+              <option value="short">{tr('最近 5 条')}</option>
+              <option value="standard">{tr('最近 14 条')}</option>
             </select>
           </label>
           <button className="btn" onClick={() => save({ action: 'configure', name, context })}>
-            保存配置
+            {tr('保存配置')}
           </button>
         </section>
       )}
       {v.rights.includes('members') && (
         <section className="team-panel stack">
-          <strong>可分配的使用人</strong>
+          <strong>{tr('可分配的使用人')}</strong>
           {v.members.map((m) => (
             <label className="check" key={m.id}>
               <input
@@ -632,7 +694,7 @@ function Scope({ view: v, save }: { view: TeamView; save: Save }) {
             </label>
           ))}
           <button className="btn" onClick={() => save({ action: 'members', users })}>
-            保存使用人
+            {tr('保存使用人')}
           </button>
         </section>
       )}
@@ -652,24 +714,26 @@ function Scope({ view: v, save }: { view: TeamView; save: Save }) {
               })
             }}
           >
-            <strong>群 · {r.chat}</strong>
-            <select name="activity" aria-label="参与方式" defaultValue={r.activity}>
-              <option value="quiet">静默</option>
-              <option value="mention">仅被提及</option>
+            <strong>
+              {tr('群 ·')} {r.chat}
+            </strong>
+            <select name="activity" aria-label={tr('参与方式')} defaultValue={r.activity}>
+              <option value="quiet">{tr('静默')}</option>
+              <option value="mention">{tr('仅被提及')}</option>
               {!['quiet', 'mention'].includes(r.activity) && (
                 <option value={r.activity} disabled>
-                  保留原配置
+                  {tr('保留原配置')}
                 </option>
               )}
             </select>
-            <select name="reply" aria-label="回复方式" defaultValue={r.reply}>
+            <select name="reply" aria-label={tr('回复方式')} defaultValue={r.reply}>
               {Object.entries(replyNames).map(([k, t]) => (
                 <option key={k} value={k}>
-                  {t}
+                  {tr(t)}
                 </option>
               ))}
             </select>
-            <button className="btn">保存群规则</button>
+            <button className="btn">{tr('保存群规则')}</button>
           </form>
         ))}
     </>

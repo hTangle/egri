@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useState } from 'react'
 import { ChevronRight, RotateCcw } from 'lucide-react'
 import { assistantLimits } from '../shared.ts'
@@ -77,26 +78,26 @@ export function TimeoutPanel({ saved }: { saved: TimeoutSettings }) {
     try {
       if ((await act('timeouts', { previous: base, next: draft }))?.ok) {
         setBase(draft)
-        say('已保存到工作台')
-      } else say('未保存，请核对设置后重试')
+        say(tr('已保存到工作台'))
+      } else say(tr('未保存，请核对设置后重试'))
     } finally {
       setBusy(false)
     }
   }
   return (
-    <section className="timeouts" aria-label="超时设置">
+    <section className="timeouts" aria-label={tr('超时设置')}>
       <header>
-        <h3>超时设置</h3>
+        <h3>{tr('超时设置')}</h3>
         <button className="link" disabled={busy} onClick={() => change(timeoutDefaults)}>
           <RotateCcw size={14} />
-          恢复全部默认值
+          {tr('恢复全部默认值')}
         </button>
       </header>
-      <small>仅所有者可改。已开始的轮次、审批和终端沿用原设置。</small>
-      <div className="timeout-tabs" role="group" aria-label="超时类别">
+      <small>{tr('仅所有者可改。已开始的轮次、审批和终端沿用原设置。')}</small>
+      <div className="timeout-tabs" role="group" aria-label={tr('超时类别')}>
         {groups.map(([name], i) => (
           <button key={name} aria-pressed={i === tab} onClick={() => show(i)}>
-            {name}
+            {tr(name)}
           </button>
         ))}
       </div>
@@ -104,10 +105,10 @@ export function TimeoutPanel({ saved }: { saved: TimeoutSettings }) {
         {keys.map((k) => {
           const [min, max] = timeoutBounds[k]
           const [name, note] = fields[k]
-          const unit = k.endsWith('Seconds') ? '秒' : '分钟'
+          const unit = k.endsWith('Seconds') ? tr('秒') : tr('分钟')
           return (
             <div className="timeout-row" key={k}>
-              <label htmlFor={k}>{name}</label>
+              <label htmlFor={k}>{tr(name)}</label>
               <span>
                 <input
                   type="number"
@@ -126,13 +127,15 @@ export function TimeoutPanel({ saved }: { saved: TimeoutSettings }) {
                 {unit}
               </span>
               <small id={k + '-help'}>
-                {note} 范围 {min}–{max} {unit}。
+                {tr(note)} {tr('范围')} {min}–{max} {unit}。
               </small>
             </div>
           )
         })}
         {tab === 1 && (
-          <small>交互终端达到前三项中的任一时限就会关闭，正在运行的命令可能中断。只读授权单独计时。</small>
+          <small>
+            {tr('交互终端达到前三项中的任一时限就会关闭，正在运行的命令可能中断。只读授权单独计时。')}
+          </small>
         )}
         {tab === 2 &&
           bots.map((bot) => {
@@ -145,9 +148,9 @@ export function TimeoutPanel({ saved }: { saved: TimeoutSettings }) {
                 onClick={() => open({ type: 'bot', bot, capabilities: true })}
               >
                 <span>
-                  {bot.name} · 能力与权限
+                  {bot.name} {tr('· 能力与权限')}
                   <small>
-                    咨询无进展 {idleMinutes} 分钟 · Bash {bashSeconds} 秒
+                    {tr('咨询无进展')} {idleMinutes} {tr('分钟 · Bash')} {bashSeconds} {tr('秒')}
                   </small>
                 </span>
                 <ChevronRight size={16} />
@@ -158,11 +161,11 @@ export function TimeoutPanel({ saved }: { saved: TimeoutSettings }) {
       <footer>
         <small role="status" className={invalid || stale ? 'timeout-invalid' : ''}>
           {stale
-            ? '其他窗口已更新设置'
+            ? tr('其他窗口已更新设置')
             : invalid
-              ? fields[invalid][0] + '需填 ' + timeoutBounds[invalid].join('–') + ' 的整数'
+              ? tr(fields[invalid][0]) + tr('需填 ') + timeoutBounds[invalid].join('–') + tr(' 的整数')
               : changed
-                ? '有未保存的更改'
+                ? tr('有未保存的更改')
                 : message}
         </small>
         {stale ? (
@@ -173,11 +176,11 @@ export function TimeoutPanel({ saved }: { saved: TimeoutSettings }) {
               change(saved)
             }}
           >
-            加载最新设置
+            {tr('加载最新设置')}
           </button>
         ) : (
           <button className="btn primary" disabled={!changed || !!invalid || busy} onClick={save}>
-            {busy ? '保存中…' : '保存设置'}
+            {busy ? tr('保存中…') : tr('保存设置')}
           </button>
         )}
       </footer>

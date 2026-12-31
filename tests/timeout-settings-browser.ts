@@ -36,7 +36,11 @@ try {
     model: 'test-model',
   })
   const address = await app.listen({ port: 0, host: '127.0.0.1' })
-  const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1440, height: 960 } })
+  const page = await browser.newPage({
+    locale: 'zh-CN',
+    serviceWorkers: 'block',
+    viewport: { width: 1440, height: 960 },
+  })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.name))
   page.setDefaultTimeout(7000)

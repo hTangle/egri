@@ -102,7 +102,7 @@ try {
       port,
       targets.map((t) => t.directory),
       async (token) => {
-        const ctx = await browser.newContext()
+        const ctx = await browser.newContext({ locale: 'zh-CN' })
         try {
           const login = await ctx.request.post(url + '/api/login', { data: { token } })
           if (!login.ok()) throw Error('测试登录失败')

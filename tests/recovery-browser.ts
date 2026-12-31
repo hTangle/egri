@@ -27,7 +27,7 @@ try {
   await f.send(missing, '请继续检查上一步的问题')
   assert.equal(f.runtime.detail(missing).missingReply, true)
   const url = await f.app.listen({ host: '127.0.0.1', port: 0 })
-  const page = await browser.newPage({ viewport: { width: 1680, height: 940 } })
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1680, height: 940 } })
   page.setDefaultTimeout(5000)
   const btn = (name: string) => page.getByRole('button', { name, exact: true })
   const draft = page.locator('.composer textarea')

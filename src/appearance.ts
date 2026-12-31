@@ -1,9 +1,50 @@
+import { tr } from './i18n.ts'
 import { useSyncExternalStore } from 'react'
 
-export const modes = { light: '浅色', dark: '深色', system: '跟随系统' }
-export const accents = { jade: '松石绿', ocean: '海洋蓝', iris: '鸢尾紫', amber: '琥珀橙' }
-export const sizes = { small: '小号', regular: '标准', large: '大号' }
-export const spacing = { compact: '紧凑', relaxed: '舒展' }
+export const modes = {
+  get light() {
+    return tr('浅色')
+  },
+  get dark() {
+    return tr('深色')
+  },
+  get system() {
+    return tr('跟随系统')
+  },
+}
+export const accents = {
+  get jade() {
+    return tr('松石绿')
+  },
+  get ocean() {
+    return tr('海洋蓝')
+  },
+  get iris() {
+    return tr('鸢尾紫')
+  },
+  get amber() {
+    return tr('琥珀橙')
+  },
+}
+export const sizes = {
+  get small() {
+    return tr('小号')
+  },
+  get regular() {
+    return tr('标准')
+  },
+  get large() {
+    return tr('大号')
+  },
+}
+export const spacing = {
+  get compact() {
+    return tr('紧凑')
+  },
+  get relaxed() {
+    return tr('舒展')
+  },
+}
 export type Appearance = {
   mode: keyof typeof modes
   accent: keyof typeof accents

@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import type { TokenTotals, UsageSplit, UsageScope } from '../../usage-stats.ts'
 export const palette = [
   '#058dab',
@@ -10,22 +11,62 @@ export const palette = [
   '#967554',
 ]
 export const metrics = {
-  tokens: '总量',
-  input: '输入',
-  output: '输出',
-  cached: '缓存读取',
-  written: '缓存写入',
+  get tokens() {
+    return tr('总量')
+  },
+  get input() {
+    return tr('输入')
+  },
+  get output() {
+    return tr('输出')
+  },
+  get cached() {
+    return tr('缓存读取')
+  },
+  get written() {
+    return tr('缓存写入')
+  },
 }
 export type Metric = keyof typeof metrics
-export const dimensions: Record<UsageSplit, string> = { model: '模型', agent: 'Agent', source: '入口' }
-export const scopes: Record<UsageScope, string> = { all: '全部用量', dev: '开发会话', bots: '智能体' }
+export const dimensions: Record<UsageSplit, string> = {
+  get model() {
+    return tr('模型')
+  },
+  agent: 'Agent',
+  get source() {
+    return tr('入口')
+  },
+}
+export const scopes: Record<UsageScope, string> = {
+  get all() {
+    return tr('全部用量')
+  },
+  get dev() {
+    return tr('开发会话')
+  },
+  get bots() {
+    return tr('智能体')
+  },
+}
 export const ranges = {
-  today: '今天',
-  yesterday: '昨天',
-  '7d': '近 7 天',
-  '30d': '近 30 天',
-  month: '本月',
-  all: '全部',
+  get today() {
+    return tr('今天')
+  },
+  get yesterday() {
+    return tr('昨天')
+  },
+  get '7d'() {
+    return tr('近 7 天')
+  },
+  get '30d'() {
+    return tr('近 30 天')
+  },
+  get month() {
+    return tr('本月')
+  },
+  get all() {
+    return tr('全部')
+  },
 }
 export const number = (n: number) => n.toLocaleString('en-US')
 const abbreviated = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 })

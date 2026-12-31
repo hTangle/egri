@@ -34,7 +34,7 @@ try {
   await tick()
   assert.equal(f.store.groupRequests.all().length, 1)
   const url = await f.app.listen({ host: '127.0.0.1', port: 0 })
-  const page = await browser.newPage({ viewport: { width: 1350, height: 890 } })
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1350, height: 890 } })
   page.setDefaultTimeout(6500)
   await page.goto(url + '/#remote/' + id)
   const btn = (name: string) => page.getByRole('button', { name, exact: true })

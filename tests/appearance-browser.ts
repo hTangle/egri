@@ -89,6 +89,7 @@ try {
     model: 'auto/deepseek-v4.1-flash-1214',
   }) as { id: string }
   const context = await browser.newContext({
+    locale: 'zh-CN',
     viewport: { width: 1420, height: 950 },
     colorScheme: 'light',
     serviceWorkers: 'block',

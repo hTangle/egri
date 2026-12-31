@@ -1,3 +1,4 @@
+import { dateLocale, tr } from './i18n.ts'
 import { createContext, useContext, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Bot as Robot, X, Check, Copy } from 'lucide-react'
@@ -69,6 +70,10 @@ type Context = {
 }
 export const UI = createContext<Context>(null!)
 export const useUI = () => useContext(UI)
+export function accountName(member: { id: string; name: string }) {
+  return member.id === 'admin' && member.name === '管理员' ? tr('管理员') : member.name
+}
+
 export function Logo({ agent, size = 20 }: { agent?: Agent; size?: number }) {
   return agent ? (
     <img width={size} height={size} alt={agents[agent]} src={agent === 'claude' ? claude : openai} />
@@ -79,7 +84,7 @@ export function Logo({ agent, size = 20 }: { agent?: Agent; size?: number }) {
 
 export function Brand({ p, size = 20 }: { p: Platform; size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" role="img" aria-label={platformNames[p]}>
+    <svg width={size} height={size} viewBox="0 0 32 32" role="img" aria-label={tr(platformNames[p])}>
       <path fill="#00d6b9" d="M4 2c-1 7 3 14 12 17l7-7C12 13 7 8 4 2Z" />
       <path fill="#3370ff" d="M2 12c4 5 12 6 17 5l4 5C12 33 3 24 2 12" />
       <path fill="#14c3fa" d="M5 27c8 1 12-11 16-18 2-4 6-5 10-2-7 0-4 22-19 22-3 0-5-1-7-2Z" />
@@ -89,7 +94,7 @@ export function Brand({ p, size = 20 }: { p: Platform; size?: number }) {
 export function CopyButton({ text, label }: { text: string; label?: string }) {
   const { copy } = useUI()
   return (
-    <button type="button" title="复制" className={label ? 'btn' : 'icon'} onClick={() => copy(text)}>
+    <button type="button" title={tr('复制')} className={label ? 'btn' : 'icon'} onClick={() => copy(text)}>
       <Copy size={15} />
       {label}
     </button>
@@ -132,7 +137,7 @@ export function Dialog({
       <div className="dialog-content">
         <div className="dialog-title">
           <h3>{title}</h3>
-          <button type="button" className="icon" title="关闭" onClick={dismiss}>
+          <button type="button" className="icon" title={tr('关闭')} onClick={dismiss}>
             <X size={18} />
           </button>
         </div>
@@ -188,16 +193,32 @@ export function Stats({ changes }: { changes: Change[] }) {
   )
 }
 export const time = (ms: number) =>
-  new Date(ms).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+  new Date(ms).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', hour12: false })
 export const platformStatus = {
-  online: '已连接',
-  offline: '未接入',
-  connecting: '连接中',
-  error: '连接异常',
+  get online() {
+    return tr('已连接')
+  },
+  get offline() {
+    return tr('未接入')
+  },
+  get connecting() {
+    return tr('连接中')
+  },
+  get error() {
+    return tr('连接异常')
+  },
 }
 export const backendNames = {
-  personal: '本机 Claude Code · 个人助手',
-  model: '对话模型',
-  claude: 'Claude Code · 独立执行端',
-  faq: '本地知识问答',
+  get personal() {
+    return tr('本机 Claude Code · 个人助手')
+  },
+  get model() {
+    return tr('对话模型')
+  },
+  get claude() {
+    return tr('Claude Code · 独立执行端')
+  },
+  get faq() {
+    return tr('本地知识问答')
+  },
 }

@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { phaseLabels, type Phase } from '../server/work-progress.ts'
 import { Panel, usePanel } from './Operations.tsx'
 import { WorkLinks, PrivateResults } from './WorkLinks.tsx'
@@ -29,8 +30,8 @@ function TrackedWork({ source }: { source: string }) {
   const item = rows.find((w) => w.phase === 'pending') ?? rows.find((w) => w.phase !== 'running') ?? rows[0]
   return item ? (
     <button className="link bot-action" title={item.title} onClick={() => go('tasks', item.id)}>
-      {phaseLabels[item.phase]}
-      {rows.length > 1 ? ' · ' + rows.length + ' 项' : ''}
+      {tr(phaseLabels[item.phase])}
+      {rows.length > 1 ? ' · ' + rows.length + tr(' 项') : ''}
       <CornerUpRight size={14} />
     </button>
   ) : null
@@ -57,7 +58,7 @@ export function BotActions({
         onClick={() => open({ type: 'botAction', origin, id: session.id, answer })}
       >
         <CheckSquare size={14} />
-        {answer ? '跟踪任务' : '任务 · ' + tasks.filter((t) => !t.done).length}
+        {answer ? tr('跟踪任务') : tr('任务 · ') + tasks.filter((t) => !t.done).length}
       </button>
       {!answer &&
         data.runtime &&
@@ -74,7 +75,7 @@ export function BotActions({
           }
         >
           <CornerUpRight size={14} />
-          转到开发
+          {tr('转到开发')}
         </button>
       )}
       {answer &&
@@ -86,7 +87,7 @@ export function BotActions({
             onClick={() => open({ type: 'team', id: bot.id, answer })}
           >
             <BookPlus size={14} />
-            {bot.backend === 'personal' ? '创建技能' : '起草团队技能'}
+            {bot.backend === 'personal' ? tr('创建技能') : tr('起草团队技能')}
           </button>
         )}
     </>
@@ -118,9 +119,9 @@ export function BotActionDialog({
     }
   }
   return (
-    <Dialog title="跟踪任务">
+    <Dialog title={tr('跟踪任务')}>
       {data.runtime && (
-        <Panel title="当前会话的开发进度">
+        <Panel title={tr('当前会话的开发进度')}>
           {session.inbox === 'feishu' && bot.backend === 'personal' && data.me.id === 'admin' && (
             <PrivateResults source={session.id} />
           )}
@@ -134,7 +135,7 @@ export function BotActionDialog({
           void save()
         }}
       >
-        <p className="muted">任务保存在当前会话。对话模型可以结合最新清单帮你跟进。</p>
+        <p className="muted">{tr('任务保存在当前会话。对话模型可以结合最新清单帮你跟进。')}</p>
         {tasks.map((t) => (
           <div className="between task-line" key={t.id}>
             <label className="check">
@@ -149,7 +150,7 @@ export function BotActionDialog({
               <button
                 className="icon"
                 type="button"
-                title="转到开发会话"
+                title={tr('转到开发会话')}
                 onClick={() =>
                   open({ type: 'handoff', id: session.id, text: t.title, ref: t.id, from: 'task' })
                 }
@@ -160,7 +161,7 @@ export function BotActionDialog({
             <button
               className="icon"
               type="button"
-              title="移除任务"
+              title={tr('移除任务')}
               onClick={() => act('task', { id: session.id, task: t.id, remove: true })}
             >
               <Trash2 size={15} />
@@ -168,12 +169,14 @@ export function BotActionDialog({
           </div>
         ))}
         <label>
-          任务内容
+          {tr('任务内容')}
           <textarea required rows={3} value={draft} onChange={(e) => edit(e.target.value)} />
         </label>
-        <small>{draft.length} / 240 字</small>
+        <small>
+          {draft.length} {tr('/ 240 字')}
+        </small>
         <button className="btn primary" disabled={busy || !draft.trim() || draft.length > 240}>
-          添加任务
+          {tr('添加任务')}
         </button>
       </form>
     </Dialog>

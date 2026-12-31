@@ -71,7 +71,11 @@ try {
   })
   const local = hub.create(owner, { bot: bot.id })
   for (let i = 0; i < 36; i++) store.add(local.id, { role: 'user', body: '本机测试 ' + i })
-  const page = await browser.newPage({ viewport: { width: 1320, height: 800 }, serviceWorkers: 'block' })
+  const page = await browser.newPage({
+    locale: 'zh-CN',
+    viewport: { width: 1320, height: 800 },
+    serviceWorkers: 'block',
+  })
   page.setDefaultTimeout(13000)
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.name))

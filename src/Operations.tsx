@@ -1,3 +1,4 @@
+import { dateLocale, tr } from './i18n.ts'
 import { PageState } from './PageState.tsx'
 import { useState, useEffect, type ReactNode } from 'react'
 import { useUI } from './ui.tsx'
@@ -19,7 +20,7 @@ export function usePanel<T>(url: string) {
       .catch(() => {
         if (!controller.signal.aborted) {
           set(undefined)
-          fail('未能读取记录，请重试')
+          fail(tr('未能读取记录，请重试'))
         }
       })
     return () => controller.abort()
@@ -32,7 +33,7 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
     <section className="platform-records ops">
       <button className="records-head" aria-expanded={expanded} onClick={() => show(!expanded)}>
         {title}
-        <span>{expanded ? '收起' : '展开'}</span>
+        <span>{expanded ? tr('收起') : tr('展开')}</span>
       </button>
       {expanded && <div className="records-list stack">{children}</div>}
     </section>
@@ -44,7 +45,7 @@ type Recovery = {
   pending: { kind: string; part: number; failures: number; time: number }[]
 }
 const stamp = (t: number) =>
-  new Date(t).toLocaleString('zh-CN', {
+  new Date(t).toLocaleString(dateLocale(), {
     month: 'numeric',
     day: 'numeric',
     hour: '2-digit',
@@ -55,45 +56,47 @@ export function RecoveryPanel() {
   const { info, reload, error } = usePanel<Recovery>('recovery')
   const { act, notify } = useUI()
   async function decide(key: string, allow: boolean) {
-    if (allow && !confirm('按当前会话权限提交这条消息并回复到原私聊或话题？开发指令可能修改文件。')) return
-    if (await act('recovery', { key, allow })) notify(allow ? '已交回原会话处理' : '已忽略')
+    if (allow && !confirm(tr('按当前会话权限提交这条消息并回复到原私聊或话题？开发指令可能修改文件。')))
+      return
+    if (await act('recovery', { key, allow })) notify(allow ? tr('已交回原会话处理') : tr('已忽略'))
     reload()
   }
   return (
     <>
       <div className="between">
-        <span>最近 24 小时 · 超过 10 分钟或含图片的补收消息需本人确认</span>
+        <span>{tr('最近 24 小时 · 超过 10 分钟或含图片的补收消息需本人确认')}</span>
         <button className="link" onClick={reload}>
-          刷新
+          {tr('刷新')}
         </button>
       </div>
       {error ? (
         <PageState kind="error" title={error} action={reload} />
       ) : !info ? (
-        <PageState title="正在读取记录…" />
+        <PageState title={tr('正在读取记录…')} />
       ) : (
         <>
-          {!info.entries.length && <PageState kind="empty" title="没有待确认的消息" />}
+          {!info.entries.length && <PageState kind="empty" title={tr('没有待确认的消息')} />}
           {info.entries.map((e) => (
             <div key={e.key} className="ops-item">
               <small>
-                {stamp(e.time)} · {e.session.length === 36 ? '编程话题' : '本人私聊'} #
-                {e.session.slice(0, 8)} {e.images ? ' · ' + e.images + ' 张图片' : ''}
+                {stamp(e.time)} · {e.session.length === 36 ? tr('编程话题') : tr('本人私聊')} #
+                {e.session.slice(0, 8)} {e.images ? ' · ' + e.images + tr(' 张图片') : ''}
               </small>
               <p>{e.text}</p>
               <div className="ops-controls">
                 <button className="btn" onClick={() => decide(e.key, false)}>
-                  忽略
+                  {tr('忽略')}
                 </button>
                 <button className="btn primary" onClick={() => decide(e.key, true)}>
-                  确认处理
+                  {tr('确认处理')}
                 </button>
               </div>
             </div>
           ))}
           {info.pending.map((p, i) => (
             <p key={i}>
-              待投递 · {stamp(p.time)} · 已确认 {p.part} 段 · 失败 {p.failures} 次
+              {tr('待投递 ·')} {stamp(p.time)} {tr('· 已确认')} {p.part} {tr('段 · 失败')} {p.failures}{' '}
+              {tr('次')}
             </p>
           ))}
           {info.log.map((l) => (
@@ -150,27 +153,39 @@ type Data = {
     reason?: string
   }[]
 }
-const money = (n?: number) => (n == null ? '费用未知' : '$' + Number(n.toPrecision(5)))
+const money = (n?: number) => (n == null ? tr('费用未知') : '$' + Number(n.toPrecision(5)))
 const states: Record<string, string> = {
-  done: '完成',
-  interrupted: '已中断',
-  failed: '失败',
-  running: '运行中',
-  denied: '已拒绝',
+  get done() {
+    return tr('完成')
+  },
+  get interrupted() {
+    return tr('已中断')
+  },
+  get failed() {
+    return tr('失败')
+  },
+  get running() {
+    return tr('运行中')
+  },
+  get denied() {
+    return tr('已拒绝')
+  },
 }
 function Summary({ period, t }: { period: string; t: Totals }) {
   return (
     <div className="ops-item">
       <strong>
-        {period} · {t.n} 次 {t.running > 0 && ' · ' + t.running + ' 项运行中'}
+        {period} · {t.n} {tr('次')} {t.running > 0 && ' · ' + t.running + tr(' 项运行中')}
       </strong>
       <p>
-        输入 {t.input.toLocaleString()} · 输出 {t.output.toLocaleString()} Tokens{' '}
-        {t.measured < t.n && '（' + (t.n - t.measured) + ' 次用量不完整）'}
+        {tr('输入')} {t.input.toLocaleString()} {tr('· 输出')} {t.output.toLocaleString()} Tokens{' '}
+        {t.measured < t.n && '（' + (t.n - t.measured) + tr(' 次用量不完整）')}
       </p>
       <span>
-        缓存命中 {t.input && t.cacheReports === t.n ? Math.round((t.cached / t.input) * 100) + '%' : '未知'}{' '}
-        · {t.priced ? money(t.usd) : '费用未知'} {t.priced < t.n && '（' + (t.n - t.priced) + ' 次未计价）'}
+        {tr('缓存命中')}{' '}
+        {t.input && t.cacheReports === t.n ? Math.round((t.cached / t.input) * 100) + '%' : tr('未知')} ·{' '}
+        {t.priced ? money(t.usd) : tr('费用未知')}{' '}
+        {t.priced < t.n && '（' + (t.n - t.priced) + tr(' 次未计价）')}
       </span>
     </div>
   )
@@ -185,15 +200,15 @@ export function CallsPanel() {
     'calls?' + new URLSearchParams({ scope, source, model, session }),
   )
   const names: Record<string, string> = {
-    '*': '全部调用',
-    dev: '开发会话',
+    '*': tr('全部调用'),
+    dev: tr('开发会话'),
     ...Object.fromEntries(data.bots.map((b) => [b.id, b.name])),
   }
   return (
     <>
       <div className="ops-controls">
         <select
-          aria-label="调用范围"
+          aria-label={tr('调用范围')}
           value={scope}
           onChange={(e) => {
             setScope(e.target.value)
@@ -206,8 +221,8 @@ export function CallsPanel() {
             </option>
           ))}
         </select>
-        <select aria-label="消息来源" value={source} onChange={(e) => setSource(e.target.value)}>
-          <option value="">全部入口</option>
+        <select aria-label={tr('消息来源')} value={source} onChange={(e) => setSource(e.target.value)}>
+          <option value="">{tr('全部入口')}</option>
           {[
             '网页开发',
             '定时任务',
@@ -219,28 +234,30 @@ export function CallsPanel() {
             '群主动参与',
             '独立执行端',
           ].map((s) => (
-            <option key={s}>{s}</option>
+            <option key={s} value={s}>
+              {tr(s)}
+            </option>
           ))}
         </select>
-        <select aria-label="调用模型" value={model} onChange={(e) => setModel(e.target.value)}>
-          <option value="">全部模型</option>
+        <select aria-label={tr('调用模型')} value={model} onChange={(e) => setModel(e.target.value)}>
+          <option value="">{tr('全部模型')}</option>
           {(info?.models ?? [model]).filter(Boolean).map((m) => (
             <option key={m}>{m}</option>
           ))}
         </select>
         {session && (
           <button className="link" onClick={() => setSession('')}>
-            清除会话筛选 ×
+            {tr('清除会话筛选 ×')}
           </button>
         )}
         <button className="link" onClick={reload}>
-          刷新
+          {tr('刷新')}
         </button>
       </div>
       {error ? (
         <PageState kind="error" title={error} action={reload} />
       ) : !info ? (
-        <PageState title="正在读取记录…" />
+        <PageState title={tr('正在读取记录…')} />
       ) : (
         <>
           {info.alerts.map((a) => (
@@ -249,17 +266,18 @@ export function CallsPanel() {
             </p>
           ))}
           <div className="ops-summary">
-            <Summary t={info.today} period="今日" />
-            <Summary t={info.month} period="本月" />
+            <Summary t={info.today} period={tr('今日')} />
+            <Summary t={info.month} period={tr('本月')} />
           </div>
           <small>
-            从启用记录起统计工作台调用。费用采用 CLI
-            报告的美元估值，未报告的费用不计入。一次调用可能包含多个模型请求。
+            {tr(
+              '从启用记录起统计工作台调用。费用采用 CLI 报告的美元估值，未报告的费用不计入。一次调用可能包含多个模型请求。',
+            )}
           </small>
           <details key={info.version}>
             <summary>
-              调用保护 · {names[scope]}
-              {info.limits.paused ? ' · 已暂停' : ''}
+              {tr('调用保护 ·')} {names[scope]}
+              {info.limits.paused ? tr(' · 已暂停') : ''}
             </summary>
             <form
               className="stack"
@@ -274,21 +292,22 @@ export function CallsPanel() {
                   paused: f.has('paused'),
                 }
                 if (await act('calls', { op: 'limits', scope, limits, version: info.version }))
-                  notify('已更新调用保护')
+                  notify(tr('已更新调用保护'))
                 reload()
               }}
             >
               <small>
-                限制适用于所选范围，忽略入口、模型与会话筛选。0 为不限。金额和 Token
-                在单次结束后核对，超限或用量未知时阻止下一次，开启后同一范围串行使用。
+                {tr(
+                  '限制适用于所选范围，忽略入口、模型与会话筛选。0 为不限。金额和 Token 在单次结束后核对，超限或用量未知时阻止下一次，开启后同一范围串行使用。',
+                )}
               </small>
               <div className="ops-summary">
                 {(
                   [
-                    ['daily', '每日次数'],
-                    ['burst', '每分钟次数'],
-                    ['tokens', '每日 Token'],
-                    ['usd', '每日美元'],
+                    ['daily', tr('每日次数')],
+                    ['burst', tr('每分钟次数')],
+                    ['tokens', tr('每日 Token')],
+                    ['usd', tr('每日美元')],
                   ] as const
                 ).map(([k, name]) => (
                   <label key={k}>
@@ -306,16 +325,16 @@ export function CallsPanel() {
               </div>
               <label className="check">
                 <input type="checkbox" name="paused" defaultChecked={info.limits.paused} />
-                暂停新调用
+                {tr('暂停新调用')}
               </label>
-              <button className="btn">保存限制</button>
+              <button className="btn">{tr('保存限制')}</button>
             </form>
           </details>
           {info.rows.map((r) => (
             <div className="ops-item" key={r.id}>
               <div className="between">
                 <strong>
-                  {r.source} · {names[r.scope] ?? '已移除'} · {r.model}
+                  {tr(r.source)} · {names[r.scope] ?? tr('已移除')} · {r.model}
                 </strong>
                 {r.state === 'running' ? (
                   <button
@@ -324,8 +343,8 @@ export function CallsPanel() {
                       if (
                         confirm(
                           r.source === '群主动参与'
-                            ? '停止此智能体的群参与任务？'
-                            : '停止此次运行？已发生的文件改动不会自动撤销。',
+                            ? tr('停止此智能体的群参与任务？')
+                            : tr('停止此次运行？已发生的文件改动不会自动撤销。'),
                         )
                       ) {
                         await act('calls', { op: 'stop', id: r.id })
@@ -333,7 +352,7 @@ export function CallsPanel() {
                       }
                     }}
                   >
-                    停止
+                    {tr('停止')}
                   </button>
                 ) : (
                   <span>
@@ -341,10 +360,10 @@ export function CallsPanel() {
                     {
                       (
                         {
-                          limited: '限流',
-                          connection: '连接异常',
-                          timeout: '超时',
-                          image: '图片读取失败',
+                          limited: tr('限流'),
+                          connection: tr('连接异常'),
+                          timeout: tr('超时'),
+                          image: tr('图片读取失败'),
                         } as Record<string, string>
                       )[r.reason ?? '']
                     }
@@ -352,22 +371,25 @@ export function CallsPanel() {
                 )}
               </div>
               <p>
-                {stamp(r.started)} · {r.agent} · 输入 {r.input ?? '—'} / 输出 {r.output ?? '—'} · 读缓存{' '}
-                {r.cached ?? '—'} · {money(r.usd)}
+                {stamp(r.started)} · {r.agent} {tr('· 输入')} {r.input ?? '—'} {tr('/ 输出')}{' '}
+                {r.output ?? '—'} {tr('· 读缓存')} {r.cached ?? '—'} · {money(r.usd)}
               </p>
               <small>
                 {r.scope === 'dev' && r.session.length === 36 && (
                   <button className="link" onClick={() => selectRemote(r.session)}>
-                    查看执行记录 ·{' '}
+                    {tr('查看执行记录 ·')}{' '}
                   </button>
                 )}
                 {r.session && (
                   <button className="link" onClick={() => setSession(r.session)}>
-                    会话 #{r.session.slice(0, 8)}
+                    {tr('会话 #')}
+                    {r.session.slice(0, 8)}
                   </button>
                 )}{' '}
-                · 任务 #{r.job.slice(0, 8)} {r.origin && ' · 来信 #' + r.origin.slice(0, 8)}{' '}
-                {r.retry > 0 && ' · 重启恢复 ' + r.retry} {!!r.retries && ' · CLI 重试 ' + r.retries}
+                {tr('· 任务 #')}
+                {r.job.slice(0, 8)} {r.origin && tr(' · 来信 #') + r.origin.slice(0, 8)}{' '}
+                {r.retry > 0 && tr(' · 重启恢复 ') + r.retry}{' '}
+                {!!r.retries && tr(' · CLI 重试 ') + r.retries}
               </small>
             </div>
           ))}

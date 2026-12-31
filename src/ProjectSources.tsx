@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useEffect, useState } from 'react'
 import { BookOpen, ChevronDown, FileCode2 } from 'lucide-react'
 import type { Message, Session } from '../shared.ts'
@@ -14,7 +15,8 @@ export async function requestCode<T>(payload: object, signal?: AbortSignal): Pro
     signal,
   })
   const data = await res.json()
-  if (!res.ok) throw Error(data.error || '项目资料请求失败')
+  if (!res.ok)
+    throw Error(typeof data.error === 'string' && data.error ? tr(data.error) : tr('项目资料请求失败'))
   return data
 }
 
@@ -29,16 +31,16 @@ export function ProjectButton({ session: s }: { session: Session }) {
       onClick={() => open({ type: 'sources', id: s.id })}
     >
       <BookOpen size={15} />
-      <strong>{s.code ? '项目资料' : '关联项目代码'}</strong>
+      <strong>{s.code ? tr('项目资料') : tr('关联项目代码')}</strong>
       {s.code ? (
         <>
           <span>
-            {projectName(s.code.directory)} · {s.code.paths.length} 个文件
+            {projectName(s.code.directory)} · {s.code.paths.length} {tr('个文件')}
           </span>
           <code>{s.code.commit.slice(0, 8)}</code>
         </>
       ) : (
-        <span>{s.codeVersion ? '已撤销 · 仅工作台' : '仅限所选文件'}</span>
+        <span>{s.codeVersion ? tr('已撤销 · 仅工作台') : tr('仅限所选文件')}</span>
       )}
       <ChevronDown size={14} />
     </button>
@@ -67,8 +69,8 @@ export function Evidence({ message: m, session: s }: { message: Message; session
   return (
     <section className="code-evidence">
       <small>
-        本轮参考 · {m.evidence.commit.slice(0, 8)}
-        {!enabled && ' · 授权已变更'}
+        {tr('本轮参考 ·')} {m.evidence.commit.slice(0, 8)}
+        {!enabled && tr(' · 授权已变更')}
       </small>
       {m.evidence.ranges.map((r, i) => (
         <button
@@ -100,7 +102,7 @@ export function Evidence({ message: m, session: s }: { message: Message; session
             ))}
           </pre>
         ) : (
-          <small>{error || '正在读取已授权版本…'}</small>
+          <small>{error || tr('正在读取已授权版本…')}</small>
         ))}
     </section>
   )

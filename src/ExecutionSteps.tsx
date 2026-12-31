@@ -1,3 +1,4 @@
+import { dateLocale, tr } from './i18n.ts'
 import { toolStatus as labels } from '../shared.ts'
 import { approvalSummary } from '../shared.ts'
 import { useEffect, useState } from 'react'
@@ -47,7 +48,7 @@ function unsuccessful(m: RemoteMessage) {
   return ['failed', 'denied', 'interrupted'].includes(m.step!.status)
 }
 function elapsed(ms: number) {
-  return ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ' 秒'
+  return ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + tr(' 秒')
 }
 function Step({ row, session, keepOpen }: { row: RemoteMessage; session: string; keepOpen: () => void }) {
   const [expanded, toggle] = useState(false)
@@ -97,7 +98,7 @@ function Step({ row, session, keepOpen }: { row: RemoteMessage; session: string;
       >
         <ChevronRight size={14} />
         <Icon className={status === 'running' ? 'spin' : 'step-status'} size={14} />
-        {step.child && <span className="step-child">子智能体</span>}
+        {step.child && <span className="step-child">{tr('子智能体')}</span>}
         <b>{name}</b>
         <code>{summary}</code>
         {durationMs != null && <small className="step-time">{elapsed(durationMs)}</small>}
@@ -109,11 +110,11 @@ function Step({ row, session, keepOpen }: { row: RemoteMessage; session: string;
             <small role="alert">
               {error}{' '}
               <button className="link" onClick={() => reload(retry + 1)}>
-                重试
+                {tr('重试')}
               </button>
             </small>
           ) : (
-            <small role="status">正在读取执行详情…</small>
+            <small role="status">{tr('正在读取执行详情…')}</small>
           )
         ) : (
           <div className="step-info">
@@ -121,59 +122,64 @@ function Step({ row, session, keepOpen }: { row: RemoteMessage; session: string;
               <span>{time(row.time)}</span>
               {approval && <span>{approval}</span>}
               {durationMs != null && <span>{elapsed(durationMs)}</span>}
-              {step.exitCode != null && <span>退出码 {step.exitCode}</span>}
+              {step.exitCode != null && (
+                <span>
+                  {tr('退出码')} {step.exitCode}
+                </span>
+              )}
             </div>
-            {step.audit?.scope && <small>{approvalSummary(step.audit.scope)}</small>}
+            {step.audit?.scope && <small>{approvalSummary(step.audit.scope, tr)}</small>}
             {step.audit && (
               <details>
                 <summary>
-                  审批记录 ·{' '}
+                  {tr('审批记录 ·')}{' '}
                   {
                     {
-                      web: '工作台',
-                      'feishu-card': '飞书按钮',
-                      'feishu-command': '飞书指令',
-                      timeout: '自动超时',
-                      withdrawn: '已撤回',
-                      stopped: '已停止',
+                      web: tr('工作台'),
+                      'feishu-card': tr('飞书按钮'),
+                      'feishu-command': tr('飞书指令'),
+                      timeout: tr('自动超时'),
+                      withdrawn: tr('已撤回'),
+                      stopped: tr('已停止'),
                     }[step.audit.source]
                   }
                 </summary>
                 <small>
-                  任务来自{step.audit.origin === 'web' ? '工作台' : '飞书'} ·{' '}
-                  {step.audit.source === 'timeout' ? '系统' : '本机所有者'} ·{' '}
-                  {new Date(step.audit.at).toLocaleString('zh-CN', { hour12: false })}
+                  {tr('任务来自')}
+                  {step.audit.origin === 'web' ? tr('工作台') : tr('飞书')} ·{' '}
+                  {step.audit.source === 'timeout' ? tr('系统') : tr('本机所有者')} ·{' '}
+                  {new Date(step.audit.at).toLocaleString(dateLocale(), { hour12: false })}
                 </small>
                 {step.audit.scope?.call && (
                   <Block
-                    label="调用标识摘要"
+                    label={tr('调用标识摘要')}
                     text={
                       step.audit.scope.call +
-                      (step.audit.scope.parent ? ' · 父调用 ' + step.audit.scope.parent : '')
+                      (step.audit.scope.parent ? tr(' · 父调用 ') + step.audit.scope.parent : '')
                     }
                   />
                 )}
-                <Block label="请求编号" text={step.audit.request} />
-                <Block label="工具及参数摘要 · SHA-256" text={step.audit.digest} />
+                <Block label={tr('请求编号')} text={step.audit.request} />
+                <Block label={tr('工具及参数摘要 · SHA-256')} text={step.audit.digest} />
               </details>
             )}
-            {command && <Block label="命令" text={command} />}
-            {input && !command && <Block label="输入参数" text={input} />}
+            {command && <Block label={tr('命令')} text={command} />}
+            {input && !command && <Block label={tr('输入参数')} text={input} />}
             {extra && (
               <details>
-                <summary>完整参数</summary>
-                <Block label="输入参数" text={input} />
+                <summary>{tr('完整参数')}</summary>
+                <Block label={tr('输入参数')} text={input} />
               </details>
             )}
             {output ? (
-              <Block label="执行结果" text={output} />
+              <Block label={tr('执行结果')} text={output} />
             ) : (
               <small>
                 {status === 'running'
-                  ? '正在等待工具返回…'
+                  ? tr('正在等待工具返回…')
                   : status === 'denied'
-                    ? '此请求未获批准。'
-                    : 'CLI 未提供可显示的文本结果。'}
+                    ? tr('此请求未获批准。')
+                    : tr('CLI 未提供可显示的文本结果。')}
               </small>
             )}
           </div>
@@ -228,7 +234,7 @@ export function ExecutionSteps({
             (!issues || unsuccessful(row)) &&
             (!term || [row.step?.name, preview(row)].join(' ').toLowerCase().includes(term)),
         )
-  const header = legacy && !trace ? (restore ? '查看原生执行步骤' : '旧版工具记录') : '执行步骤'
+  const header = legacy && !trace ? (restore ? tr('查看原生执行步骤') : tr('旧版工具记录')) : tr('执行步骤')
   return (
     <div className="step-group" data-turn-id={rows[0].id} data-update-blocked={manual === true}>
       <button
@@ -252,44 +258,48 @@ export function ExecutionSteps({
         <Workflow size={15} />
         {header}
         <span>
-          {list.length || rows.length} {legacy && !trace ? '条摘要' : '步'}
+          {list.length || rows.length} {legacy && !trace ? tr('条摘要') : tr('步')}
         </span>
         {running && <LoaderCircle className="spin" size={14} />}
-        {!!failed && <span className="step-failed">{failed} 步未成功</span>}
-        {open && <span className="step-collapse">收起</span>}
+        {!!failed && (
+          <span className="step-failed">
+            {failed} {tr('步未成功')}
+          </span>
+        )}
+        {open && <span className="step-collapse">{tr('收起')}</span>}
         {!open && last && (
           <small className="step-latest">
-            {running ? '正在执行' : '最近'} · {last.step?.name} {preview(last)}
+            {running ? tr('正在执行') : tr('最近')} · {last.step?.name} {preview(last)}
           </small>
         )}
       </button>
       {open && (
         <>
-          {busy && <small role="status">正在核对本机原生会话…</small>}
+          {busy && <small role="status">{tr('正在核对本机原生会话…')}</small>}
           {error && (
             <small role="alert">
               {error}{' '}
               <button className="link" onClick={read}>
-                重试
+                {tr('重试')}
               </button>
             </small>
           )}
-          {trace && <small>来自 Claude Code 原生记录。旧版审批缺少调用 ID，单独列在下方。</small>}
+          {trace && <small>{tr('来自 Claude Code 原生记录。旧版审批缺少调用 ID，单独列在下方。')}</small>}
           {(list.length > 3 || failed > 0 || issues || term) && (
             <div className="step-tools">
               <label>
                 <Search size={14} />
                 <input
-                  aria-label="查找执行步骤"
+                  aria-label={tr('查找执行步骤')}
                   type="search"
-                  placeholder="查找工具或命令摘要"
+                  placeholder={tr('查找工具或命令摘要')}
                   value={query}
                   onChange={(e) => search(e.target.value)}
                 />
               </label>
               {(failed > 0 || issues) && (
                 <button aria-pressed={issues} onClick={() => filter(!issues)}>
-                  仅看未成功
+                  {tr('仅看未成功')}
                 </button>
               )}
               <small aria-live="polite">
@@ -299,7 +309,7 @@ export function ExecutionSteps({
           )}
           {!!list.length && !visible.length && (
             <div className="step-none">
-              没有匹配的步骤{' '}
+              {tr('没有匹配的步骤')}{' '}
               <button
                 className="link"
                 onClick={() => {
@@ -307,7 +317,7 @@ export function ExecutionSteps({
                   filter(false)
                 }}
               >
-                清除筛选
+                {tr('清除筛选')}
               </button>
             </div>
           )}
@@ -316,7 +326,7 @@ export function ExecutionSteps({
           ))}
           {legacy && (
             <details open={!restore || !!error}>
-              <summary>原工具与审批摘要</summary>
+              <summary>{tr('原工具与审批摘要')}</summary>
               {rows.map((m) => (
                 <div className="tool-event" key={m.id}>
                   <SquareTerminal size={14} />

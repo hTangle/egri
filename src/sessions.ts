@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { agents, agentName, platformNames, remoteAgents } from '../shared.ts'
 import type { Platform, RemoteIndex, RemoteAgent, Snapshot } from '../shared.ts'
 
@@ -25,7 +26,7 @@ export type Entry = {
 export const filters = ['全部', '待处理', '咨询', '归档'] as const
 export type Filter = (typeof filters)[number]
 export function projectName(path: string) {
-  return path.split(/[/\\]/).filter(Boolean).at(-1) || path || '未指定项目'
+  return path.split(/[/\\]/).filter(Boolean).at(-1) || path || tr('未指定项目')
 }
 export function entries(data: Snapshot, index?: RemoteIndex): Entry[] {
   const local = data.sessions
@@ -36,7 +37,7 @@ export function entries(data: Snapshot, index?: RemoteIndex): Entry[] {
       remote: false,
       agent: s.agent,
       title: s.title,
-      project: s.bot ? '智能体会话' : s.project || '未指定项目',
+      project: s.bot ? tr('智能体会话') : s.project || tr('未指定项目'),
       machine: s.agent ? data.worker : '',
       device: s.agent ? 'worker' : undefined,
       directory: s.agent ? s.project : undefined,
@@ -46,7 +47,7 @@ export function entries(data: Snapshot, index?: RemoteIndex): Entry[] {
       state: s.status === 'waiting' ? 'running' : s.status,
       keywords: s.agent
         ? [agents[s.agent], s.settings?.model, s.branch].join(' ')
-        : data.bots.find((b) => b.id === s.bot)?.name || '智能体',
+        : data.bots.find((b) => b.id === s.bot)?.name || tr('智能体'),
     }))
   const remote =
     (data.runtime || data.bridge ? index?.sessions : undefined)?.map((s): Entry => ({
@@ -131,7 +132,7 @@ export function groups(rows: Entry[], filter: Filter, query: string) {
         e.agent,
         e.machine,
         e.keywords,
-        ...e.links.map((p) => p + ' ' + platformNames[p]),
+        ...e.links.map((p) => p + ' ' + tr(platformNames[p])),
       ]
         .join(' ')
         .toLowerCase()
@@ -187,7 +188,7 @@ export function sections(
   const byId = new Map(rows.filter((r) => !r.archived).map((row) => [row.key, row]))
   const pins = prefs.pins.map((key) => byId.get(key)).filter((r): r is Entry => !!r)
   const result: SidebarSection[] = []
-  if (pins.length) result.push({ key: 'pins', title: '置顶', items: pins })
+  if (pins.length) result.push({ key: 'pins', title: tr('置顶'), items: pins })
   const byProject = prefs.layout === 'projects'
   const lastAgent = new Map(matches.map(([key, items]) => [key, items[0].agent]))
   const projects = new Map<string, SidebarSection>()
@@ -254,7 +255,7 @@ export function sections(
       result.push(block)
       continue
     }
-    if (peers.length) block.hint = '中心'
+    if (peers.length) block.hint = tr('中心')
     if (same.some((p) => p !== block && !p.catalog)) {
       const parts = block.path?.split(/[/\\]/).filter(Boolean) ?? []
       const machine = available.get(block.key)?.name || block.items[0]?.machine
@@ -282,7 +283,7 @@ export function sections(
   if (!deviceFilter.startsWith('peer:') || !byProject)
     result.push({
       key: byProject ? 'bots' : 'recent',
-      title: '最近',
+      title: tr('最近'),
       items: recent,
       start: byProject ? { bot: true } : undefined,
     })

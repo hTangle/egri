@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useRef, useLayoutEffect, useState } from 'react'
 import { Expand, Monitor, Smartphone, Maximize2, Minimize2 } from 'lucide-react'
 
@@ -5,7 +6,7 @@ function Canvas({ html }: { html: string }) {
   const sent = useRef(false)
   return (
     <iframe
-      title="交互原型"
+      title={tr('交互原型')}
       sandbox="allow-scripts"
       referrerPolicy="no-referrer"
       src="/api/runtime/prototype-frame"
@@ -53,12 +54,12 @@ export function Prototype({ html, version }: { html: string; version: string }) 
   return (
     <div ref={surface} className={'prototype' + (wide ? ' expanded' : '')}>
       <div className="prototype-toolbar">
-        <div role="group" aria-label="预览尺寸">
+        <div role="group" aria-label={tr('预览尺寸')}>
           {(
             [
-              [0, '自适应', Expand],
-              [1440, '桌面', Monitor],
-              [390, '手机', Smartphone],
+              [0, tr('自适应'), Expand],
+              [1440, tr('桌面'), Monitor],
+              [390, tr('手机'), Smartphone],
             ] as const
           ).map(([value, label, Icon]) => (
             <button
@@ -75,7 +76,11 @@ export function Prototype({ html, version }: { html: string; version: string }) 
         <small>
           {width || Math.round(bounds.width)} px · {Math.round(scale * 100)}%
         </small>
-        <button className="icon" title={wide ? '退出全屏预览' : '全屏预览'} onClick={() => expand(!wide)}>
+        <button
+          className="icon"
+          title={wide ? tr('退出全屏预览') : tr('全屏预览')}
+          onClick={() => expand(!wide)}
+        >
           {wide ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
         </button>
       </div>

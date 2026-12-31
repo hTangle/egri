@@ -59,7 +59,11 @@ try {
     )
   }
   const url = await app.listen({ host: '127.0.0.1', port: 0 })
-  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1400, height: 1000 } })
+  const ctx = await browser.newContext({
+    locale: 'zh-CN',
+    serviceWorkers: 'block',
+    viewport: { width: 1400, height: 1000 },
+  })
   await ctx.addCookies([{ name: 'egri', url, value: store.ticket('admin') }])
   await ctx.route('**/*', (r) =>
     r

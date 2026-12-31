@@ -1,3 +1,4 @@
+import { dateLocale, tr } from './i18n.ts'
 import { useEffect, useState } from 'react'
 import { BookOpen, ChevronDown, ChevronRight, History, RotateCw, ShieldCheck } from 'lucide-react'
 import { platformNames, type GroupMemory, type GroupRequest, type PlatformRecord } from '../shared.ts'
@@ -31,7 +32,7 @@ function useRecords<T>(url: string, revision: string) {
   return { result, error, retry: () => retry((x) => x + 1) }
 }
 function stamp(time: number) {
-  return new Date(time).toLocaleString('zh-CN', {
+  return new Date(time).toLocaleString(dateLocale(), {
     month: 'numeric',
     day: 'numeric',
     hour: '2-digit',
@@ -39,7 +40,20 @@ function stamp(time: number) {
     hour12: false,
   })
 }
-const status = { idle: '已处理', failed: '未完成', waiting: '等待中', running: '处理中' }
+const status = {
+  get idle() {
+    return tr('已处理')
+  },
+  get failed() {
+    return tr('未完成')
+  },
+  get waiting() {
+    return tr('等待中')
+  },
+  get running() {
+    return tr('处理中')
+  },
+}
 function RecordsPage({ page, turn }: { page: number; turn: (n: number) => void }) {
   const { select, data } = useUI()
   const { result, error, retry } = useRecords<{ records: PlatformRecord[]; more: boolean }>(
@@ -49,10 +63,10 @@ function RecordsPage({ page, turn }: { page: number; turn: (n: number) => void }
   if (error)
     return (
       <button className="link" onClick={retry}>
-        读取失败，重试
+        {tr('读取失败，重试')}
       </button>
     )
-  if (!result) return <p className="muted">正在读取…</p>
+  if (!result) return <p className="muted">{tr('正在读取…')}</p>
   return (
     <>
       {result.records.map((r) => (
@@ -61,25 +75,25 @@ function RecordsPage({ page, turn }: { page: number; turn: (n: number) => void }
           <span className="grow">
             <b>{r.title}</b>
             <small>
-              {platformNames[r.inbox!]} · {r.group ? '群聊' : '私聊'} ·{' '}
+              {tr(platformNames[r.inbox!])} · {r.group ? tr('群聊') : tr('私聊')} ·{' '}
               {data.bots.find((b) => b.id === r.bot)?.name} · {stamp(r.updated)}
             </small>
           </span>
           <Badge state={r.status === 'failed' ? 'warn' : 'gray'}>
-            {r.archived ? '已归档' : status[r.status]}
+            {r.archived ? tr('已归档') : status[r.status]}
           </Badge>
           <ChevronRight size={15} />
         </button>
       ))}
-      {!result.records.length && <p className="muted">暂无平台消息记录</p>}
+      {!result.records.length && <p className="muted">{tr('暂无平台消息记录')}</p>}
       {(result.more || page > 0) && (
         <div className="between">
           <button className="btn" disabled={!page} onClick={() => turn(page - 1)}>
-            上一页
+            {tr('上一页')}
           </button>
-          第 {page + 1} 页
+          {tr('第')} {page + 1} {tr('页')}
           <button className="btn" disabled={!result.more} onClick={() => turn(page + 1)}>
-            下一页
+            {tr('下一页')}
           </button>
         </div>
       )}
@@ -92,11 +106,11 @@ export function PlatformRecords() {
   return (
     <section className="platform-records">
       <button className="records-head" aria-expanded={open} onClick={() => show(!open)}>
-        <History size={17} /> 消息记录 {open ? <ChevronDown /> : <ChevronRight />}
+        <History size={17} /> {tr('消息记录')} {open ? <ChevronDown /> : <ChevronRight />}
       </button>
       {open && (
         <div className="records-list">
-          <span>只展示你有权查看的飞书记录</span>
+          <span>{tr('只展示你有权查看的飞书记录')}</span>
           <RecordsPage key={page} page={page} turn={turn} />
         </div>
       )}
@@ -117,7 +131,7 @@ function EditGroupNote({ item, bot }: { item: GroupMemory; bot: string }) {
   if (!editing)
     return (
       <button className="link" onClick={() => toggle(true)}>
-        编辑摘要
+        {tr('编辑摘要')}
       </button>
     )
   return (
@@ -138,9 +152,11 @@ function EditGroupNote({ item, bot }: { item: GroupMemory; bot: string }) {
           toggle(false)
       }}
     >
-      <small>此处内容可能出现在原群答复中。不要填写个人信息。决定和待办各限 5 行，每行 150 字。</small>
+      <small>
+        {tr('此处内容可能出现在原群答复中。不要填写个人信息。决定和待办各限 5 行，每行 150 字。')}
+      </small>
       <label>
-        摘要
+        {tr('摘要')}
         <textarea
           rows={3}
           maxLength={400}
@@ -150,18 +166,18 @@ function EditGroupNote({ item, bot }: { item: GroupMemory; bot: string }) {
         />
       </label>
       <label>
-        已决定
+        {tr('已决定')}
         <textarea value={decisions} onChange={(e) => decide(e.target.value)} />
       </label>
       <label>
-        待办
+        {tr('待办')}
         <textarea value={tasks} onChange={(e) => plan(e.target.value)} />
       </label>
       <div className="between">
         <button className="btn" type="button" onClick={() => toggle(false)}>
-          取消
+          {tr('取消')}
         </button>
-        <button className="btn primary">保存摘要</button>
+        <button className="btn primary">{tr('保存摘要')}</button>
       </div>
     </form>
   )
@@ -185,39 +201,43 @@ export function GroupMemories() {
         }}
       >
         <BookOpen size={17} />
-        群聊记忆 {expanded ? <ChevronDown /> : <ChevronRight />}
+        {tr('群聊记忆')} {expanded ? <ChevronDown /> : <ChevronRight />}
       </button>
       {expanded && (
         <div className="records-list">
-          <p>仅你可查看最近 200 条摘要。删除后不会再用于回答，飞书原消息仍保留。</p>
+          <p>{tr('仅你可查看最近 200 条摘要。删除后不会再用于回答，飞书原消息仍保留。')}</p>
           {error ? (
             <button className="link" onClick={retry}>
-              读取失败，重试
+              {tr('读取失败，重试')}
             </button>
           ) : !result ? (
-            <p>正在读取…</p>
+            <p>{tr('正在读取…')}</p>
           ) : !result.items.length ? (
-            <p>暂无群聊记忆</p>
+            <p>{tr('暂无群聊记忆')}</p>
           ) : null}
           {result?.items.map((r) => (
             <div className="group-review" key={r.id}>
               <small>
-                {r.chat} · {r.threaded ? '话题内' : '群内'} · {stamp(r.updated)}
+                {r.chat} · {r.threaded ? tr('话题内') : tr('群内')} · {stamp(r.updated)}
               </small>
               <p>
                 <strong>{r.title}</strong>
               </p>
               <p>{r.summary}</p>
               {r.decisions.map((v, i) => (
-                <p key={'d' + i}>已决定 · {v}</p>
+                <p key={'d' + i}>
+                  {tr('已决定 ·')} {v}
+                </p>
               ))}
               {r.tasks.map((v, i) => (
-                <p key={'t' + i}>待办 · {v}</p>
+                <p key={'t' + i}>
+                  {tr('待办 ·')} {v}
+                </p>
               ))}
               {pending === r.id ? (
                 <div className="between">
                   <button className="btn" onClick={() => confirm('')}>
-                    取消
+                    {tr('取消')}
                   </button>
                   <button
                     className="btn"
@@ -225,14 +245,14 @@ export function GroupMemories() {
                       if (await act('group-forget', { bot: result.bot, id: r.id })) confirm('')
                     }}
                   >
-                    确认删除
+                    {tr('确认删除')}
                   </button>
                 </div>
               ) : (
                 <div className="stack">
                   <EditGroupNote key={r.updated} item={r} bot={result.bot} />
                   <button className="link" onClick={() => confirm(r.id)}>
-                    删除记忆
+                    {tr('删除记忆')}
                   </button>
                 </div>
               )}
@@ -254,23 +274,26 @@ export function GroupReviews() {
     <section className="platform-records">
       <button className="records-head" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
         <ShieldCheck size={17} />
-        群写入申请 · {data.groupPending} 条待审核{expanded ? <ChevronDown /> : <ChevronRight />}
+        {tr('群写入申请 ·')} {data.groupPending} {tr('条待审核')}
+        {expanded ? <ChevronDown /> : <ChevronRight />}
       </button>
       {expanded && (
         <div className="records-list">
-          <p>只有你可以处理。批准后进入开发草稿，发送前不会执行。申请保留 7 天。</p>
+          <p>{tr('只有你可以处理。批准后进入开发草稿，发送前不会执行。申请保留 7 天。')}</p>
           {error && (
             <button className="btn" onClick={retry}>
               <RotateCw />
-              重试
+              {tr('重试')}
             </button>
           )}
           {result?.items.map((r) => (
             <div className="group-review" key={r.id}>
               <small>
-                飞书群 {r.chat} · {stamp(r.created)} · {r.id}
+                {tr('飞书群')} {r.chat} · {stamp(r.created)} · {r.id}
               </small>
-              <div>申请人 {r.sender}</div>
+              <div>
+                {tr('申请人')} {r.sender}
+              </div>
               <p>
                 {r.question.slice(0, 240)}
                 {r.question.length > 240 ? '…' : ''}
@@ -280,10 +303,10 @@ export function GroupReviews() {
                   className="btn"
                   onClick={() => act('group-decision', { id: r.id, action: 'reject' })}
                 >
-                  拒绝
+                  {tr('拒绝')}
                 </button>
                 <button className="btn primary" onClick={() => open({ type: 'groupReview', request: r })}>
-                  审核申请
+                  {tr('审核申请')}
                 </button>
               </div>
             </div>

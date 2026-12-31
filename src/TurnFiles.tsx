@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useEffect, useState } from 'react'
 import { ChevronRight, RotateCcw } from 'lucide-react'
 import type { RemoteSession, TurnFile, TurnFilePreview } from '../shared.ts'
@@ -17,9 +18,9 @@ export function TurnFiles({ session: s }: { session: RemoteSession }) {
     if (
       confirm &&
       !window.confirm(
-        '将按清单恢复 ' +
+        tr('将按清单恢复 ') +
           files.length +
-          ' 个文件，删除其中本轮新增的文件。未捕获的改动不会恢复。确认继续？',
+          tr(' 个文件，删除其中本轮新增的文件。未捕获的改动不会恢复。确认继续？'),
       )
     )
       return
@@ -35,9 +36,9 @@ export function TurnFiles({ session: s }: { session: RemoteSession }) {
       if (confirm) {
         setRows((rs) => rs?.filter((r) => r.turn !== turn || !result.restored.includes(r.path)))
         setNotice(
-          '已恢复 ' +
-            (result.restored.join('、') || '0 项') +
-            (result.remaining.length ? '。中途停止，未恢复 ' + result.remaining.join('、') : ''),
+          tr('已恢复 ') +
+            (result.restored.join('、') || tr('0 项')) +
+            (result.remaining.length ? tr('。中途停止，未恢复 ') + result.remaining.join('、') : ''),
         )
       }
     } catch (e) {
@@ -70,17 +71,17 @@ export function TurnFiles({ session: s }: { session: RemoteSession }) {
   async function restore(file: TurnFile) {
     if (
       !window.confirm(
-        (file.kind === '新增' ? '将删除本轮新增文件' : '将恢复到本轮开始前') +
+        (file.kind === '新增' ? tr('将删除本轮新增文件') : tr('将恢复到本轮开始前')) +
           '「' +
           file.path +
-          '」。此操作不会回退其他文件或会话。确认继续？',
+          tr('」。此操作不会回退其他文件或会话。确认继续？'),
       )
     )
       return
     setBusy(true)
     try {
       await nativeRequest('restoreTurnFile', { id: s.id, version: file.version, confirm: true })
-      setNotice('已恢复 ' + file.path)
+      setNotice(tr('已恢复 ') + file.path)
       setRows((rows) => rows?.filter((r) => r.version !== file.version))
       select(undefined)
     } catch (e) {
@@ -96,9 +97,11 @@ export function TurnFiles({ session: s }: { session: RemoteSession }) {
       {group ? (
         <>
           <button className="link" disabled={busy} onClick={() => showGroup(undefined)}>
-            ‹ 返回全部轮次
+            {tr('‹ 返回全部轮次')}
           </button>
-          <p>核对本轮已捕获的 {group.length} 个文件。未记录的文件、外部服务和对话不会回退。</p>
+          <p>
+            {tr('核对本轮已捕获的')} {group.length} {tr('个文件。未记录的文件、外部服务和对话不会回退。')}
+          </p>
           {group.map((row) => (
             <details key={row.version}>
               <summary>
@@ -118,22 +121,22 @@ export function TurnFiles({ session: s }: { session: RemoteSession }) {
             }
             onClick={() => batch(group[0].turn, true)}
           >
-            恢复本轮已捕获文件
+            {tr('恢复本轮已捕获文件')}
           </button>
         </>
       ) : !selected ? (
         <>
           <p>
-            按时间展示任务期间的工作区变化，包含手动编辑。仅记录受支持的文本，最多保留 7 天、500
-            个文件版本或 64 MiB。单文件上限 256 KiB，扫描最多 4,000 个文件、24 MiB，每轮最多记录 100
-            个变更、8 MiB。
+            {tr(
+              '按时间展示任务期间的工作区变化，包含手动编辑。仅记录受支持的文本，最多保留 7 天、500 个文件版本或 64 MiB。单文件上限 256 KiB，扫描最多 4,000 个文件、24 MiB，每轮最多记录 100 个变更、8 MiB。',
+            )}
           </p>
           {s.snapshotNote && <small>{s.snapshotNote}</small>}
           {!rows?.length && (
             <p>
               {rows
-                ? '暂无可查看的文件变更。快照从功能启用后的新轮次开始记录。'
-                : !notice && '正在读取快照…'}
+                ? tr('暂无可查看的文件变更。快照从功能启用后的新轮次开始记录。')
+                : !notice && tr('正在读取快照…')}
             </p>
           )}
           {rows?.map((r, i) => (
@@ -141,9 +144,9 @@ export function TurnFiles({ session: s }: { session: RemoteSession }) {
               {rows[i - 1]?.turn !== r.turn && (
                 <h4>
                   {new Date(r.created).toLocaleString()} · #{r.turn.slice(0, 7)}{' '}
-                  {r.concurrent ? ' · 同时有其他任务' : ''}{' '}
+                  {r.concurrent ? tr(' · 同时有其他任务') : ''}{' '}
                   <button className="link" disabled={busy} onClick={() => batch(r.turn, false)}>
-                    预览整轮
+                    {tr('预览整轮')}
                   </button>
                 </h4>
               )}
@@ -165,7 +168,7 @@ export function TurnFiles({ session: s }: { session: RemoteSession }) {
               setNotice('')
             }}
           >
-            ‹ 返回全部轮次
+            {tr('‹ 返回全部轮次')}
           </button>
           <h4>
             {selected.kind} · {selected.path}
@@ -188,11 +191,11 @@ export function TurnFiles({ session: s }: { session: RemoteSession }) {
                 !s.active ||
                 s.queuedCount ||
                 ['plan', 'read-only'].includes(s.permission ?? '') ? (
-                <p>当前会话只可预览，请在可写且空闲时恢复。</p>
+                <p>{tr('当前会话只可预览，请在可写且空闲时恢复。')}</p>
               ) : (
                 <button className="btn" disabled={busy} onClick={() => restore(selected)}>
                   <RotateCcw size={15} />
-                  {selected.kind === '新增' ? '删除本轮新增文件' : '恢复到本轮开始前'}
+                  {selected.kind === '新增' ? tr('删除本轮新增文件') : tr('恢复到本轮开始前')}
                 </button>
               )}
             </>

@@ -58,7 +58,7 @@ try {
       },
     })
     const app = appFor(hub, { runtime, secure: false })
-    const page = await browser.newPage()
+    const page = await browser.newPage({ locale: 'zh-CN' })
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.name))
     page.setDefaultTimeout(9000)

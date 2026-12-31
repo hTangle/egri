@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useState } from 'react'
 import { Images } from 'lucide-react'
 import { pictureLimits } from '../shared.ts'
@@ -19,15 +20,17 @@ export function PictureSettings() {
         setSaving(true)
         const result = await act('image-settings', { limit, previous: data.pictureLimit })
         setSaving(false)
-        if (result?.ok) notify('网页和飞书每条消息最多可添加 ' + limit + ' 张图片')
+        if (result?.ok) notify(tr('网页和飞书每条消息最多可添加 ') + limit + tr(' 张图片'))
       }}
     >
       <Images size={24} />
       <div className="grow">
         <strong>
-          <label htmlFor="picture-limit">每条消息的图片上限</label>
+          <label htmlFor="picture-limit">{tr('每条消息的图片上限')}</label>
         </strong>
-        <p>网页和飞书共用，可设为 1 至 {pictureLimits.max} 张。单张最多 10 MiB。</p>
+        <p>
+          {tr('网页和飞书共用，可设为 1 至')} {pictureLimits.max} {tr('张。单张最多 10 MiB。')}
+        </p>
       </div>
       <div className="picture-count">
         <input
@@ -41,9 +44,9 @@ export function PictureSettings() {
           value={value}
           onChange={(event) => setValue(event.target.value)}
         />
-        张
+        {tr('张')}
         <button className="btn" type="submit" disabled={!valid || saving || limit === data.pictureLimit}>
-          保存上限
+          {tr('保存上限')}
         </button>
         <button
           type="button"
@@ -51,7 +54,7 @@ export function PictureSettings() {
           disabled={saving || limit === pictureLimits.default}
           onClick={() => setValue(String(pictureLimits.default))}
         >
-          恢复默认
+          {tr('恢复默认')}
         </button>
       </div>
     </form>

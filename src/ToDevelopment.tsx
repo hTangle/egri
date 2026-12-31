@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { RemoteDetail, Session, GroupRequest } from '../shared.ts'
 import { remoteAgents, platformNames } from '../shared.ts'
@@ -46,7 +47,7 @@ export default function ToDevelopment({
   const key = 'remote/' + target
   const prior = drafts.get(key)
   const combined = (prior ? prior + '\n\n' : '') + content.trim()
-  const channels = selected?.links.map((p) => platformNames[p]).join('、')
+  const channels = selected?.links.map((p) => tr(platformNames[p])).join('、')
   async function transfer() {
     if (!selected || busy || locked || !content.trim() || combined.length > 32000) return
     setBusy(true)
@@ -64,11 +65,11 @@ export default function ToDevelopment({
         prior !== drafts.get(key)
       ) {
         remote.refresh()
-        return notify('目标会话、私聊关联或草稿已变化，请重新核对')
+        return notify(tr('目标会话、私聊关联或草稿已变化，请重新核对'))
       }
       // Transfer only the reviewed text. Neither the bot nor this dialog can submit a CLI request.
       if (reviewDraft && (review || !reviewDraft.personal))
-        return notify('目标会话已有群写入草稿，请先发送或丢弃该草稿')
+        return notify(tr('目标会话已有群写入草稿，请先发送或丢弃该草稿'))
       if (review) {
         const approved = await act('group-decision', {
           id: review.id,
@@ -79,7 +80,7 @@ export default function ToDevelopment({
         if (!approved || !active.current) return
         drafts.delete(key)
       } else if (session && origin) {
-        if (reviewDraft && !confirm('目标会话已有交接草稿，确认追加？')) return
+        if (reviewDraft && !confirm(tr('目标会话已有交接草稿，确认追加？'))) return
         const result = await act('work', {
           op: 'draft',
           source: session.id,
@@ -96,7 +97,7 @@ export default function ToDevelopment({
         drafts.set(key, combined)
       }
       selectRemote(target)
-      notify('已放入开发草稿，请核对后发送')
+      notify(tr('已放入开发草稿，请核对后发送'))
     } catch (e) {
       if (active.current) notify(errorMessage(e))
     } finally {
@@ -104,7 +105,7 @@ export default function ToDevelopment({
     }
   }
   return (
-    <Dialog onDismiss={dismiss} title={review ? '审核群写入申请' : '转到开发会话'}>
+    <Dialog onDismiss={dismiss} title={review ? tr('审核群写入申请') : tr('转到开发会话')}>
       <form
         className="body stack"
         onSubmit={(e) => {
@@ -114,21 +115,27 @@ export default function ToDevelopment({
       >
         {review && (
           <div className="group">
-            <strong>飞书群 · {review.chat}</strong>
-            <p>申请人 {review.sender}</p>
+            <strong>
+              {tr('飞书群 ·')} {review.chat}
+            </strong>
             <p>
-              请核对申请内容。批准后，审核文字和已有草稿会一起保存在本机，仍需你在开发会话中手动发送。结果不会自动发到群里。
+              {tr('申请人')} {review.sender}
+            </p>
+            <p>
+              {tr(
+                '请核对申请内容。批准后，审核文字和已有草稿会一起保存在本机，仍需你在开发会话中手动发送。结果不会自动发到群里。',
+              )}
             </p>
           </div>
         )}
         <label>
-          目标开发会话
+          {tr('目标开发会话')}
           <select required value={target} disabled={busy} onChange={(e) => pick(e.target.value)}>
-            <option value="">请选择项目和会话</option>
+            <option value="">{tr('请选择项目和会话')}</option>
             {sessions.map((s) => (
               <option key={s.id} value={s.id}>
                 {projectName(s.directory)} · {remoteAgents[s.agent]} · {s.title}
-                {s.thinking ? '（执行中）' : ''}
+                {s.thinking ? tr('（执行中）') : ''}
               </option>
             ))}
           </select>
@@ -138,15 +145,15 @@ export default function ToDevelopment({
             {selected.directory} · {selected.id.slice(-8)}
           </small>
         )}
-        {!sessions.length && <p>{remote.error || '请先在会话列表新建或恢复开发会话。'}</p>}
+        {!sessions.length && <p>{remote.error || tr('请先在会话列表新建或恢复开发会话。')}</p>}
         <label>
           {review
-            ? '申请内容'
+            ? tr('申请内容')
             : from === 'question'
-              ? '本人任务草稿（请补充图片或引用中的必要信息）'
+              ? tr('本人任务草稿（请补充图片或引用中的必要信息）')
               : from === 'task'
-                ? '任务内容'
-                : '答复内容'}
+                ? tr('任务内容')
+                : tr('答复内容')}
           <textarea
             rows={7}
             value={content}
@@ -158,26 +165,28 @@ export default function ToDevelopment({
         {channels && (
           <p role="alert" className="error">
             {locked
-              ? '该来源涉及项目资料，请选择未绑定私聊的开发会话。'
-              : '发送后的消息和回复会同步到' + channels + '私聊。'}
+              ? tr('该来源涉及项目资料，请选择未绑定私聊的开发会话。')
+              : tr('发送后的消息和回复会同步到') + channels + tr('私聊。')}
           </p>
         )}
         <p className="muted">
-          只把上面的文字{prior ? '追加到现有' : '放入'}
-          草稿。请核对指令和敏感内容，之后在开发会话里手动发送。
+          {tr('只把上面的文字')}
+          {prior ? tr('追加到现有') : tr('放入')}
+          {tr('草稿。请核对指令和敏感内容，之后在开发会话里手动发送。')}
         </p>
         <small>
-          {combined.length} / 32000 字{prior ? '，包含原有草稿' : ''}
+          {combined.length} {tr('/ 32000 字')}
+          {prior ? tr('，包含原有草稿') : ''}
         </small>
         <div className="between">
           <button type="button" className="btn" disabled={busy} onClick={dismiss ?? (() => open(null))}>
-            取消
+            {tr('取消')}
           </button>
           <button
             className="btn primary"
             disabled={!selected || busy || locked || !content.trim() || combined.length > 32000}
           >
-            {review ? '批准并转为草稿' : prior ? '追加到草稿' : '放入开发草稿'}
+            {review ? tr('批准并转为草稿') : prior ? tr('追加到草稿') : tr('放入开发草稿')}
           </button>
         </div>
       </form>

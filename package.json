@@ -21,6 +21,7 @@
     "test:history": "npm run build && node tests/runtime-history-live.ts",
     "test:activity": "npm run build && node tests/activity-live.ts",
     "test:model-isolation": "npm run build && node tests/model-isolation-live.ts",
+    "test:language": "npm run build && node tests/language-browser.ts",
     "test:appearance": "npm run build && node tests/appearance-browser.ts",
     "test:settings": "npm run build && node tests/timeout-settings-browser.ts && node tests/settings-browser.ts",
     "test:code": "npm run build && node tests/code-live.ts",

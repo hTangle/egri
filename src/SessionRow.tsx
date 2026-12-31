@@ -1,3 +1,4 @@
+import { dateLocale, tr } from './i18n.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
@@ -22,10 +23,10 @@ import { Brand, useUI } from './ui.tsx'
 
 function relative(time: number) {
   const minutes = Math.floor((Date.now() - time) / 60000)
-  if (minutes < 1) return '刚刚'
-  if (minutes < 60) return minutes + ' 分'
-  if (minutes < 1440) return Math.floor(minutes / 60) + ' 时'
-  if (minutes < 10080) return Math.floor(minutes / 1440) + ' 天'
+  if (minutes < 1) return tr('刚刚')
+  if (minutes < 60) return minutes + tr(' 分')
+  if (minutes < 1440) return Math.floor(minutes / 60) + tr(' 时')
+  if (minutes < 10080) return Math.floor(minutes / 1440) + tr(' 天')
   const date = new Date(time)
   return date.getMonth() + 1 + '/' + date.getDate()
 }
@@ -91,11 +92,21 @@ export function QuickMenu({
 
 const labels = {
   idle: '',
-  running: '执行中',
-  failed: '已中断',
-  pending: '待审批',
-  paused: '待恢复',
-  offline: '已离线',
+  get running() {
+    return tr('执行中')
+  },
+  get failed() {
+    return tr('已中断')
+  },
+  get pending() {
+    return tr('待审批')
+  },
+  get paused() {
+    return tr('待恢复')
+  },
+  get offline() {
+    return tr('已离线')
+  },
 }
 
 export function SessionRow({
@@ -122,7 +133,7 @@ export function SessionRow({
   const [busy, setBusy] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const state = row.state
-  const status = row.awaitingAnswer ? '待回答' : labels[state]
+  const status = row.awaitingAnswer ? tr('待回答') : labels[state]
   const running = state === 'running' || state === 'pending'
   const agent = row.agent ? (row.pluginName ?? remoteAgents[row.agent] ?? row.agent) : row.keywords
   const info = [
@@ -130,9 +141,9 @@ export function SessionRow({
     row.catalog ? row.project : row.directory,
     agent,
     row.machine,
-    row.archived ? '已归档' : status,
-    ...row.links.map((p) => platformNames[p]),
-    new Date(row.updated).toLocaleString('zh-CN'),
+    row.archived ? tr('已归档') : status,
+    ...row.links.map((p) => tr(platformNames[p])),
+    new Date(row.updated).toLocaleString(dateLocale()),
   ]
     .filter(Boolean)
     .join(' · ')
@@ -140,10 +151,10 @@ export function SessionRow({
     if (busy) return
     if (!row.archived) {
       const warning = [
-        row.links.length ? '归档将解除本会话的办公平台接力。' : '',
-        row.remote && !data.runtime ? '归档将结束远程 Agent 进程，原生历史的可见性也可能改变。' : '',
+        row.links.length ? tr('归档将解除本会话的办公平台接力。') : '',
+        row.remote && !data.runtime ? tr('归档将结束远程 Agent 进程，原生历史的可见性也可能改变。') : '',
       ].join('')
-      if (warning && !window.confirm(warning + '确定归档「' + row.title + '」？')) return
+      if (warning && !window.confirm(warning + tr('确定归档「') + row.title + '」？')) return
     }
     setBusy(true)
     try {
@@ -153,9 +164,9 @@ export function SessionRow({
           action: row.archived ? 'resume' : 'archive',
         })
         remote.refresh()
-        if (result.id && result.id !== row.id) return notify('已恢复到新会话，请在项目中打开')
+        if (result.id && result.id !== row.id) return notify(tr('已恢复到新会话，请在项目中打开'))
       } else if (!(await act('update', { id: row.id, archived: !row.archived }))) return
-      notify(row.archived ? '已恢复会话' : '已归档，可在筛选中的「归档」查看')
+      notify(row.archived ? tr('已恢复会话') : tr('已归档，可在筛选中的「归档」查看'))
     } catch (e) {
       notify(errorMessage(e))
     } finally {
@@ -183,14 +194,14 @@ export function SessionRow({
         <span className="session-indicator">
           {state === 'pending' ? (
             row.awaitingAnswer ? (
-              <MessageCircleQuestion size={14} aria-label="待回答" />
+              <MessageCircleQuestion size={14} aria-label={tr('待回答')} />
             ) : (
-              <ShieldAlert size={14} aria-label="待审批" />
+              <ShieldAlert size={14} aria-label={tr('待审批')} />
             )
           ) : running || busy ? (
-            <LoaderCircle className="spin" size={13} aria-label="执行中" />
+            <LoaderCircle className="spin" size={13} aria-label={tr('执行中')} />
           ) : state === 'failed' ? (
-            <CircleAlert size={13} aria-label="已中断" />
+            <CircleAlert size={13} aria-label={tr('已中断')} />
           ) : null}
         </span>
         <span className="session-caption">
@@ -209,11 +220,11 @@ export function SessionRow({
         ))}
         {!!row.queuedCount && (
           <em>
-            {row.queuePaused ? '暂停' : '排队'} {row.queuedCount}
+            {row.queuePaused ? tr('暂停') : tr('排队')} {row.queuedCount}
           </em>
         )}
         {row.archived ? (
-          <small>已归档</small>
+          <small>{tr('已归档')}</small>
         ) : state === 'pending' ? (
           <em>{status}</em>
         ) : state === 'paused' || state === 'offline' ? (
@@ -224,9 +235,9 @@ export function SessionRow({
       <button
         ref={button}
         className="side-icon session-more"
-        aria-label={'会话操作 · ' + row.title}
+        aria-label={tr('会话操作 · ') + row.title}
         aria-expanded={menu}
-        title="会话操作"
+        title={tr('会话操作')}
         onClick={() => show(!menu)}
       >
         <Ellipsis size={16} />
@@ -239,7 +250,7 @@ export function SessionRow({
           {!row.archived && (
             <button onClick={pin}>
               {pinned ? <PinOff /> : <Pin />}
-              {pinned ? '取消置顶' : '置顶会话'}
+              {pinned ? tr('取消置顶') : tr('置顶会话')}
             </button>
           )}
           <MoveActions order={order} />
@@ -251,19 +262,19 @@ export function SessionRow({
               }
             >
               <Pencil />
-              重命名
+              {tr('重命名')}
             </button>
           )}
           {!row.catalog && (
             <button onClick={() => copy(row.id)}>
               <Copy />
-              复制会话 ID
+              {tr('复制会话 ID')}
             </button>
           )}
           {!row.catalog && (!row.remote || data.runtime || row.archived || state !== 'offline') && (
             <button disabled={busy || running || (!row.archived && !!row.queuedCount)} onClick={archive}>
               {row.archived ? <ArchiveRestore /> : <Archive />}
-              {row.archived ? '恢复会话' : '归档会话'}
+              {row.archived ? tr('恢复会话') : tr('归档会话')}
             </button>
           )}
         </QuickMenu>

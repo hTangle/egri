@@ -79,7 +79,10 @@ try {
   if (live === 'codex') runtime.request({ op: 'change', id, field: 'effort', value: 'low' })
   const detail = () => runtime.detail(id)
   const address = await app.listen({ host: '127.0.0.1', port: 0 })
-  const page = await browser.newPage({ viewport: { width: agent === 'claude' ? 1280 : 390, height: 844 } })
+  const page = await browser.newPage({
+    locale: 'zh-CN',
+    viewport: { width: agent === 'claude' ? 1280 : 390, height: 844 },
+  })
   page.setDefaultTimeout(12000)
   const errors: string[] = []
   page.on('dialog', (d) => {

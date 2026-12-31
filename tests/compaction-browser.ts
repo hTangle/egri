@@ -59,7 +59,7 @@ try {
   const id = fixture.create()
   await fixture.send(id, '检查项目构建')
   const base = await fixture.app.listen({ port: 0, host: '127.0.0.1' })
-  const page = await browser.newPage()
+  const page = await browser.newPage({ locale: 'zh-CN' })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.name))
   page.setDefaultTimeout(6000)

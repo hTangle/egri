@@ -40,7 +40,7 @@ const browser = await chromium.launch({
 try {
   for (const agent of nativeAgents) {
     if (agents.length && !agents.includes(agent)) continue
-    const page = await browser.newPage({ viewport: { width: 1350, height: 820 } })
+    const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1350, height: 820 } })
     const issues: string[] = []
     page.on('pageerror', (e) => issues.push(e.name))
     page.on('request', (r) => {

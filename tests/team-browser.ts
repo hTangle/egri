@@ -12,7 +12,11 @@ try {
   const url = await f.app.listen({ host: '127.0.0.1', port: 0 })
   const errors: string[] = []
   async function open(uid: string) {
-    const c = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1220, height: 850 } })
+    const c = await browser.newContext({
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+      viewport: { width: 1220, height: 850 },
+    })
     await c.addCookies([{ name: 'egri', value: f.store.ticket(uid), url }])
     await c.route('**/*', (r) =>
       r

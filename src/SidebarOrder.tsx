@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useRef, useState } from 'react'
 import type { DragEvent, KeyboardEvent } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
@@ -70,13 +71,13 @@ export function MoveActions({ order }: { order?: RowOrder }) {
       {order.up && (
         <button onClick={order.up}>
           <ArrowUp />
-          上移
+          {tr('上移')}
         </button>
       )}
       {order.down && (
         <button onClick={order.down}>
           <ArrowDown />
-          下移
+          {tr('下移')}
         </button>
       )}
     </>

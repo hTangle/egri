@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { lazyPanel } from './PanelBoundary.tsx'
 import { PageState } from './PageState.tsx'
 import {
@@ -66,7 +67,7 @@ const pluginExample = JSON.stringify(
   2,
 )
 export type Invoke = (op: string, input?: object) => Promise<boolean>
-export const effortName = (level: string) => effortNames[level as Effort] || level || '默认'
+export const effortName = (level: string) => tr(effortNames[level as Effort]) || level || tr('默认')
 export type Controls = { busy: boolean; invoke: Invoke }
 
 export function changeOption(invoke: Invoke, field: string, value: string) {
@@ -77,7 +78,7 @@ export function changeOption(invoke: Invoke, field: string, value: string) {
 function CompactModelPicker(
   props: Pick<ComponentProps<typeof ModelPicker>, 'catalog' | 'selected' | 'locked' | 'select' | 'action'>,
 ) {
-  return <ModelPicker {...props} label="压缩模型" defaultLabel="跟随主模型" allowCustom />
+  return <ModelPicker {...props} label={tr('压缩模型')} defaultLabel={tr('跟随主模型')} allowCustom />
 }
 
 export function NewRemote({
@@ -116,7 +117,7 @@ export function NewRemote({
       }
       remote.refresh()
       if (active.current) selectRemote(result.id)
-      else notify('新会话已加入会话列表')
+      else notify(tr('新会话已加入会话列表'))
     } catch (e) {
       if (op === 'importNative' && active.current) setImportError(message(e))
       else notify(message(e))
@@ -234,16 +235,16 @@ export function NewRemote({
     setModelStatus('')
     if (!agent || !root || !machine || browsing || deferModels) return
     const ctrl = new AbortController()
-    setModelStatus('正在读取设备模型…')
+    setModelStatus(tr('正在读取设备模型…'))
     remote.api
       .request<RemoteCatalog>('machineModels', { agent, id: machine.id, directory: root }, ctrl.signal)
       .then((r) => {
         if (ctrl.signal.aborted) return
         setCatalog(r)
-        setModelStatus(r.models.length ? '' : '设备未返回模型列表，可直接输入模型 ID')
+        setModelStatus(r.models.length ? '' : tr('设备未返回模型列表，可直接输入模型 ID'))
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setModelStatus('模型发现失败，可直接输入模型 ID')
+        if (!ctrl.signal.aborted) setModelStatus(tr('模型发现失败，可直接输入模型 ID'))
       })
     return () => ctrl.abort()
   }, [machine?.id, agent, root, browsing, deferModels, remote.api])
@@ -262,7 +263,7 @@ export function NewRemote({
         if (!ctrl.signal.aborted) setCatalog(r)
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setModelStatus('暂时无法确认该模型的思考强度')
+        if (!ctrl.signal.aborted) setModelStatus(tr('暂时无法确认该模型的思考强度'))
       })
     return () => ctrl.abort()
   }, [agent, root, browsing, configured, model, levels.length, remote.api])
@@ -294,10 +295,10 @@ export function NewRemote({
       <div className="body stack tool-view">
         {children}
         <div className="between">
-          <label htmlFor="work-directory">工作目录</label>
+          <label htmlFor="work-directory">{tr('工作目录')}</label>
           {machine.canPickProject && (
             <button className="link" type="button" disabled={busy} onClick={() => void chooseProject()}>
-              <Folder size={15} /> 添加本机目录
+              <Folder size={15} /> {tr('添加本机目录')}
             </button>
           )}
           {pending && (
@@ -307,7 +308,7 @@ export function NewRemote({
               disabled={busy}
               onClick={() => void chooseProject(pending)}
             >
-              添加目录
+              {tr('添加目录')}
             </button>
           )}
         </div>
@@ -321,7 +322,7 @@ export function NewRemote({
                 spellCheck={false}
                 autoCapitalize="none"
                 maxLength={4096}
-                placeholder="输入服务器路径，如 ~/work/my-app"
+                placeholder={tr('输入服务器路径，如 ~/work/my-app')}
                 aria-describedby="directory-note"
                 aria-invalid={!!pathError}
                 disabled={busy}
@@ -339,13 +340,13 @@ export function NewRemote({
               />
               {!!roots.length && (
                 <select
-                  aria-label="已添加的目录"
+                  aria-label={tr('已添加的目录')}
                   disabled={busy}
                   value=""
                   onChange={(e) => editDirectory(e.target.value)}
                 >
                   <option value="" disabled>
-                    已有目录
+                    {tr('已有目录')}
                   </option>
                   {roots.map((r) => (
                     <option key={r} value={r}>
@@ -358,8 +359,8 @@ export function NewRemote({
             <small id="directory-note" role={pathError ? 'alert' : undefined}>
               {pathError ||
                 (pending
-                  ? '按回车添加并读取模型，也可直接启动会话。'
-                  : '填写服务器上已存在的目录，支持绝对路径和 ~/。')}
+                  ? tr('按回车添加并读取模型，也可直接启动会话。')
+                  : tr('填写服务器上已存在的目录，支持绝对路径和 ~/。'))}
             </small>
           </div>
         ) : (
@@ -371,7 +372,7 @@ export function NewRemote({
           >
             {!root && (
               <option value="" disabled>
-                请重新选择工作目录
+                {tr('请重新选择工作目录')}
               </option>
             )}
             {roots.map((r) => (
@@ -380,9 +381,11 @@ export function NewRemote({
           </select>
         )}
         {!manual && !root && (
-          <small>{roots.length ? '原目录已不可用，请重新选择。' : '请为这台设备配置项目根目录。'}</small>
+          <small>
+            {roots.length ? tr('原目录已不可用，请重新选择。') : tr('请为这台设备配置项目根目录。')}
+          </small>
         )}
-        <label>可用 Agent</label>
+        <label>{tr('可用 Agent')}</label>
         <div className="choices tool-agents">
           {available?.map((a) => (
             <button
@@ -399,14 +402,14 @@ export function NewRemote({
         </div>
         {data.runtime && pluginDir && (
           <details className="acp-help">
-            <summary>接入本机 ACP 插件</summary>
+            <summary>{tr('接入本机 ACP 插件')}</summary>
             <small>
-              在运行工作台的设备上创建 <code>{pluginDir}/my-agent.json</code>。将示例路径换成可信 CLI
-              的绝对路径，并按该 CLI 的要求修改 ACP 启动参数。
+              {tr('在运行工作台的设备上创建')} <code>{pluginDir}/my-agent.json</code>
+              {tr('。将示例路径换成可信 CLI 的绝对路径，并按该 CLI 的要求修改 ACP 启动参数。')}
             </small>
             <pre>{pluginExample}</pre>
             <div className="between">
-              <CopyButton text={pluginExample} label="复制配置" />
+              <CopyButton text={pluginExample} label={tr('复制配置')} />
               <button
                 type="button"
                 className="btn"
@@ -414,25 +417,31 @@ export function NewRemote({
                 onClick={() => rescan((n) => n + 1)}
               >
                 <RefreshCw size={14} />
-                重新扫描
+                {tr('重新扫描')}
               </button>
             </div>
           </details>
         )}
         {issues.length > 0 && (
-          <small role="alert">无法加载插件，请检查配置和文件权限 · {issues.join('、')}</small>
+          <small role="alert">
+            {tr('无法加载插件，请检查配置和文件权限 ·')} {issues.join('、')}
+          </small>
         )}
         {plugin && (
           <small>
             {plugin.profile === 'pi'
-              ? 'Pi · 每轮先校验审批扩展。写入、编辑和所有 Shell 命令需逐次确认，拒绝即停止本轮。读取免审批。'
-              : '本机 ACP 插件 · 仅转发插件主动发起的审批，无法保证拦截写入。请只使用可信插件。'}
+              ? tr(
+                  'Pi · 每轮先校验审批扩展。写入、编辑和所有 Shell 命令需逐次确认，拒绝即停止本轮。读取免审批。',
+                )
+              : tr('本机 ACP 插件 · 仅转发插件主动发起的审批，无法保证拦截写入。请只使用可信插件。')}
           </small>
         )}
         {!agent && (
           <small>
             {error ||
-              (available ? '未发现受支持的 Agent，请先在设备上安装对应 CLI。' : '正在检测设备上的 Agent…')}
+              (available
+                ? tr('未发现受支持的 Agent，请先在设备上安装对应 CLI。')
+                : tr('正在检测设备上的 Agent…'))}
           </small>
         )}
         {canImport && (
@@ -443,7 +452,7 @@ export function NewRemote({
               className={!browsing ? 'active' : ''}
               onClick={() => showHistory(false)}
             >
-              新建空白会话
+              {tr('新建空白会话')}
             </button>
             <button
               type="button"
@@ -451,12 +460,12 @@ export function NewRemote({
               className={browsing ? 'active' : ''}
               onClick={() => showHistory(true)}
             >
-              导入原生历史
+              {tr('导入原生历史')}
             </button>
           </div>
         )}
         {browsing && agent ? (
-          <Suspense fallback={<small>正在加载历史…</small>}>
+          <Suspense fallback={<small>{tr('正在加载历史…')}</small>}>
             {importError && (
               <div className="error" role="alert">
                 {importError}
@@ -487,7 +496,11 @@ export function NewRemote({
               catalog={catalog}
               locked={busy || !agent || (!root && !pending)}
               defaultLabel={
-                data.runtime ? '跟随本机 CLI' : deferModels ? '点击读取可用模型' : '使用设备默认'
+                data.runtime
+                  ? tr('跟随本机 CLI')
+                  : deferModels
+                    ? tr('点击读取可用模型')
+                    : tr('使用设备默认')
               }
               allowCustom
               onOpen={() => {
@@ -510,37 +523,41 @@ export function NewRemote({
                 />
                 <small>
                   {compactModel
-                    ? '手动压缩会将上下文交给所选模型。与主模型不同时，自动压缩失败后可用它恢复一次，可能产生额外费用。'
-                    : '本浏览器会记住当前项目的压缩模型，选择「跟随主模型」可取消单独指定。'}
+                    ? tr(
+                        '手动压缩会将上下文交给所选模型。与主模型不同时，自动压缩失败后可用它恢复一次，可能产生额外费用。',
+                      )
+                    : tr('本浏览器会记住当前项目的压缩模型，选择「跟随主模型」可取消单独指定。')}
                 </small>
               </>
             )}
             {(!data.runtime || !!levels.length || !!selectedEffort) && (
               <label>
-                思考强度
+                {tr('思考强度')}
                 <select
                   value={selectedEffort}
                   onChange={(e) => setEffort(e.target.value)}
                   disabled={busy || (!levels.length && !selectedEffort)}
                 >
-                  <option value="">默认</option>
+                  <option value="">{tr('默认')}</option>
                   {!levels.length && selectedEffort && (
-                    <option value={selectedEffort}>{effortName(selectedEffort)} · 上次选择</option>
+                    <option value={selectedEffort}>
+                      {tr(effortName(selectedEffort))} {tr('· 上次选择')}
+                    </option>
                   )}
                   {levels.map((v) => (
                     <option key={v} value={v}>
-                      {effortName(v)} · {v}
+                      {tr(effortName(v))} · {v}
                     </option>
                   ))}
                 </select>
               </label>
             )}
             {plugin ? (
-              <small>插件需确认指定的模型才能接收消息。续接取决于插件是否支持恢复会话。</small>
+              <small>{tr('插件需确认指定的模型才能接收消息。续接取决于插件是否支持恢复会话。')}</small>
             ) : data.runtime ? (
               <>
                 <label>
-                  权限模式
+                  {tr('权限模式')}
                   <select
                     disabled={busy}
                     value={permission}
@@ -548,17 +565,19 @@ export function NewRemote({
                   >
                     {Object.entries((agent && nativePermissions[agent]) || {}).map(([id, title]) => (
                       <option key={id} value={id}>
-                        {title}
+                        {tr(title)}
                       </option>
                     ))}
                   </select>
                 </label>
-                {!fullAccess && <small>下次在此项目使用同一 Agent 时，会预选上次的模型和权限。</small>}
+                {!fullAccess && (
+                  <small>{tr('下次在此项目使用同一 Agent 时，会预选上次的模型和权限。')}</small>
+                )}
               </>
             ) : (
               <label className="check">
-                <input type="checkbox" checked={worktree} onChange={(e) => fork(e.target.checked)} /> 在独立
-                Git worktree 中启动
+                <input type="checkbox" checked={worktree} onChange={(e) => fork(e.target.checked)} />{' '}
+                {tr('在独立 Git worktree 中启动')}
               </label>
             )}
           </>
@@ -568,7 +587,8 @@ export function NewRemote({
         <div className="launch-actions">
           {fullAccess && (
             <small id="launch-access">
-              <strong>Full Access</strong> 会跳过常规审批，可修改文件和执行命令。仅在可信项目中使用。
+              <strong>Full Access</strong>{' '}
+              {tr('会跳过常规审批，可修改文件和执行命令。仅在可信项目中使用。')}
             </small>
           )}
           <button
@@ -577,7 +597,7 @@ export function NewRemote({
             aria-describedby={fullAccess ? 'launch-access' : undefined}
             disabled={busy || !agent || (!root && !pending)}
           >
-            {busy ? '正在处理…' : pending && history ? '添加目录并查看历史' : '启动会话'}
+            {busy ? tr('正在处理…') : pending && history ? tr('添加目录并查看历史') : tr('启动会话')}
           </button>
         </div>
       )}
@@ -599,10 +619,10 @@ export function Settings({ s, busy, invoke, usage }: Controls & { s: RemoteSessi
     if (await changeOption(invoke, field, value))
       mark(
         field === 'compactModel'
-          ? '已保存本会话的压缩设置。'
+          ? tr('已保存本会话的压缩设置。')
           : data.runtime
-            ? '已保存，下一轮生效。'
-            : '已提交变更，以下显示设备返回的当前设置。',
+            ? tr('已保存，下一轮生效。')
+            : tr('已提交变更，以下显示设备返回的当前设置。'),
       )
   }
   const nativeActions = (
@@ -610,9 +630,9 @@ export function Settings({ s, busy, invoke, usage }: Controls & { s: RemoteSessi
       {s.nativeId && !s.plugin && (
         <>
           <button className="btn" disabled={busy || s.thinking} onClick={() => invoke('syncNative')}>
-            <RefreshCw size={15} /> 同步原生记录
+            <RefreshCw size={15} /> {tr('同步原生记录')}
           </button>
-          <small>仅追加原生会话的新正文。历史有分歧时保留双方记录。</small>
+          <small>{tr('仅追加原生会话的新正文。历史有分歧时保留双方记录。')}</small>
         </>
       )}
       <button
@@ -620,9 +640,9 @@ export function Settings({ s, busy, invoke, usage }: Controls & { s: RemoteSessi
         disabled={busy || s.thinking}
         onClick={() => invoke('action', { action: s.active ? 'archive' : 'resume' })}
       >
-        {s.active ? '归档会话' : '恢复会话'}
+        {s.active ? tr('归档会话') : tr('恢复会话')}
       </button>
-      <small>归档保留本机记录和原生会话。恢复后，下一条消息会沿用同一线程。</small>
+      <small>{tr('归档保留本机记录和原生会话。恢复后，下一条消息会沿用同一线程。')}</small>
     </>
   )
   const modes = (data.runtime ? nativePermissions : permissions)[s.agent]
@@ -631,30 +651,34 @@ export function Settings({ s, busy, invoke, usage }: Controls & { s: RemoteSessi
     <div className="tool-view">
       <div className="stack">
         <div className="between">
-          <h3>{data.runtime ? '本机直连 · ' + agentName(s) : '当前会话'}</h3>
+          <h3>{data.runtime ? tr('本机直连 · ') + agentName(s) : tr('当前会话')}</h3>
           {usage && (
             <button className="btn" onClick={usage}>
               <Clock />
-              用量统计
+              {tr('用量统计')}
             </button>
           )}
         </div>
-        {s.nativeId && <small style={{ overflowWrap: 'anywhere' }}>原生会话 ID · {s.nativeId}</small>}
+        {s.nativeId && (
+          <small style={{ overflowWrap: 'anywhere' }}>
+            {tr('原生会话 ID ·')} {s.nativeId}
+          </small>
+        )}
         {!s.active || s.local ? (
-          <small>恢复或切换至远程控制后可修改参数。</small>
+          <small>{tr('恢复或切换至远程控制后可修改参数。')}</small>
         ) : data.runtime && s.thinking ? (
-          <small>当前任务结束后可修改会话设置。</small>
+          <small>{tr('当前任务结束后可修改会话设置。')}</small>
         ) : (
           saved && <small>{saved}</small>
         )}
         <ModelPicker
-          defaultLabel="设备默认"
+          defaultLabel={tr('设备默认')}
           selected={s.model}
           catalog={catalog}
           locked={locked || s.agent === 'dsh'}
           select={(id) => void change('model', id)}
         />
-        {data.runtime && <small>只更改当前会话。使用默认模型时由本机 CLI 选择。</small>}
+        {data.runtime && <small>{tr('只更改当前会话。使用默认模型时由本机 CLI 选择。')}</small>}
         {status && <small role="status">{status}</small>}
         <form
           className="between"
@@ -664,10 +688,10 @@ export function Settings({ s, busy, invoke, usage }: Controls & { s: RemoteSessi
           }}
         >
           <input
-            aria-label="自定义模型 ID"
+            aria-label={tr('自定义模型 ID')}
             disabled={locked || s.agent === 'dsh'}
             aria-invalid={!!invalid}
-            placeholder="自定义模型 ID"
+            placeholder={tr('自定义模型 ID')}
             value={custom}
             onChange={(e) => setCustom(e.target.value)}
           />
@@ -675,10 +699,10 @@ export function Settings({ s, busy, invoke, usage }: Controls & { s: RemoteSessi
             className="btn"
             disabled={locked || invalid || custom.trim() === s.model || s.agent === 'dsh'}
           >
-            应用模型
+            {tr('应用模型')}
           </button>
         </form>
-        {invalid && <small role="alert">请填写有效的模型 ID，例如 provider/model。</small>}
+        {invalid && <small role="alert">{tr('请填写有效的模型 ID，例如 provider/model。')}</small>}
         {data.runtime && s.agent === 'claude' && (
           <div className="compact-settings">
             <CompactModelPicker
@@ -698,33 +722,39 @@ export function Settings({ s, busy, invoke, usage }: Controls & { s: RemoteSessi
                     })
                   }
                 >
-                  立即压缩
+                  {tr('立即压缩')}
                 </button>
               }
             />
             <small>
-              {s.queuedCount ? '请先处理队列。' : !s.nativeId ? '首次对话后可压缩。' : ''}
-              手动压缩会将上下文交给所选模型。选择与主模型不同的模型后，网页和本人飞书话题的原生自动压缩失败时（含内容拒绝），会用它恢复一次，成功后由主模型续接。可能产生额外费用。选「跟随主模型」可关闭恢复。
+              {s.queuedCount ? tr('请先处理队列。') : !s.nativeId ? tr('首次对话后可压缩。') : ''}
+              {tr(
+                '手动压缩会将上下文交给所选模型。选择与主模型不同的模型后，网页和本人飞书话题的原生自动压缩失败时（含内容拒绝），会用它恢复一次，成功后由主模型续接。可能产生额外费用。选「跟随主模型」可关闭恢复。',
+              )}
             </small>
           </div>
         )}
         {(choices.length > 0 || s.effort) && (
           <label>
-            思考强度
+            {tr('思考强度')}
             <select disabled={locked} value={s.effort} onChange={(e) => change('effort', e.target.value)}>
-              <option value="">默认</option>
+              <option value="">{tr('默认')}</option>
               {[...new Set([...choices, s.effort])].filter(Boolean).map((v) => (
                 <option key={v} value={v}>
-                  {effortName(v)} · {v}
+                  {tr(effortName(v))} · {v}
                 </option>
               ))}
             </select>
           </label>
         )}
-        {data.runtime && s.runningPermission && <small>本轮实际权限 · {runtimePermissionLabel(s)}</small>}
+        {data.runtime && s.runningPermission && (
+          <small>
+            {tr('本轮实际权限 ·')} {tr(runtimePermissionLabel(s))}
+          </small>
+        )}
         {modes && (
           <label>
-            {data.runtime && s.runningPermission ? '下轮权限模式' : '权限模式'}
+            {data.runtime && s.runningPermission ? tr('下轮权限模式') : tr('权限模式')}
             <select
               disabled={locked}
               value={s.permission}
@@ -732,45 +762,45 @@ export function Settings({ s, busy, invoke, usage }: Controls & { s: RemoteSessi
             >
               {!Object.hasOwn(modes, s.permission) && (
                 <option value={s.permission} disabled>
-                  {s.permission || '未指定'}
+                  {s.permission || tr('未指定')}
                 </option>
               )}
               {Object.entries(modes).map(([k, v]) => (
                 <option key={k} value={k} disabled={k === 'full-access' && !!s.queuedCount}>
-                  {v}
+                  {tr(v)}
                 </option>
               ))}
             </select>
           </label>
         )}
         {data.runtime && !s.plugin && !!s.queuedCount && (
-          <small>排队消息按执行时的设置处理。队列清空后可开启 Full Access。</small>
+          <small>{tr('排队消息按执行时的设置处理。队列清空后可开启 Full Access。')}</small>
         )}
         {data.runtime && s.permission === 'full-access' && (
           <small className="access-warning">
             {s.feishuAccess?.full
-              ? '当前网页会话和本人飞书话题均已开启 Full Access。可在「同步会话」撤销飞书授权。'
-              : '网页已开启 Full Access。本人飞书话题仍使用默认审批，可在「同步会话」单独授权。'}
+              ? tr('当前网页会话和本人飞书话题均已开启 Full Access。可在「同步会话」撤销飞书授权。')
+              : tr('网页已开启 Full Access。本人飞书话题仍使用默认审批，可在「同步会话」单独授权。')}
           </small>
         )}
         {!data.runtime && s.agent === 'codex' && (
           <div className="between">
             <label>
-              协作模式
+              {tr('协作模式')}
               <select
                 disabled={locked}
                 value={s.collaboration}
                 onChange={(e) => change('plan', e.target.value)}
               >
-                <option value="default">默认</option>
-                <option value="plan">计划</option>
+                <option value="default">{tr('默认')}</option>
+                <option value="plan">{tr('计划')}</option>
               </select>
             </label>
             <label>
-              服务等级
+              {tr('服务等级')}
               <select disabled={locked} value={s.tier} onChange={(e) => change('tier', e.target.value)}>
-                <option value="standard">标准</option>
-                <option value="fast">快速</option>
+                <option value="standard">{tr('标准')}</option>
+                <option value="fast">{tr('快速')}</option>
               </select>
             </label>
           </div>
@@ -787,12 +817,12 @@ export function Settings({ s, busy, invoke, usage }: Controls & { s: RemoteSessi
                   onClick={() => invoke('action', { action: 'fork' })}
                 >
                   <GitFork />
-                  从最近完成的轮次分叉
+                  {tr('从最近完成的轮次分叉')}
                 </button>
               )}
               {s.active ? (
                 <button className="btn" disabled={busy} onClick={() => setConfirm(!confirm)}>
-                  归档会话
+                  {tr('归档会话')}
                 </button>
               ) : (
                 <button
@@ -800,20 +830,20 @@ export function Settings({ s, busy, invoke, usage }: Controls & { s: RemoteSessi
                   disabled={busy}
                   onClick={() => invoke('action', { action: 'resume' })}
                 >
-                  恢复会话
+                  {tr('恢复会话')}
                 </button>
               )}
             </div>
             {confirm && s.active && (
               <div className="group">
-                归档会结束当前 Agent 进程。
-                {s.agent === 'codex' && 'Codex 线程可能同时从原生历史列表移出，可在「归档」中恢复。'}
+                {tr('归档会结束当前 Agent 进程。')}
+                {s.agent === 'codex' && tr('Codex 线程可能同时从原生历史列表移出，可在「归档」中恢复。')}
                 <button
                   className="btn"
                   disabled={busy}
                   onClick={() => invoke('action', { action: 'archive' })}
                 >
-                  确认归档
+                  {tr('确认归档')}
                 </button>
               </div>
             )}
@@ -833,10 +863,10 @@ export function Sync({ s, invoke, busy }: Controls & { s: RemoteSession }) {
     <div className="tool-view">
       <div className="stack">
         <p>
-          用已绑定的账号私聊机器人，发送下方指令。
+          {tr('用已绑定的账号私聊机器人，发送下方指令。')}
           {admin
-            ? '后续对话会双向同步，群聊无法绑定开发会话。'
-            : '飞书只读同步，发起任务请使用网页工作台。'}
+            ? tr('后续对话会双向同步，群聊无法绑定开发会话。')
+            : tr('飞书只读同步，发起任务请使用网页工作台。')}
         </p>
         <button className="tool-copy" onClick={() => copy(cmd)}>
           <code>{cmd}</code>
@@ -845,10 +875,10 @@ export function Sync({ s, invoke, busy }: Controls & { s: RemoteSession }) {
         {platforms.map((p) => (
           <div key={p} className="between">
             <Brand p={p} />
-            <b className="grow">{platformNames[p]}</b>
+            <b className="grow">{tr(platformNames[p])}</b>
             {s.links.includes(p) ? (
               <button className="btn" onClick={() => invoke('unlink', { platform: p })}>
-                取消同步
+                {tr('取消同步')}
               </button>
             ) : data.demo ? (
               <button
@@ -858,25 +888,26 @@ export function Sync({ s, invoke, busy }: Controls & { s: RemoteSession }) {
                   await invoke('refresh')
                 }}
               >
-                模拟关联
+                {tr('模拟关联')}
               </button>
             ) : (
               <small>
                 {!data.me.ids[p]
-                  ? '未绑定账号'
+                  ? tr('未绑定账号')
                   : data.platforms[p] === 'online'
-                    ? '等待私聊关联'
-                    : '平台离线'}
+                    ? tr('等待私聊关联')
+                    : tr('平台离线')}
               </small>
             )}
           </div>
         ))}
         <button className="btn" onClick={() => go('channels')}>
           <Link2 />
-          平台接入{data.demo ? '与模拟私聊' : ''}
+          {tr('平台接入')}
+          {data.demo ? tr('与模拟私聊') : ''}
         </button>
         <div className="group">
-          <b>私聊指令</b>
+          <b>{tr('私聊指令')}</b>
           <code>{admin ? '!settings · !model · !effort · !plan' : '!settings · !models'}</code>
           <code>{admin ? '!history · !steer · !stop · !resume · !leave' : '!history · !leave'}</code>
         </div>
@@ -932,7 +963,7 @@ export function Files({
           {view.path !== '.' && (
             <button
               className="icon"
-              title="返回上一级"
+              title={tr('返回上一级')}
               onClick={() =>
                 show({
                   kind: git ? 'git' : 'directory',
@@ -945,25 +976,32 @@ export function Files({
           )}
           <b className="grow">
             {git ? <GitBranch size={16} /> : <Folder size={16} />}{' '}
-            {view.path === '.' ? (git ? 'Git 工作区' : '项目根目录') : view.path}
+            {view.path === '.' ? (git ? tr('Git 工作区') : tr('项目根目录')) : view.path}
           </b>
-          <button className="icon" title="刷新文件" onClick={() => show({ ...view })}>
+          <button className="icon" title={tr('刷新文件')} onClick={() => show({ ...view })}>
             <RefreshCw size={16} />
           </button>
         </div>
         {!files &&
           (error ? (
-            <PageState kind="error" title="暂时无法读取" detail={error} action={() => show({ ...view })} />
+            <PageState
+              kind="error"
+              title={tr('暂时无法读取')}
+              detail={error}
+              action={() => show({ ...view })}
+            />
           ) : (
-            <PageState title="正在读取…" />
+            <PageState title={tr('正在读取…')} />
           ))}
         {data.runtime && view.kind === 'git' && files && (
           <>
-            <small>{files.text?.replace(/^# branch\.head /, '')} · 仅显示已跟踪文件的差异</small>
-            {files.diffs?.length === 0 && <PageState kind="empty" title="暂无变更" />}
+            <small>
+              {files.text?.replace(/^# branch\.head /, '')} {tr('· 仅显示已跟踪文件的差异')}
+            </small>
+            {files.diffs?.length === 0 && <PageState kind="empty" title={tr('暂无变更')} />}
           </>
         )}
-        {files?.entries?.length === 0 && <PageState kind="empty" title="空目录" />}
+        {files?.entries?.length === 0 && <PageState kind="empty" title={tr('空目录')} />}
         {files?.entries?.map((f) => (
           <button
             className="tool-file"
@@ -992,7 +1030,7 @@ export function Files({
             onClick={() => show({ kind: 'diff', path: d.path, staged: d.staged })}
           >
             <span className="grow">{d.path}</span>
-            <small>{d.staged ? '已暂存' : '未暂存'}</small>
+            <small>{d.staged ? tr('已暂存') : tr('未暂存')}</small>
             <em>+{d.added}</em>
             <strong>−{d.removed}</strong>
           </button>
@@ -1000,17 +1038,19 @@ export function Files({
         {files?.text !== undefined && view.path !== '.' && (
           <>
             {view.kind === 'diff' && (
-              <small>{view.staged ? '已暂存 · 提交与暂存区的差异' : '未暂存 · 暂存区与工作区的差异'}</small>
+              <small>
+                {view.staged ? tr('已暂存 · 提交与暂存区的差异') : tr('未暂存 · 暂存区与工作区的差异')}
+              </small>
             )}
             <div className="code-tools">
               {preview && view.kind === 'file' && (
                 <button className="btn reference-file" onClick={() => preview({ id, path: view.path })}>
-                  预览文件
+                  {tr('预览文件')}
                 </button>
               )}
               {reference && (
                 <button className="btn reference-file" onClick={() => reference(view.path)}>
-                  引用路径到对话
+                  {tr('引用路径到对话')}
                 </button>
               )}
               {directory && (
@@ -1018,7 +1058,7 @@ export function Files({
                   className="btn reference-file"
                   onClick={() => open({ type: 'analyze', directory, path: view.path })}
                 >
-                  请个人助手分析
+                  {tr('请个人助手分析')}
                 </button>
               )}
             </div>
@@ -1035,7 +1075,7 @@ export function Files({
                     {line + '\n'}
                   </div>
                 ))
-              : files.text || '暂无内容'}
+              : files.text || tr('暂无内容')}
           </pre>
         )}
       </div>

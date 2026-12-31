@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useEffect, useState } from 'react'
 import {
   Bot,
@@ -13,7 +14,7 @@ import {
   Users,
 } from 'lucide-react'
 import TaskNotices from './TaskNotices.tsx'
-import { useUI } from './ui.tsx'
+import { accountName, useUI } from './ui.tsx'
 import { brand, development, type Snapshot } from '../shared.ts'
 import type { Page } from './ui.tsx'
 export function canNavigate(p: unknown, data: Snapshot): p is Page {
@@ -32,20 +33,20 @@ type NavigationProps = { page: Page; left: boolean; toggle: () => void }
 export function Navigation({ page, left, toggle }: NavigationProps) {
   const { data, open, go, remote } = useUI()
   const tabs = [
-    ['chat', '会话', MessagesSquare],
-    ['tasks', '任务中心', ListChecks],
-    ['bots', '智能体', Bot],
-    ['channels', '平台接入', Layers],
-    ['usage', 'Token 统计', ChartColumn],
-    ['members', '成员权限', Users],
+    ['chat', tr('会话'), MessagesSquare],
+    ['tasks', tr('任务中心'), ListChecks],
+    ['bots', tr('智能体'), Bot],
+    ['channels', tr('平台接入'), Layers],
+    ['usage', tr('Token 统计'), ChartColumn],
+    ['members', tr('成员权限'), Users],
   ] as const
   const captions = {
-    chat: '会话',
-    tasks: '任务',
-    bots: '智能体',
-    channels: '接入',
-    usage: '用量',
-    members: '成员',
+    chat: tr('会话'),
+    tasks: tr('任务'),
+    bots: tr('智能体'),
+    channels: tr('接入'),
+    usage: tr('用量'),
+    members: tr('成员'),
   }
   const [menu, setMenu] = useState(false)
   const devices =
@@ -53,12 +54,12 @@ export function Navigation({ page, left, toggle }: NavigationProps) {
     (remote.index?.peers?.devices.filter((d) => d.online).length || 0)
   const me = data.me
   const connection = remote.error
-    ? '设备连接异常'
+    ? tr('设备连接异常')
     : data.runtime && !remote.index?.peers?.devices.length
-      ? '本机直连'
+      ? tr('本机直连')
       : devices
-        ? devices + ' 台设备在线'
-        : data.worker || '运行设备'
+        ? devices + tr(' 台设备在线')
+        : data.worker || tr('运行设备')
   useEffect(() => {
     function close(e: KeyboardEvent) {
       if (e.key === 'Escape') setMenu(false)
@@ -68,12 +69,12 @@ export function Navigation({ page, left, toggle }: NavigationProps) {
   }, [])
   return (
     <div className="mast">
-      <button className="nav-switch" title="导航" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+      <button className="nav-switch" title={tr('导航')} aria-expanded={menu} onClick={() => setMenu(!menu)}>
         <Menu size={20} />
       </button>
       <button
         className="egri-brand"
-        aria-label={brand.name + ' 首页'}
+        aria-label={brand.name + tr(' 首页')}
         title={brand.name}
         onClick={() => {
           setMenu(false)
@@ -84,7 +85,7 @@ export function Navigation({ page, left, toggle }: NavigationProps) {
         <span>{brand.name}</span>
       </button>
       {menu && <div className="dismiss" onClick={() => setMenu(false)} />}
-      <div className={'tabs-main ' + (menu ? 'shown' : '')} role="navigation" aria-label="主导航">
+      <div className={'tabs-main ' + (menu ? 'shown' : '')} role="navigation" aria-label={tr('主导航')}>
         {tabs.map(([p, text, Icon]) =>
           !canNavigate(p, data) ? null : (
             <button
@@ -104,7 +105,7 @@ export function Navigation({ page, left, toggle }: NavigationProps) {
               </span>
               <span className="nav-text">{text}</span>
               {p === 'channels' && !!data.groupPending && (
-                <span className="review-count" aria-label="待审核" title="群写入申请">
+                <span className="review-count" aria-label={tr('待审核')} title={tr('群写入申请')}>
                   {data.groupPending}
                 </span>
               )}
@@ -120,23 +121,23 @@ export function Navigation({ page, left, toggle }: NavigationProps) {
             }}
           >
             <Server size={17} />
-            运行设备
+            {tr('运行设备')}
           </button>
         )}
       </div>
       <div className="mast-tools">
         {data.runtime && !data.demo && me.role === 'admin' && me.id === 'admin' && <TaskNotices />}
         {data.demo && (
-          <button className="demo-tag" title="演示环境说明" onClick={() => open({ type: 'account' })}>
-            演示<span>环境</span>
+          <button className="demo-tag" title={tr('演示环境说明')} onClick={() => open({ type: 'account' })}>
+            {tr('演示')}
           </button>
         )}
         {development(me) && (
           <button
             className="machines"
-            title="运行设备"
-            aria-label="运行设备"
-            data-hint={'运行设备 · ' + connection}
+            title={tr('运行设备')}
+            aria-label={tr('运行设备')}
+            data-hint={tr('运行设备 · ') + connection}
             onClick={() => open({ type: 'workers' })}
           >
             <Server size={16} />
@@ -146,8 +147,8 @@ export function Navigation({ page, left, toggle }: NavigationProps) {
         )}
         <button
           className="preferences-open"
-          aria-label="设置中心"
-          data-hint="设置中心"
+          aria-label={tr('设置中心')}
+          data-hint={tr('设置中心')}
           aria-haspopup="dialog"
           onClick={() => {
             setMenu(false)
@@ -158,20 +159,20 @@ export function Navigation({ page, left, toggle }: NavigationProps) {
         </button>
         <button
           className="profile"
-          title="个人账号"
-          aria-label="个人账号"
-          data-hint={'个人账号 · ' + me.name}
+          title={tr('个人账号')}
+          aria-label={tr('个人账号')}
+          data-hint={tr('个人账号 · ') + accountName(me)}
           onClick={() => open({ type: 'account' })}
         >
-          <i>{me.name[0]}</i>
-          <span>{me.name}</span>
+          <i>{accountName(me)[0]}</i>
+          <span>{accountName(me)}</span>
           <ChevronsUpDown size={14} />
         </button>
       </div>
       {page === 'chat' && (
-        <button className="small-inbox" aria-label="切换会话" aria-expanded={left} onClick={toggle}>
+        <button className="small-inbox" aria-label={tr('切换会话')} aria-expanded={left} onClick={toggle}>
           <MessagesSquare size={18} />
-          会话
+          {tr('会话')}
         </button>
       )}
     </div>
@@ -180,7 +181,7 @@ export function Navigation({ page, left, toggle }: NavigationProps) {
 
 export function Reveal({ show }: { show: () => void }) {
   return (
-    <button className="icon reveal" title="展开会话列表" onClick={show}>
+    <button className="icon reveal" title={tr('展开会话列表')} onClick={show}>
       <PanelLeftOpen size={18} />
     </button>
   )

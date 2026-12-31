@@ -9,6 +9,7 @@ const browser = await chromium.launch({ channel: 'chrome' })
 try {
   const url = await f.app.listen({ host: '127.0.0.1', port: 0 })
   const context = await browser.newContext({
+    locale: 'zh-CN',
     serviceWorkers: 'block',
     viewport: { width: 1180, height: 840 },
   })

@@ -52,7 +52,7 @@ try {
   for (const agent of nativeAgents) {
     if (agents.length && !agents.includes(agent)) continue
     const model = process.env['EGRI_TEST_' + agent.toUpperCase() + '_MODEL']
-    const page = await browser.newPage({ viewport: { width: 1350, height: 820 } })
+    const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1350, height: 820 } })
     const issues: string[] = []
     page.on('dialog', (d) => {
       issues.push('unexpected confirmation')

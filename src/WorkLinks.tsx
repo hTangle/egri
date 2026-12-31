@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { PageState } from './PageState.tsx'
 import { WorkSteps, type Progress } from './WorkSteps.tsx'
 import { useState } from 'react'
@@ -30,20 +31,44 @@ type Link = Progress & {
   result?: string
 }
 const states: Record<string, string> = {
-  draft: '待本人提交',
-  queued: '已排队',
-  running: '开发中',
-  done: '待核对结果',
-  denied: '审批被拒绝',
-  interrupted: '已中断',
-  failed: '未完成',
-  removed: '已移除',
+  get draft() {
+    return tr('待本人提交')
+  },
+  get queued() {
+    return tr('已排队')
+  },
+  get running() {
+    return tr('开发中')
+  },
+  get done() {
+    return tr('待核对结果')
+  },
+  get denied() {
+    return tr('审批被拒绝')
+  },
+  get interrupted() {
+    return tr('已中断')
+  },
+  get failed() {
+    return tr('未完成')
+  },
+  get removed() {
+    return tr('已移除')
+  },
 }
 const approval: Record<string, string> = {
-  allowed: '允许',
-  rejected: '拒绝',
-  expired: '过期',
-  closed: '失效',
+  get allowed() {
+    return tr('允许')
+  },
+  get rejected() {
+    return tr('拒绝')
+  },
+  get expired() {
+    return tr('过期')
+  },
+  get closed() {
+    return tr('失效')
+  },
 }
 type Dispatch = {
   report?: string
@@ -84,46 +109,46 @@ export function PrivateResults({ source, initial = '' }: { source: string; initi
   }
   const status = (r: Dispatch) =>
     r.waiting?.length && r.state === 'running'
-      ? '等待 ' + r.waiting.join('、') + ' 完成'
+      ? tr('等待 ') + r.waiting.join('、') + tr(' 完成')
       : r.state === 'done'
         ? r.hasAnswer
-          ? '查看完整结果'
-          : '查看开发会话'
+          ? tr('查看完整结果')
+          : tr('查看开发会话')
         : r.state === 'running'
-          ? '分析中'
-          : (states[r.state] ?? '已结束')
+          ? tr('分析中')
+          : (states[r.state] ?? tr('已结束'))
   const progress = (r: Dispatch) =>
     r.total ? (
       <span className="analysis-count">
-        <progress max={r.total} value={r.completed} aria-label="已结束分工" /> {r.completed}/{r.total}{' '}
-        项已结束
+        <progress max={r.total} value={r.completed} aria-label={tr('已结束分工')} /> {r.completed}/{r.total}{' '}
+        {tr('项已结束')}
       </span>
     ) : null
   return (
     <section className="stack">
       <div className="between">
-        <strong>本人飞书派发</strong>
+        <strong>{tr('本人飞书派发')}</strong>
         <button className="link" type="button" onClick={reload}>
-          刷新
+          {tr('刷新')}
         </button>
       </div>
       {task && !initial && (
         <button type="button" className="link" onClick={() => choose('')}>
-          全部派发
+          {tr('全部派发')}
         </button>
       )}
       {error ? (
         <PageState kind="error" title={error} action={reload} />
       ) : !info ? (
-        <PageState title="正在读取派发…" />
+        <PageState title={tr('正在读取派发…')} />
       ) : !info.items.length ? (
-        <PageState kind="empty" title="暂无可查看的派发" />
+        <PageState kind="empty" title={tr('暂无可查看的派发')} />
       ) : (
         info.items.map((r) =>
           task ? (
             <div key={r.id} className="stack">
               <button className="link" type="button" onClick={() => selectRemote(r.target)}>
-                {r.title} · 打开开发会话
+                {r.title} {tr('· 打开开发会话')}
               </button>
               {r.batch && (
                 <>
@@ -132,20 +157,24 @@ export function PrivateResults({ source, initial = '' }: { source: string; initi
                     <strong>{status(r)}</strong>
                     {r.canStop && (
                       <button type="button" disabled={changing} onClick={() => control(r, 'stop')}>
-                        取消这项分析
+                        {tr('取消这项分析')}
                       </button>
                     )}
                     {r.canRetry && (
                       <button type="button" disabled={changing} onClick={() => control(r, 'retry')}>
-                        只重试这一项
+                        {tr('只重试这一项')}
                       </button>
                     )}
                   </div>
-                  {r.after?.length ? <small>复核 {r.after.join('、')} 的结论</small> : null}
-                  {r.canRetry && <small>重新核对本组快照，单独计量。结果仅在工作台更新。</small>}
+                  {r.after?.length ? (
+                    <small>
+                      {tr('复核')} {r.after.join('、')} {tr('的结论')}
+                    </small>
+                  ) : null}
+                  {r.canRetry && <small>{tr('重新核对本组快照，单独计量。结果仅在工作台更新。')}</small>}
                   {r.prior?.map((s, i) => (
                     <button key={s} type="button" className="link" onClick={() => selectRemote(s)}>
-                      查看第 {i + 1} 次尝试
+                      {tr('查看第')} {i + 1} {tr('次尝试')}
                     </button>
                   ))}
                 </>
@@ -153,7 +182,7 @@ export function PrivateResults({ source, initial = '' }: { source: string; initi
               {r.batch &&
                 (r.report ? (
                   <details open className="stack">
-                    <summary>并行分析汇总</summary>
+                    <summary>{tr('并行分析汇总')}</summary>
                     <pre
                       style={{
                         whiteSpace: 'pre-wrap',
@@ -166,11 +195,11 @@ export function PrivateResults({ source, initial = '' }: { source: string; initi
                     </pre>
                   </details>
                 ) : (
-                  <small>分工完成且权限有效时可查看汇总。</small>
+                  <small>{tr('分工完成且权限有效时可查看汇总。')}</small>
                 ))}
-              {r.batch && <strong>本项结果</strong>}
+              {r.batch && <strong>{tr('本项结果')}</strong>}
               {r.state === 'running' ? (
-                <small>打开开发会话可查看实时输出和工具调用。</small>
+                <small>{tr('打开开发会话可查看实时输出和工具调用。')}</small>
               ) : r.answer ? (
                 <pre
                   style={{
@@ -183,7 +212,7 @@ export function PrivateResults({ source, initial = '' }: { source: string; initi
                   {r.answer}
                 </pre>
               ) : (
-                <small>暂无可安全展示的完整答复，请在开发会话核对。</small>
+                <small>{tr('暂无可安全展示的完整答复，请在开发会话核对。')}</small>
               )}
             </div>
           ) : (
@@ -228,32 +257,32 @@ export function WorkLinks({
     <>
       <div className="between">
         {initial ? (
-          <small>任务交接 · 仅本人可见</small>
+          <small>{tr('任务交接 · 仅本人可见')}</small>
         ) : chosen ? (
           <button className="link" onClick={() => choose('')}>
-            返回任务列表
+            {tr('返回任务列表')}
           </button>
         ) : (
-          <small>仅本人可见 · 最近转交的任务在前</small>
+          <small>{tr('仅本人可见 · 最近转交的任务在前')}</small>
         )}
         {!chosen && (
           <button type="button" className="link" aria-pressed={pending} onClick={() => filter(!pending)}>
-            {pending ? '全部交接' : '仅看待办'}
+            {pending ? tr('全部交接') : tr('仅看待办')}
           </button>
         )}
         <button className="link" onClick={reload}>
-          刷新
+          {tr('刷新')}
         </button>
       </div>
       {error ? (
         <PageState kind="error" title={error} action={reload} />
       ) : !info ? (
-        <PageState title="正在读取交接记录…" />
+        <PageState title={tr('正在读取交接记录…')} />
       ) : !w ? (
-        <PageState kind="empty" title="暂无交接记录" />
+        <PageState kind="empty" title={tr('暂无交接记录')} />
       ) : !chosen ? (
         pending && !info.items.some((r) => !r.closed && r.state !== 'removed') ? (
-          <p>没有待回填的任务</p>
+          <p>{tr('没有待回填的任务')}</p>
         ) : (
           info.items
             .filter((r) => !pending || (!r.closed && r.state !== 'removed'))
@@ -265,23 +294,24 @@ export function WorkLinks({
                     {r.origin} → {r.targetTitle} · {new Date(r.created).toLocaleDateString()}
                   </p>
                 </span>
-                <span>{r.closed ? '已回填' : states[r.state]}</span>
+                <span>{r.closed ? tr('已回填') : states[r.state]}</span>
               </button>
             ))
         )
       ) : (
         <div className="stack">
           <strong>
-            {w.title} · {w.closed ? '已回填' : states[w.state]}
+            {w.title} · {w.closed ? tr('已回填') : states[w.state]}
           </strong>
           <div className="ops-controls">
             {w.source && (
               <button className="link" onClick={() => select(w.source!)}>
-                查看原咨询{w.answer ? ' #' + w.answer.slice(0, 8) : ''}
+                {tr('查看原咨询')}
+                {w.answer ? ' #' + w.answer.slice(0, 8) : ''}
               </button>
             )}
             <button className="link" onClick={() => selectRemote(w.target)}>
-              查看开发会话 · {w.targetTitle}
+              {tr('查看开发会话 ·')} {w.targetTitle}
             </button>
           </div>
           <WorkSteps
@@ -294,31 +324,35 @@ export function WorkLinks({
           />
           {w.turn && (
             <small>
-              轮次 #{w.turn.slice(0, 8)} ·{' '}
+              {tr('轮次 #')}
+              {w.turn.slice(0, 8)} ·{' '}
               {w.approvals.length
-                ? '审批 ' +
+                ? tr('审批 ') +
                   w.approvals
                     .map(
                       (a) =>
-                        (a.source?.startsWith('feishu') ? '飞书' : a.source === 'web' ? '网页' : '') +
-                        (a.result ? (approval[a.result] ?? '已关闭') : '等待中'),
+                        (a.source?.startsWith('feishu')
+                          ? tr('飞书')
+                          : a.source === 'web'
+                            ? tr('网页')
+                            : '') + (a.result ? (approval[a.result] ?? tr('已关闭')) : tr('等待中')),
                     )
                     .join('、')
-                : '没有人工审批'}
+                : tr('没有人工审批')}
             </small>
           )}
           {w.result && (
             <details>
-              <summary>查看本轮最后答复</summary>
+              <summary>{tr('查看本轮最后答复')}</summary>
               <pre>{w.result}</pre>
             </details>
           )}
           {w.automatic && w.returnedAt ? (
             <section className="task-goal">
-              <strong>已自动验证并回复原咨询</strong>
+              <strong>{tr('已自动验证并回复原咨询')}</strong>
               <p style={{ whiteSpace: 'pre-wrap' }}>{w.reply}</p>
               <button className="link" onClick={() => void copy(w.reply!)}>
-                复制回复
+                {tr('复制回复')}
               </button>
             </section>
           ) : (
@@ -333,7 +367,7 @@ export function WorkLinks({
                   const returnReply = button === 'return'
                   const close = button === 'close' || returnReply
                   if (button === 'pass' || button === 'fail') {
-                    if (!String(f.get('note') ?? '').trim()) return notify('请先填写核对结果')
+                    if (!String(f.get('note') ?? '').trim()) return notify(tr('请先填写核对结果'))
                     if (
                       await act('work', {
                         op: 'verdict',
@@ -350,13 +384,13 @@ export function WorkLinks({
                     return
                   }
                   if (returnReply && !String(f.get('reply') ?? '').trim())
-                    return notify('请先填写要回传的回复')
+                    return notify(tr('请先填写要回传的回复'))
                   if (
                     close &&
                     !confirm(
                       returnReply
-                        ? '确认将回复显示在本人原网页咨询，并将任务标为完成？不会发送到其他平台。'
-                        : '确认已核对本轮结果，并将关联的待办标为完成？',
+                        ? tr('确认将回复显示在本人原网页咨询，并将任务标为完成？不会发送到其他平台。')
+                        : tr('确认已核对本轮结果，并将关联的待办标为完成？'),
                     )
                   )
                     return
@@ -372,47 +406,55 @@ export function WorkLinks({
                     })
                   ) {
                     updated?.()
-                    notify(returnReply ? '回复已回传到原网页咨询' : close ? '已回填任务' : '已保存到本机')
+                    notify(
+                      returnReply
+                        ? tr('回复已回传到原网页咨询')
+                        : close
+                          ? tr('已回填任务')
+                          : tr('已保存到本机'),
+                    )
                     reload()
                   }
                 }}
               >
                 <label>
-                  核对结果
+                  {tr('核对结果')}
                   <textarea
                     name="note"
                     readOnly={!!w.returnedAt}
                     defaultValue={w.note}
                     maxLength={3000}
-                    placeholder="记录改动、验证结果或仍需跟进的事项"
+                    placeholder={tr('记录改动、验证结果或仍需跟进的事项')}
                   />
                 </label>
                 {!w.closed && w.stage === 'verify' && w.state === 'done' && (
                   <div className="ops-controls">
                     <button className="btn" name="pass">
-                      确认验证通过
+                      {tr('确认验证通过')}
                     </button>
                     <button className="btn" name="fail">
-                      验证未通过
+                      {tr('验证未通过')}
                     </button>
                   </div>
                 )}
                 <label>
-                  对外回复草稿
+                  {tr('对外回复草稿')}
                   <textarea
                     name="reply"
                     readOnly={!!w.returnedAt}
                     defaultValue={w.reply}
                     maxLength={6000}
-                    placeholder="仅填写可以对外分享的信息"
+                    placeholder={tr('仅填写可以对外分享的信息')}
                   />
                 </label>
                 <small>
                   {w.returnedAt
-                    ? '回复已回传，仅本人原网页咨询可见。'
+                    ? tr('回复已回传，仅本人原网页咨询可见。')
                     : w.canReturn && w.verification === 'passed' && !w.closed
-                      ? '空白回复已用核对结果预填，可编辑后回传。仅本人原网页咨询可见，不会外发或加入模型上下文。'
-                      : '结果和草稿仅保存在本机交接记录，不会自动发送给模型。'}
+                      ? tr(
+                          '空白回复已用核对结果预填，可编辑后回传。仅本人原网页咨询可见，不会外发或加入模型上下文。',
+                        )
+                      : tr('结果和草稿仅保存在本机交接记录，不会自动发送给模型。')}
                 </small>
                 <div className="ops-controls">
                   {w.writer && !w.returnedAt && (
@@ -425,12 +467,12 @@ export function WorkLinks({
                         const note = String(new FormData(form).get('note') ?? '').trim()
                         const reply = form.elements.namedItem('reply') as HTMLTextAreaElement
                         const prev = reply.value
-                        if (!note) return notify('请先填写可对外分享的核对结果')
+                        if (!note) return notify(tr('请先填写可对外分享的核对结果'))
                         if (
                           !confirm(
-                            '仅将核对结果交给 ' +
+                            tr('仅将核对结果交给 ') +
                               w.writer +
-                              ' 起草回复？将发起一次模型任务，替换当前回复草稿，不会直接发出。',
+                              tr(' 起草回复？将发起一次模型任务，替换当前回复草稿，不会直接发出。'),
                           )
                         )
                           return
@@ -448,22 +490,22 @@ export function WorkLinks({
                               reply.value !== prev ||
                               String(new FormData(form).get('note')).trim() !== note
                             )
-                              return notify('内容已更新，已保留手动修改')
+                              return notify(tr('内容已更新，已保留手动修改'))
                             reply.value = result.response
-                            notify('已起草，请核对后保存')
+                            notify(tr('已起草，请核对后保存'))
                           }
                         } finally {
                           write(false)
                         }
                       }}
                     >
-                      {writing ? '起草中…' : '用核对结果起草回复'}
+                      {writing ? tr('起草中…') : tr('用核对结果起草回复')}
                     </button>
                   )}
-                  {!w.returnedAt && <button className="btn">保存草稿</button>}
+                  {!w.returnedAt && <button className="btn">{tr('保存草稿')}</button>}
                   {!w.closed && w.canReturn && w.state === 'done' && w.verification === 'passed' && (
                     <button name="return" className="btn primary">
-                      回传原咨询并完成
+                      {tr('回传原咨询并完成')}
                     </button>
                   )}
                   {w.state === 'done' &&
@@ -474,7 +516,7 @@ export function WorkLinks({
                         name="close"
                         className={w.canReturn && w.verification === 'passed' ? 'btn' : 'btn primary'}
                       >
-                        回填并完成
+                        {tr('回填并完成')}
                       </button>
                     )}
                   <button
@@ -484,10 +526,10 @@ export function WorkLinks({
                       const f = new FormData(e.currentTarget.form!)
                       const reply = String(f.get('reply') || '').trim()
                       if (reply) void copy(reply)
-                      else notify('请先填写回复草稿')
+                      else notify(tr('请先填写回复草稿'))
                     }}
                   >
-                    复制回复
+                    {tr('复制回复')}
                   </button>
                 </div>
               </form>

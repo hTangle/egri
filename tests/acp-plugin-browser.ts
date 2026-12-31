@@ -27,7 +27,7 @@ let gateway: Awaited<ReturnType<typeof deviceModel>> | undefined
 try {
   const url = await app.listen({ host: '127.0.0.1', port: 0 })
   browser = await chromium.launch({ channel: 'chrome' })
-  const page = await browser.newPage({ viewport: { width: 1380, height: 910 } })
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1380, height: 910 } })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.name))
   page.setDefaultTimeout(8000)

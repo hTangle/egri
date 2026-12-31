@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { useEffect, useRef, useState } from 'react'
 import {
   Brain,
@@ -27,19 +28,38 @@ import { Dialog, Logo, useUI } from './ui.tsx'
 
 const modeOptions = ['edit', 'review'] as const
 const tips: Record<Effort, string> = {
-  default: '由 CLI 和模型决定',
-  none: '不启用推理',
-  minimal: '适合简单指令',
-  low: '小改动，优先速度',
-  medium: '兼顾速度和推理深度',
-  high: '复杂调试、多文件修改',
-  xhigh: '更深入地分析复杂任务',
-  max: '适合高难度问题',
-  ultra: '耗时和用量可能显著增加',
+  get default() {
+    return tr('由 CLI 和模型决定')
+  },
+  get none() {
+    return tr('不启用推理')
+  },
+  get minimal() {
+    return tr('适合简单指令')
+  },
+  get low() {
+    return tr('小改动，优先速度')
+  },
+  get medium() {
+    return tr('兼顾速度和推理深度')
+  },
+  get high() {
+    return tr('复杂调试、多文件修改')
+  },
+  get xhigh() {
+    return tr('更深入地分析复杂任务')
+  },
+  get max() {
+    return tr('适合高难度问题')
+  },
+  get ultra() {
+    return tr('耗时和用量可能显著增加')
+  },
 }
 function modeTip(agent: Agent, mode: SessionSettings['mode']) {
-  if (mode === 'review') return agent === 'codex' ? '在只读沙箱中分析代码' : '使用 Claude Code 计划模式'
-  return agent === 'codex' ? '允许修改工作区文件' : '自动接受 Claude Code 的文件编辑'
+  if (mode === 'review')
+    return agent === 'codex' ? tr('在只读沙箱中分析代码') : tr('使用 Claude Code 计划模式')
+  return agent === 'codex' ? tr('允许修改工作区文件') : tr('自动接受 Claude Code 的文件编辑')
 }
 function effortOptions(catalog: Catalog, agent: Agent, model: string): Effort[] {
   return ['default', ...levels(catalog, agent, model)]
@@ -71,7 +91,7 @@ export function SettingFields({ agent, value, change, custom: initialManual }: F
         catalog={{ models: choices }}
         selected={value.model}
         locked={false}
-        defaultLabel={'跟随 ' + agents[agent] + ' 默认模型'}
+        defaultLabel={tr('跟随 ') + agents[agent] + tr(' 默认模型')}
         source={agents[agent]}
         select={(id) => {
           setCustom(false)
@@ -86,31 +106,31 @@ export function SettingFields({ agent, value, change, custom: initialManual }: F
               changeModel('')
             }}
           >
-            {manual ? '使用默认模型' : '自定义模型 ID'}
+            {manual ? tr('使用默认模型') : tr('自定义模型 ID')}
           </button>
         }
       />
       {manual && (
         <label>
-          自定义模型 ID
+          {tr('自定义模型 ID')}
           <input
             required
             autoFocus
-            aria-label="自定义模型 ID"
+            aria-label={tr('自定义模型 ID')}
             value={value.model}
             maxLength={124}
             spellCheck={false}
-            placeholder="输入执行端支持的模型 ID"
+            placeholder={tr('输入执行端支持的模型 ID')}
             onChange={(e) => changeModel(e.target.value.trim())}
           />
           {value.model && !modelPattern.test(value.model) && (
-            <small className="invalid">请检查模型 ID，不能包含空格或命令参数。</small>
+            <small className="invalid">{tr('请检查模型 ID，不能包含空格或命令参数。')}</small>
           )}
         </label>
       )}
       <div className="setting-field">
-        <span>思考强度</span>
-        <div className="level-grid" role="group" aria-label="思考强度">
+        <span>{tr('思考强度')}</span>
+        <div className="level-grid" role="group" aria-label={tr('思考强度')}>
           {efforts.map((e) => (
             <button
               type="button"
@@ -119,15 +139,17 @@ export function SettingFields({ agent, value, change, custom: initialManual }: F
               onClick={() => change({ ...value, effort: e })}
               title={e + ' · ' + tips[e]}
             >
-              {effortNames[e]}
+              {tr(effortNames[e])}
             </button>
           ))}
         </div>
-        <small>{efforts.length === 1 ? '该模型或 CLI 暂不支持调整思考强度。' : tips[value.effort]}</small>
+        <small>
+          {efforts.length === 1 ? tr('该模型或 CLI 暂不支持调整思考强度。') : tips[value.effort]}
+        </small>
       </div>
       <div className="setting-field">
-        <span>工作模式</span>
-        <div className="level-grid" role="group" aria-label="工作模式">
+        <span>{tr('工作模式')}</span>
+        <div className="level-grid" role="group" aria-label={tr('工作模式')}>
           {modeOptions.map((m) => (
             <button
               type="button"
@@ -135,7 +157,7 @@ export function SettingFields({ agent, value, change, custom: initialManual }: F
               aria-pressed={value.mode === m}
               onClick={() => change({ ...value, mode: m })}
             >
-              {modeName(agent, m)}
+              {tr(modeName(agent, m))}
             </button>
           ))}
         </div>
@@ -147,20 +169,20 @@ export function SettingFields({ agent, value, change, custom: initialManual }: F
         aria-expanded={expanded}
         onClick={() => expand(!expanded)}
       >
-        {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}会话指令{' '}
-        <small>{value.instructions ? '已设置' : '可选'}</small>
+        {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+        {tr('会话指令')} <small>{value.instructions ? tr('已设置') : tr('可选')}</small>
       </button>
       {expanded && (
         <label>
           <textarea
-            aria-label="会话指令"
+            aria-label={tr('会话指令')}
             maxLength={4000}
             rows={3}
-            placeholder="例如，使用中文回复，每次修改后运行测试。"
+            placeholder={tr('例如，使用中文回复，每次修改后运行测试。')}
             value={value.instructions}
             onChange={(e) => change({ ...value, instructions: e.target.value })}
           />
-          <small>每次发送时附加到此会话的请求中。请勿填写密钥。</small>
+          <small>{tr('每次发送时附加到此会话的请求中。请勿填写密钥。')}</small>
         </label>
       )}
     </div>
@@ -176,7 +198,7 @@ export function SettingsDialog({ session: s, custom }: { session: Session; custo
   if (!s.agent) return null
   const conflict = JSON.stringify(initial) !== JSON.stringify(s.settings ?? defaults)
   return (
-    <Dialog title="会话设置">
+    <Dialog title={tr('会话设置')}>
       <form
         className="body stack"
         onSubmit={async (e) => {
@@ -188,7 +210,7 @@ export function SettingsDialog({ session: s, custom }: { session: Session; custo
           if (result) {
             rememberLaunch(data, 'worker', s.id)
             open(null)
-            notify('已保存，下一条消息生效')
+            notify(tr('已保存，下一条消息生效'))
           }
         }}
       >
@@ -200,11 +222,12 @@ export function SettingsDialog({ session: s, custom }: { session: Session; custo
         </div>
         <SettingFields key={resetCount} agent={s.agent} value={draft} change={change} custom={manual} />
         {conflict ? (
-          <p className="error">此会话已在其他端更新，请重新打开设置。</p>
+          <p className="error">{tr('此会话已在其他端更新，请重新打开设置。')}</p>
         ) : (
           <p className="muted">
-            {s.activeRun ? '当前任务继续使用原设置。' : ''}仅对当前会话的后续消息生效。
-            {data.demo ? '演示环境只模拟执行。' : '实际可用模型取决于执行端账号。'}
+            {s.activeRun ? tr('当前任务继续使用原设置。') : ''}
+            {tr('仅对当前会话的后续消息生效。')}
+            {data.demo ? tr('演示环境只模拟执行。') : tr('实际可用模型取决于执行端账号。')}
           </p>
         )}
         <div className="between session-footer">
@@ -218,13 +241,13 @@ export function SettingsDialog({ session: s, custom }: { session: Session; custo
             }}
           >
             <RotateCcw size={14} />
-            恢复默认
+            {tr('恢复默认')}
           </button>
           <button
             className="btn primary"
             disabled={saving || conflict || (!!draft.model && !modelPattern.test(draft.model))}
           >
-            保存设置
+            {tr('保存设置')}
           </button>
         </div>
       </form>
@@ -266,7 +289,7 @@ export function RunControls({
   }, [field])
   const options = data.models[agent] ?? fallback[agent]
   const efforts = effortOptions(data.models, agent, selected.model)
-  const title = { model: '选择模型', effort: '思考强度', mode: '工作模式' }
+  const title = { model: tr('选择模型'), effort: tr('思考强度'), mode: tr('工作模式') }
   const viewModel = modelName(agent, selected.model)
   function toggle(f: Field) {
     show(f === field ? undefined : f)
@@ -277,7 +300,7 @@ export function RunControls({
     const result = await act('update', { id: s.id, settings: patch })
     if (result) rememberLaunch(data, 'worker', s.id)
     setSaving(false)
-    if (result && s.activeRun) notify('已保存，当前任务不受影响')
+    if (result && s.activeRun) notify(tr('已保存，当前任务不受影响'))
   }
   function edit(custom = false) {
     show(undefined)
@@ -287,7 +310,7 @@ export function RunControls({
     <div ref={area} className="run-controls">
       <button
         className="run-model"
-        aria-label={'选择模型，当前 ' + viewModel}
+        aria-label={tr('选择模型，当前 ') + viewModel}
         aria-expanded={field === 'model'}
         title={title.model + ' · ' + viewModel}
         disabled={saving}
@@ -299,33 +322,33 @@ export function RunControls({
       </button>
       <button
         className="run-effort"
-        aria-label={'思考强度，当前 ' + effortNames[selected.effort]}
+        aria-label={tr('思考强度，当前 ') + tr(effortNames[selected.effort])}
         aria-expanded={field === 'effort'}
-        title="思考强度"
+        title={tr('思考强度')}
         disabled={saving}
         onClick={() => toggle('effort')}
       >
         <Brain size={15} />
-        <span className="effort-prefix">思考</span>
-        {effortNames[selected.effort]}
+        <span className="effort-prefix">{tr('思考')}</span>
+        {tr(effortNames[selected.effort])}
         <ChevronDown size={13} />
       </button>
       <button
         className="run-mode"
-        aria-label={'工作模式，当前 ' + modeName(agent, selected.mode)}
+        aria-label={tr('工作模式，当前 ') + tr(modeName(agent, selected.mode))}
         aria-expanded={field === 'mode'}
-        title={modeName(agent, selected.mode)}
+        title={tr(modeName(agent, selected.mode))}
         disabled={saving}
         onClick={() => toggle('mode')}
       >
         <ShieldCheck size={15} />
-        <span>{modeName(agent, selected.mode)}</span>
+        <span>{tr(modeName(agent, selected.mode))}</span>
         <ChevronDown size={13} />
       </button>
       <button
         className={'run-settings ' + (selected.instructions ? 'configured' : '')}
-        title="会话设置"
-        aria-label="会话设置"
+        title={tr('会话设置')}
+        aria-label={tr('会话设置')}
         disabled={saving}
         onClick={() => edit()}
       >
@@ -345,7 +368,7 @@ export function RunControls({
               source={agents[agent]}
               note={(id) =>
                 modelPatch(data.models, agent, selected, id).effort !== selected.effort
-                  ? '切换后使用默认思考强度'
+                  ? tr('切换后使用默认思考强度')
                   : undefined
               }
               select={(id) => apply(modelPatch(data.models, agent, selected, id))}
@@ -356,8 +379,8 @@ export function RunControls({
                 efforts.map((e) => (
                   <button key={e} aria-pressed={selected.effort === e} onClick={() => apply({ effort: e })}>
                     <span>
-                      {effortNames[e]} <em>{e !== 'default' ? e : ''}</em>
-                      <small>{efforts.length === 1 ? '该模型或 CLI 不支持手动设置' : tips[e]}</small>
+                      {tr(effortNames[e])} <em>{e !== 'default' ? e : ''}</em>
+                      <small>{efforts.length === 1 ? tr('该模型或 CLI 不支持手动设置') : tips[e]}</small>
                     </span>
                     {selected.effort === e && <Check size={16} />}
                   </button>
@@ -366,7 +389,7 @@ export function RunControls({
                 modeOptions.map((m) => (
                   <button key={m} aria-pressed={selected.mode === m} onClick={() => apply({ mode: m })}>
                     <span>
-                      {modeName(agent, m)}
+                      {tr(modeName(agent, m))}
                       <small>{modeTip(agent, m)}</small>
                     </span>
                     {selected.mode === m && <Check size={16} />}
@@ -378,12 +401,12 @@ export function RunControls({
             {field === 'model' && (
               <button onClick={() => edit(true)}>
                 <PenLine size={14} />
-                自定义模型 ID
+                {tr('自定义模型 ID')}
               </button>
             )}
             <button onClick={() => edit()}>
               <SlidersHorizontal size={14} />
-              会话设置
+              {tr('会话设置')}
             </button>
           </div>
         </div>

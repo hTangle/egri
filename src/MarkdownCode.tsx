@@ -1,3 +1,4 @@
+import { tr } from './i18n.ts'
 import { isValidElement, useRef, useState, type ReactNode } from 'react'
 import { Copy, WrapText } from 'lucide-react'
 import { useUI } from './ui.tsx'
@@ -12,19 +13,23 @@ export function MarkdownCode({ children }: { children?: ReactNode }) {
   return (
     <div className="code-sample">
       <div className="code-bar">
-        <span>{lang || '代码'}</span>
+        <span>{lang || tr('代码')}</span>
         <button
           type="button"
-          aria-label="代码自动换行"
+          aria-label={tr('代码自动换行')}
           aria-pressed={wrap}
-          title="自动换行"
+          title={tr('自动换行')}
           onClick={() => toggle(!wrap)}
         >
           <WrapText size={15} />
         </button>
-        <button type="button" aria-label="复制代码" onClick={() => copy(ref.current?.textContent ?? '')}>
+        <button
+          type="button"
+          aria-label={tr('复制代码')}
+          onClick={() => copy(ref.current?.textContent ?? '')}
+        >
           <Copy size={14} />
-          复制
+          {tr('复制')}
         </button>
       </div>
       <pre dir="ltr" ref={ref} data-wrap={wrap} tabIndex={0}>

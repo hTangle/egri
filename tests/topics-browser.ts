@@ -14,7 +14,7 @@ const url = await f.app.listen({ host: '127.0.0.1', port: 0 })
 const browser = await chromium.launch({
   channel: existsSync(chromium.executablePath()) ? undefined : 'chrome',
 })
-const page = await browser.newPage({ viewport: { width: 1340, height: 840 } })
+const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1340, height: 840 } })
 const errors: string[] = []
 page.on('pageerror', (e) => errors.push(e.name))
 page.setDefaultTimeout(12000)

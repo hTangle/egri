@@ -100,7 +100,7 @@ try {
       privateMemory: 'auto',
     })
     store.memory.add(id, 'admin', 'project', '流萤演练的代号是' + marker, 'manual')
-    const page = await browser.newPage()
+    const page = await browser.newPage({ locale: 'zh-CN' })
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.name))
     page.on('response', (response) => {
