@@ -2,7 +2,7 @@ import { dateLocale, tr } from '../i18n.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react'
 import type { TokenReport, TokenTotals } from '../../usage-stats.ts'
-import { dimensions, hit, metrics, number, percent, value, type Metric } from './metrics.ts'
+import { dimensions, seriesName, hit, metrics, number, percent, value, type Metric } from './metrics.ts'
 import { Split, type SplitProps } from './Trends.tsx'
 
 type Column = Metric | 'hit'
@@ -51,7 +51,7 @@ export function Ranking({ info, split, changeSplit }: SplitProps) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.name}>
-                <th scope="row">{split === 'source' ? tr(r.name) : r.name}</th>
+                <th scope="row">{seriesName(split, r.name)}</th>
                 {columns.map((c) => {
                   const n = get(r.total, c)
                   return <td key={c}>{n === null ? '—' : c === 'hit' ? percent(n) : number(n)}</td>

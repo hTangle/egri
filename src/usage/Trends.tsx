@@ -2,7 +2,7 @@ import { tr } from '../i18n.ts'
 import { useEffect, useState } from 'react'
 import { ChartColumn, ChartLine } from 'lucide-react'
 import type { TokenReport, UsageSplit, TokenSeries } from '../../usage-stats.ts'
-import { dimensions, metrics, number, palette, short, value, type Metric } from './metrics.ts'
+import { dimensions, seriesName, metrics, number, palette, short, value, type Metric } from './metrics.ts'
 
 export type SplitProps = { info: TokenReport; split: UsageSplit; changeSplit: (v: UsageSplit) => void }
 export function Split({ split, changeSplit }: Pick<SplitProps, 'split' | 'changeSplit'>) {
@@ -190,7 +190,7 @@ export function Trends({ info, split, changeSplit }: SplitProps) {
   const traces = info.groups[split]
     .map((row, i) => ({
       name: row.name,
-      label: split === 'source' ? tr(row.name) : row.name,
+      label: seriesName(split, row.name),
       color: palette[i % palette.length],
       amount: value(row.total, metric),
       counts: row.points.map((t) => value(t, metric)),

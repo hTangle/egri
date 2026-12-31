@@ -147,6 +147,29 @@ try {
       await p.screenshot({ path: process.env.EGRI_UI_PREVIEW + '/mobile.png' })
   }
   await btn('刷新统计').click()
+  // A model ID can look exactly like a UI label. Only translate system dimensions.
+  add.run('review', 'bot-test', '飞书私聊评审', 'model', '个人助手', at(0, 2), 10, 20, 0, 0)
+  add.run('recovery', 'dev', '压缩恢复', 'claude', '助手', at(0, 3), 10, 20, 0, 0)
+  await p.setViewportSize({ width: 1400, height: 1000 })
+  await btn('设置中心').click()
+  await p.locator('.language-picker select').selectOption('en')
+  await p.keyboard.press('Escape')
+  await p.reload()
+  await btn('Token usage').click()
+  await p.locator('.u-kpis').waitFor()
+  const checkSeries = async (label: string) => {
+    for (const section of ['.u-legend', '.u-details']) {
+      await p.locator(section).getByText(label, { exact: true }).first().waitFor()
+    }
+  }
+  await checkSeries('个人助手')
+  await trend.getByRole('button', { name: 'Agent', exact: true }).click()
+  await checkSeries('Personal assistant')
+  await checkSeries('Model API')
+  await trend.getByRole('button', { name: 'Source', exact: true }).click()
+  await checkSeries('Feishu private review')
+  await checkSeries('Compaction recovery')
+  assert.doesNotMatch(await p.locator('.usage-page').innerText(), /\p{Script=Han}/u)
   assert.deepEqual(errors, [])
   console.log('PASS Chrome · Token 统计 / 维度 / 趋势 / 热力图 / 范围 / 320–1400px')
 } finally {

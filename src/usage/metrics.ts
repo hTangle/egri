@@ -37,6 +37,12 @@ export const dimensions: Record<UsageSplit, string> = {
     return tr('入口')
   },
 }
+// Model IDs and plugin names are data, even when they match a dictionary entry.
+export function seriesName(split: UsageSplit, name: string) {
+  if (name === '未知' || split === 'source') return tr(name)
+  if (split === 'agent' && (name === '个人助手' || name === '模型接口')) return tr(name)
+  return name
+}
 export const scopes: Record<UsageScope, string> = {
   get all() {
     return tr('全部用量')
