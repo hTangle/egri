@@ -79,6 +79,7 @@ function TaskDetail({ r, reload }: { r: TaskRow; reload: () => void }) {
           </strong>
           <small>
             本轮已执行 {r.pulse.steps} 步
+            {!!r.pulse.background && ' · 后台运行中 ' + r.pulse.background + ' 项'}
             {r.pulse.tokens != null ? ' · 已上报 ' + r.pulse.tokens.toLocaleString() + ' tokens' : ''}
             {!!r.pulse.retries && ' · 压缩重试 ' + r.pulse.retries + ' 次'}
           </small>

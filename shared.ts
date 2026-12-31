@@ -1019,6 +1019,7 @@ export type Compaction = {
   reason?: string
 }
 export type RunProgress = {
+  background?: number
   phase:
     | 'starting'
     | 'waiting'
@@ -1030,6 +1031,7 @@ export type RunProgress = {
     | 'throttled'
     | 'compacting'
     | 'finishing'
+    | 'background'
   elapsedMs: number
   steps: number
 }

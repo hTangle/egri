@@ -52,6 +52,7 @@ export class Turn {
   steering = new Steering()
   private steps: Steps
   private started = Date.now()
+  private background = 0
   private phase: RunProgress['phase'] = 'starting'
   reportedPermission?: string
   private compactStarted?: number
@@ -86,7 +87,12 @@ export class Turn {
     return this.deadline?.remaining()
   }
   get progress(): RunProgress {
-    return { phase: this.phase, elapsedMs: Date.now() - this.started, steps: this.steps.size }
+    return {
+      ...(this.background ? { background: this.background } : {}),
+      phase: this.phase,
+      elapsedMs: Date.now() - this.started,
+      steps: this.steps.size,
+    }
   }
   get compaction() {
     if (!this.compactStatus || this.compactStarted === undefined) return this.compactStatus
@@ -179,6 +185,11 @@ export class Turn {
     permissionMode: (mode) => {
       if (this.stopped || this.reportedPermission === mode) return
       this.reportedPermission = mode
+      this.sink.event()
+    },
+    background: (count) => {
+      if (this.stopped || this.background === count) return
+      this.background = count
       this.sink.event()
     },
     phase: (phase) => {

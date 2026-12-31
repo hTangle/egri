@@ -1,3 +1,4 @@
+import type { Consultation } from './assistant-process.ts'
 import type { TimeoutSettings } from '../timeouts.ts'
 import { createHmac, randomBytes } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -21,6 +22,7 @@ export type Assistant = (
     readAccess?: ReadAccess
     onText?: (delta: string) => void
     cacheScope?: string
+    reuse?: Consultation
     schedule?: import('./runtime/schedule-tool.ts').ScheduleTool
   },
   signal: AbortSignal,
@@ -46,6 +48,7 @@ export function assistantSession(job: Parameters<Assistant>[0]) {
 // Only the authenticated owner's direct conversation can supply readAccess.
 export const personalAssistant: Assistant = async (job, signal, progress = () => {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'egri-assistant-'))
+  let retained = false
   const review = job.mrReview && !job.group
   const idleOnly = job.idleOnly && !review
   const timing = job.timing ?? assistantDefaults
@@ -80,6 +83,14 @@ export const personalAssistant: Assistant = async (job, signal, progress = () =>
             )
           : undefined,
       job.group ? undefined : job.onText,
+      !review && !job.images?.length && job.reuse && !!job.group === (job.reuse.mode === 'blank')
+        ? {
+            ...job.reuse,
+            retain: () => {
+              retained = true
+            },
+          }
+        : undefined,
     )
     if (job.group && job.nativeSkills && !job.nativeSkills.valid())
       return { error: '群技能授权已变化，已丢弃本轮结果。', usage: result.usage }
@@ -102,6 +113,6 @@ export const personalAssistant: Assistant = async (job, signal, progress = () =>
   } finally {
     timeout.abort()
     deadline.stop()
-    await rm(dir, { recursive: true, force: true })
+    if (!retained) await rm(dir, { recursive: true, force: true })
   }
 }

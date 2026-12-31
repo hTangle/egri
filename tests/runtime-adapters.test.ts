@@ -1077,3 +1077,57 @@ test('Codex resolves a skill in this project and only accepts the app-server pat
   ])
   d.turn.close()
 })
+
+test('Claude 后台任务在首个 result 后仍受跟踪，复核任务结束后接收原生后续回答', () => {
+  const d = driver('claude', 'native')
+  const system = (subtype: string, extra: Frame = {}) =>
+    d.receive({ type: 'system', subtype, session_id: 'native', ...extra })
+  system('init')
+  const task = { task_id: 'a', run_id: '2', task_type: 'local_agent', description: 'private data' }
+  system('background_tasks_changed', { tasks: [task] })
+  system('task_started', task)
+  system('task_progress', { ...task, usage: { tool_uses: 1 } })
+  system('task_notification', { ...task, run_id: 'z-previous', status: 'completed' })
+  assert.equal(d.turn.progress.background, 1)
+  d.receive({ type: 'result', subtype: 'success', result: '正在处理', usage: { output_tokens: 9 } })
+  assert.deepEqual(d.ends, [])
+  assert.equal(d.turn.progress.phase, 'background')
+  assert.equal(d.reusable?.(), undefined)
+  system('background_tasks_changed', { tasks: [] })
+  system('task_notification', { ...task, status: 'completed', summary: 'private data' })
+  assert.equal(d.turn.progress.background, undefined)
+  system('init')
+  d.receive({ type: 'result', subtype: 'success', result: '核对完成', usage: { output_tokens: 3 } })
+  const stats = d.written.at(-1)!
+  d.receive({
+    type: 'control_response',
+    response: { request_id: stats.request_id, subtype: 'success', response: {} },
+  })
+  assert.deepEqual(d.ends, [undefined])
+  assert.equal(d.turn.usage?.output, 12)
+  assert.equal(d.saved.filter((r) => r.step).at(-1)?.step?.status, 'completed')
+  assert.ok(d.saved.some((r) => r.text === '核对完成'))
+  assert.ok(!JSON.stringify(d.saved).includes('private data'))
+})
+
+test('Claude 前台任务进度不计作后台，转入后台、过期通知和任务快照分别处理', () => {
+  const d = driver('claude', 'test')
+  const emit = (subtype: string, fields: Frame = {}) =>
+    d.receive({ type: 'system', session_id: 'test', subtype, ...fields })
+  emit('init')
+  const task = { task_id: 'test-id', run_id: '01' }
+  emit('task_started', { ...task, is_backgrounded: false })
+  emit('task_progress', { ...task, usage: { tool_uses: 1 } })
+  assert.equal(d.turn.progress.background, undefined)
+  emit('task_updated', { ...task, patch: { is_backgrounded: true } })
+  assert.equal(d.turn.progress.background, 1)
+  emit('task_notification', { ...task, status: 'completed' })
+  emit('task_progress', task)
+  assert.equal(d.turn.progress.background, undefined)
+  emit('background_tasks_changed', { tasks: [{ ...task, run_id: '02' }, { task_id: 'second' }] })
+  emit('task_notification', { ...task, status: 'completed' })
+  assert.equal(d.turn.progress.background, 2)
+  emit('background_tasks_changed', { tasks: [] })
+  assert.equal(d.turn.progress.background, undefined)
+  d.turn.close()
+})

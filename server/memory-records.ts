@@ -202,7 +202,7 @@ export class MemoryRecords {
     return changes
   }
 
-  private resetHistory(bot: string, owner: string) {
+  resetHistory(bot: string, owner: string) {
     this.db
       .prepare(
         'INSERT OR REPLACE INTO memory_boundary(bot,owner,seq) VALUES(?,?,(SELECT coalesce(max(seq),0) FROM messages))',

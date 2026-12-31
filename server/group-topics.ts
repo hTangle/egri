@@ -12,6 +12,7 @@ import { discussionCandidate } from './assistant-retrieval.ts'
 import type { GroupLine } from './feishu-history.ts'
 import { credential } from './runtime/steps.ts'
 import { key } from './store.ts'
+import { groupConsultation } from './assistant-process.ts'
 import { chooseReply, parseEnvelope, plainAnswer, replyMode, type GroupResult } from './group-reply.ts'
 
 const system = [
@@ -259,6 +260,8 @@ export async function discuss({
           session: session ?? key(),
           agent: 'claude',
           group: true,
+          reuse:
+            !images && !material ? groupConsultation(hub.assistantPool, hub.store, bot.id, e) : undefined,
           idleOnly: true,
           timing: limits,
           ...(nativeSkills ? { nativeSkills } : {}),

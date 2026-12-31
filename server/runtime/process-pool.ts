@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { openScheduleMcp } from './schedule-mcp.ts'
+import type { openScheduleMcp } from './schedule-mcp.ts'
 import type { Prompt, WarmSession } from './protocol.ts'
 
 type Bridge = Awaited<ReturnType<typeof openScheduleMcp>>
@@ -77,13 +77,17 @@ export class ProcessLease {
   tool?: Prompt['schedule']
   timer?: NodeJS.Timeout
   tag = ''
+  cleanup?: () => Promise<void>
+  current?: () => boolean
   private stopping?: Promise<void>
   idle?: () => void
+  idleNotice?: (chunk: string) => boolean
   private discard = () => this.idle?.()
   private cancel?: () => void
   async prepare(p: Prompt) {
     this.tool = p.schedule
     if (!this.bridge && p.schedule && p.agent !== 'claude') {
+      const { openScheduleMcp } = await import('./schedule-mcp.ts')
       this.bridge = await openScheduleMcp({
         call: (args) => this.tool?.call(args) ?? { error: true, text: '当前没有有效轮次' },
         receipt: () => undefined,
@@ -94,7 +98,9 @@ export class ProcessLease {
     const child = (this.child = launch(file, args, cwd, env))
     child.stdout.setEncoding('utf8')
     // Listeners remain in place while idle. Unsolicited work must not reach another turn.
-    child.stdout.on('data', this.discard)
+    child.stdout.on('data', (chunk: string) => {
+      if (this.idle && !this.idleNotice?.(chunk)) this.discard()
+    })
     child.on('error', this.discard)
     child.stdin.on('error', this.discard)
     child.stdout.on('error', this.discard)
@@ -133,6 +139,7 @@ export class ProcessLease {
       })
     }
     await this.bridge?.close()
+    await this.cleanup?.()
   }
 }
 
@@ -162,18 +169,22 @@ export class ProcessPool {
     return this.slots.get(key)?.child?.pid
   }
   async take(key: string, file: string, p: Prompt, env: NodeJS.ProcessEnv) {
+    return this.takeTagged(key, fingerprint(file, p, env), p.nativeId)
+  }
+  async takeTagged(key: string, tag: string, id?: string) {
     await this.retiring.get(key)
-    const tag = fingerprint(file, p, env)
     const prior = this.slots.get(key)
     if (prior) {
       this.slots.delete(key)
       clearTimeout(prior.timer)
       prior.idle = undefined
+      prior.idleNotice = undefined
       const child = prior.child
       if (
         this.lifetime() > 0 &&
         prior.tag === tag &&
-        prior.warm?.id === p.nativeId &&
+        prior.warm?.id === id &&
+        (!prior.current || prior.current()) &&
         child?.stdin.writable &&
         child.exitCode === null &&
         child.signalCode === null
@@ -207,6 +218,11 @@ export class ProcessPool {
     this.slots.set(key, lease)
     if (this.slots.size > this.limit) void this.drop(this.slots.keys().next().value!)
     return true
+  }
+  prune() {
+    for (const [key, lease] of this.slots) {
+      if (!this.lifetime() || (lease.current && !lease.current())) void this.drop(key)
+    }
   }
   drop(key: string) {
     const lease = this.slots.get(key)

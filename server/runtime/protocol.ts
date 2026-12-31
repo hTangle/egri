@@ -78,6 +78,7 @@ export type Output = {
   recoverCompact?(): void
   // Activity without forwarding the underlying reasoning or incomplete tool arguments.
   activity?(): void
+  background?(count: number): void
   phase?(phase: RunProgress['phase']): void
   permissionMode?(mode: string): void
   steering?(sender?: Steer | 'tool'): void

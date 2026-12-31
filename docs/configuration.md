@@ -82,7 +82,7 @@ Set these variables in the launching shell or service manager. The native server
 | `EGRI_ENVIRONMENT_PLUGIN` | Off | Absolute path to a trusted [environment provider](integrations.md). |
 | `EGRI_DEVICE_MODEL` | Unset | Set on the executing host to enable [paired device tasks](multi-machine.md). |
 | `EGRI_GATEWAY_PORT` | `3425` | Local gateway port for explicitly routed Codex and OpenCode requests on `127.0.0.1`. |
-| `EGRI_CLI_REUSE` | Enabled | Set to `0` to disable idle CLI reuse for eligible coding turns. |
+| `EGRI_CLI_REUSE` | Enabled | Set to `0` to disable idle CLI reuse for coding sessions and personal assistants, including empty group standbys. |
 
 For example, start a separate workspace with its own login and saved sessions.
 
@@ -91,6 +91,16 @@ EGRI_NATIVE_HOME="$HOME/.egri-lab" EGRI_NATIVE_PORT=43477 npm run egri
 ```
 
 Only one process can use a state directory at a time. Changing the port alone keeps the same state. A new state directory still uses the same operating system account and CLI credentials.
+
+### Personal assistant process lifetime
+
+The native workbench can keep up to four idle assistant processes, separate from coding sessions. Set idle process retention to zero in timeout settings to disable reuse. Idling never sends a keepalive prompt. A release drains idle processes without cancelling active work.
+
+A direct conversation can continue in memory only when the selected history matches the prior turns exactly. Egri compares the owner, channel, bot, conversation, permissions, effective model, prompt, task and memory projections, and staged skill definitions before sending the next message. Changed or deleted memories, withdrawn grants, and history filtering can force a fresh process. Tool calls, file attachments, scheduled work, project lookups and private reviews do not leave a reusable turn. The visible transcript remains available after permissions change. Revoking personal tools excludes earlier messages from subsequent history retrieval.
+
+Group requests never inherit a used conversation. An empty standby is scoped to the bot, group, topic and sender. It accepts its first user message only after current access checks. Unused standbys expire under the same idle policy.
+
+Egri tracks background work reported by Claude Code through native task events. The current conversation and task center show the live count. Only the owner can query aggregate activity. Detached programs outside the agent protocol are not inventoried.
 
 ### Private configuration file
 

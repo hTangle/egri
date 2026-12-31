@@ -30,6 +30,7 @@ import { selectCodex } from './local-codex.ts'
 import { Runtime } from './runtime/manager.ts'
 import { localProjects } from './runtime/projects.ts'
 import { assistantModels } from './assistant-models.ts'
+import { ProcessPool } from './runtime/process-pool.ts'
 import { personalAssistant } from './assistant.ts'
 import { validBotModel } from './model-id.ts'
 import type { NativeAgent } from './runtime/protocol.ts'
@@ -120,6 +121,8 @@ const claude = files.claude
 if (claude) {
   hub.retrieval = new AssistantRetrieval()
   hub.personal = personalAssistant
+  if (process.env.EGRI_CLI_REUSE !== '0')
+    hub.assistantPool = new ProcessPool(() => store.timeouts.warmMinutes * 60000)
   hub.groupSkillHome = homedir()
   hub.personalRoots = workspace.roots
   hub.personalMemory = true
@@ -171,6 +174,8 @@ if (process.platform === 'linux' && existsSync(join(root, 'release.json'))) {
       runtime.publishingBlocked() ||
       Object.keys(blockers(store.db)).length > 0,
     close,
-    () => runtime.drainIdleProcesses(),
+    async () => {
+      await Promise.all([runtime.drainIdleProcesses(), hub.assistantPool?.drainIdle()])
+    },
   )
 }

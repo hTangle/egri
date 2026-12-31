@@ -12,6 +12,7 @@ export const phases: Record<RunProgress['phase'], string> = {
   retrying: '模型请求重试中',
   throttled: '模型限流，正在重试',
   compacting: '正在压缩上下文',
+  background: '等待后台任务结束',
   finishing: '正在汇总用量',
 }
 
@@ -101,6 +102,7 @@ export function LiveProgress({ progress }: { progress: RunProgress }) {
   return (
     <span className="run-progress">
       {phase !== 'compacting' && <span role="status">{phases[phase]}</span>}
+      {!!progress.background && <span>后台运行中 {progress.background} 项</span>}
       <span>本轮 {duration(elapsed)}</span>
       <span>{steps ? steps + ' 个工具步骤' : '暂无工具调用记录'}</span>
     </span>

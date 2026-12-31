@@ -38,7 +38,7 @@ for await(const line of createInterface({input:process.stdin})){
    started=true
    const text=row.message.content
    if(text==='cancel')continue
-   if(text==='background')send({session_id,type:'system',subtype:'task_started',task_id:'t'})
+   if(text==='background')send({session_id,type:'system',subtype:'task_started',task_id:'t',is_backgrounded:true})
    send({session_id,type:'result',subtype:'success',result:'ok',is_error:text==='error'})
  }
 }`,
@@ -48,7 +48,10 @@ for await(const line of createInterface({input:process.stdin})){
   const ids = new Map<string, string>()
   const run = async (key: string, p: Partial<Prompt> = {}) => {
     const turn = new Turn({ native: (id) => ids.set(key, id), event() {}, save() {} })
-    const timer = setTimeout(() => turn.abort(), p.text === 'cancel' ? 100 : 4000)
+    const timer = setTimeout(
+      () => turn.abort(),
+      p.text === 'cancel' || p.text === 'background' ? 350 : 4000,
+    )
     try {
       return await pooled(pool, key, () => turn.canRecover)(
         file,
@@ -111,7 +114,7 @@ test('异常、中止、后台任务和空闲超时不保留 CLI', async (t) => 
   assert(!pool.idlePid('a'))
   for (const text of ['background', 'error', 'cancel']) {
     const err = await run('a', { text })
-    if (text !== 'background') assert(err)
+    assert(err)
     assert(!pool.idlePid('a'))
   }
 })

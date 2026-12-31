@@ -190,7 +190,11 @@ const op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('index') }),
   z.strictObject({ op: z.literal('documentSessions'), path: z.string().refine(legacyDocument) }),
   z.strictObject({ op: z.literal('chooseProject') }),
-  z.strictObject({ op: z.literal('removeProject'), directory: z.string().min(1).max(4096), confirm: z.literal(true) }),
+  z.strictObject({
+    op: z.literal('removeProject'),
+    directory: z.string().min(1).max(4096),
+    confirm: z.literal(true),
+  }),
   z.strictObject({ op: z.literal('addProject'), directory: z.string().min(1).max(4096) }),
   z.strictObject({ op: z.literal('agents'), id: z.literal('local') }),
   z.strictObject({ op: z.literal('nativeHistory'), ...source }),
@@ -396,6 +400,16 @@ export class Runtime {
     if (latest?.job !== turn) return
     const { restart, completed, failed, uncertain, approvals, questions } = session.outcome
     return { restart, completed, failed, uncertain, approvals, questions }
+  }
+  activeCounts() {
+    let running = 0,
+      background = 0
+    for (const { turn } of this.runs.values()) {
+      if (turn.stopped) continue
+      running++
+      background += turn.progress.background ?? 0
+    }
+    return { running, background }
   }
   taskPulse(id: string, turn: string) {
     const active = this.runs.get(id)
@@ -667,7 +681,11 @@ export class Runtime {
   private removeProject(directory: string) {
     this.available(directory)
     const remove = this.options.removeProject
-    ensure(remove && this.options.removableProjects?.().includes(directory), '项目已移除或由启动配置指定', 409)
+    ensure(
+      remove && this.options.removableProjects?.().includes(directory),
+      '项目已移除或由启动配置指定',
+      409,
+    )
     ensure(!this.channels?.dispatches?.pendingProject(directory), '请先处理项目的启动确认', 409)
     const sessions = this.sessions.all().filter((s) => s.directory === directory)
     const scheduled = new Set(

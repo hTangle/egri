@@ -1,3 +1,8 @@
+import { assistantTag, keepProcess, type Consultation } from './assistant-process.ts'
+import { ProcessLease } from './runtime/process-pool.ts'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { stageGroupSkills } from './group-skills.ts'
 import { ClaudeMeter, claudeUsage } from './runtime/usage.ts'
 import { installActions, skillPermission } from './assistant-skill-control.ts'
 import { assistantEnv } from './assistant-skills.ts'
@@ -274,6 +279,7 @@ export async function execute(
   onProgress?: () => void,
   access?: Reads | GroupAccess,
   onText?: (delta: string) => void,
+  reuse?: Consultation & { retain: () => void },
 ): Promise<Result> {
   const [bin, ...args] = command(job, bot, sessionId, access)
   const reads = bot === 'personal' && access && !('kind' in access) ? access : undefined
@@ -292,227 +298,355 @@ export async function execute(
     : reads
       ? assistantEnv(reads.skills.env, cliEnv())
       : cliEnv()
-  const child = spawn(bin, args, { cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
-  const result: Result = {}
-  let retries = 0
-  let connectionRetries = 0
-  let connectionFailed = false
-  const consulting = bot === 'personal' || bot === 'group'
-  let limited = false
-  let killTimer: NodeJS.Timeout | undefined
-  const close = new Promise<number | null>((resolve) => {
-    child.once('error', () => resolve(null))
-    child.once('close', (code) => resolve(code))
-  })
-  const stop = () => {
-    if (child.pid && !killTimer) {
-      try {
-        process.kill(-child.pid, 'SIGTERM')
-      } catch {}
-      killTimer = setTimeout(() => {
-        try {
-          process.kill(-child.pid!, 'SIGKILL')
-        } catch {}
-      }, 2000).unref()
-    }
-  }
-  signal.addEventListener('abort', stop, { once: true })
-  if (signal.aborted) stop()
-  child.stderr.resume()
-  child.stdin.on('error', () => {})
-  const instructions = !bot && job.settings?.instructions
-  const input = instructions ? '会话指令\n' + instructions + '\n\n本次请求\n' + job.prompt : job.prompt
-  const write = (frame: object) => {
-    if (child.stdin.writable) child.stdin.write(JSON.stringify(frame) + '\n')
-  }
-  if (reads || group) {
-    write({ type: 'control_request', request_id: 'egri-init', request: { subtype: 'initialize' } })
-    write({
-      type: 'user',
-      parent_tool_use_id: null,
-      message: { role: 'user', content: claudeContent(input, job.images) },
+  if (reuse && !args.includes('--input-format')) args.push('--input-format', 'stream-json')
+  const plugin = reads?.skills.directory ?? group?.directory
+  const projection = reuse && (await assistantTag(reuse, job, cwd, args, env, plugin))
+  const lease =
+    reuse && projection && (await reuse.pool.takeTagged(reuse.key, projection.tag, projection.history))
+  const borrowed = !!lease?.child
+  let retained = false
+  try {
+    if (signal.aborted || (reuse && !reuse.current())) return { error: '会话或授权已变化，请重新提问。' }
+    reads?.check()
+    if (group && !group.turn.valid()) throw Error('群技能授权已变化')
+    const child = lease
+      ? (lease.child ?? lease.launch(bin, args, cwd, env))
+      : spawn(bin, args, { cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    const result: Result = {}
+    let retries = 0
+    let connectionRetries = 0
+    let connectionFailed = false
+    const consulting = bot === 'personal' || bot === 'group'
+    let limited = false
+    let killTimer: NodeJS.Timeout | undefined
+    let resolve!: (code: number | null) => void
+    const close = new Promise<number | null>((done) => {
+      resolve = done
     })
-  } else
-    child.stdin.end(
-      bot && job.images?.length
-        ? JSON.stringify({
-            type: 'user',
-            parent_tool_use_id: null,
-            message: { role: 'user', content: claudeContent(input, job.images) },
-          }) + '\n'
-        : input,
-    )
-  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })
-  for await (const line of lines) {
-    try {
-      const event = JSON.parse(line)
-      if (meter && event.type === 'stream_event' && !event.parent_tool_use_id) {
-        const part = event.event
-        if (!dispatchEnded && part?.type === 'message_start') {
-          usageFinal = false
-          meter.start(part.message?.usage ?? {})
-        }
-        if (part?.type === 'message_delta') result.usage = meter.delta(part.usage ?? {})
-        if (part?.type === 'message_stop' || part?.type === 'message_delta') {
-          usageFinal = true
-          if (dispatchEnded) stop()
-        }
+    const failed = () => resolve(null)
+    const closed = (code: number | null) => resolve(code)
+    child.once('error', failed)
+    child.once('close', closed)
+    const stop = () => {
+      if (child.pid && !killTimer) {
+        try {
+          process.kill(-child.pid, 'SIGTERM')
+        } catch {}
+        killTimer = setTimeout(() => {
+          try {
+            process.kill(-child.pid!, 'SIGKILL')
+          } catch {}
+        }, 2000).unref()
       }
-      if (dispatchEnded) continue
-      if (
-        onText &&
-        event.type === 'stream_event' &&
-        !event.parent_tool_use_id &&
-        !event.parent_agent_id &&
-        !event.isSidechain &&
-        !event.isMeta &&
-        event.event?.type === 'content_block_delta' &&
-        event.event.delta?.type === 'text_delta' &&
-        typeof event.event.delta.text === 'string'
+    }
+    signal.addEventListener('abort', stop, { once: true })
+    if (signal.aborted) stop()
+    if (!lease) {
+      child.stderr?.resume()
+      child.stdin.on('error', () => {})
+    }
+    const instructions = !bot && job.settings?.instructions
+    const input =
+      borrowed && projection
+        ? projection.delta
+        : instructions
+          ? '会话指令\n' + instructions + '\n\n本次请求\n' + job.prompt
+          : job.prompt
+    const write = (frame: object) => {
+      if (child.stdin.writable) child.stdin.write(JSON.stringify(frame) + '\n')
+    }
+    if (reads || group || lease) {
+      if (!borrowed || reuse?.mode === 'blank')
+        write({ type: 'control_request', request_id: 'egri-init', request: { subtype: 'initialize' } })
+      write({
+        type: 'user',
+        parent_tool_use_id: null,
+        message: { role: 'user', content: claudeContent(input, job.images) },
+      })
+    } else
+      child.stdin.end(
+        bot && job.images?.length
+          ? JSON.stringify({
+              type: 'user',
+              parent_tool_use_id: null,
+              message: { role: 'user', content: claudeContent(input, job.images) },
+            }) + '\n'
+          : input,
       )
-        onText(event.event.delta.text)
-      // Renew only on work, never on retries, usage reports or transport heartbeats.
-      if (onProgress && event.type === 'stream_event' && event.event?.type === 'content_block_delta') {
-        const delta = event.event.delta
-        const value =
-          delta?.type === 'text_delta'
-            ? delta.text
-            : delta?.type === 'thinking_delta'
-              ? delta.thinking
-              : delta?.type === 'input_json_delta'
-                ? delta.partial_json
-                : undefined
-        if (typeof value === 'string' && value.trim()) onProgress()
-      }
-      if (
-        onProgress &&
-        !event.error &&
-        (event.type === 'assistant' || event.type === 'user') &&
-        Array.isArray(event.message?.content) &&
-        event.message.content.some((block: { type: string; text?: string; thinking?: string }) =>
-          event.type === 'user'
-            ? block.type === 'tool_result'
-            : block.type === 'tool_use' ||
-              (block.type === 'text' && block.text?.trim()) ||
-              (block.type === 'thinking' && block.thinking?.trim()),
+    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })
+    let safe = !!lease && reuse?.mode !== 'blank'
+    let initialized = borrowed
+    let complete = false
+    let received = 0,
+      processed = 0
+    if (lease) lines.on('line', () => received++)
+    for await (const line of lines) {
+      processed++
+      try {
+        const event = JSON.parse(line)
+        if (lease) {
+          if (sessionId && event.session_id && event.session_id !== sessionId) {
+            safe = false
+            stop()
+            break
+          }
+          if (event.type === 'system' && event.subtype === 'init') initialized = true
+          if (
+            event.error ||
+            event.type === 'control_request' ||
+            event.type === 'control_cancel_request' ||
+            event.type === 'user' ||
+            (event.type === 'system' &&
+              ['task_started', 'task_progress', 'background_tasks_changed', 'compact_boundary'].includes(
+                event.subtype,
+              ))
+          )
+            safe = false
+        }
+        if (meter && event.type === 'stream_event' && !event.parent_tool_use_id) {
+          const part = event.event
+          if (!dispatchEnded && part?.type === 'message_start') {
+            usageFinal = false
+            meter.start(part.message?.usage ?? {})
+          }
+          if (part?.type === 'message_delta') result.usage = meter.delta(part.usage ?? {})
+          if (part?.type === 'message_stop' || part?.type === 'message_delta') {
+            usageFinal = true
+            if (dispatchEnded) stop()
+          }
+        }
+        if (dispatchEnded) continue
+        if (
+          onText &&
+          event.type === 'stream_event' &&
+          !event.parent_tool_use_id &&
+          !event.parent_agent_id &&
+          !event.isSidechain &&
+          !event.isMeta &&
+          event.event?.type === 'content_block_delta' &&
+          event.event.delta?.type === 'text_delta' &&
+          typeof event.event.delta.text === 'string'
         )
-      )
-        onProgress()
-      if ((group || (reads && actions)) && event.type === 'control_request') {
-        const reply = group
-          ? groupSkillPermission(group.turn, event.request)
-          : await skillPermission(reads!, actions!, event.request)
-        // The validated selection is terminal. The hub issues the card and
-        // receipt; returning a Skill result would start another model round.
-        // A rejected MR-only choice is terminal too. Returning the denial
-        // to the CLI would spend another model request to reconsider it.
-        const selected = reply.behavior === 'allow' && dispatch?.selected?.()
-        if (selected || (dispatch && reads?.dispatchOnly && event.request?.subtype === 'can_use_tool')) {
-          dispatchEnded = selected ? 'selected' : 'invalid'
-          result.usage = meter?.delta({})
-          // Some gateways send zero placeholders, then the final counters
-          // just after can_use_tool. Drain only usage, never answer the tool.
-          if (usageFinal) stop()
-          else flushTimer = setTimeout(stop, 500).unref()
+          onText(event.event.delta.text)
+        // Renew only on work, never on retries, usage reports or transport heartbeats.
+        if (onProgress && event.type === 'stream_event' && event.event?.type === 'content_block_delta') {
+          const delta = event.event.delta
+          const value =
+            delta?.type === 'text_delta'
+              ? delta.text
+              : delta?.type === 'thinking_delta'
+                ? delta.thinking
+                : delta?.type === 'input_json_delta'
+                  ? delta.partial_json
+                  : undefined
+          if (typeof value === 'string' && value.trim()) onProgress()
+        }
+        if (
+          onProgress &&
+          !event.error &&
+          (event.type === 'assistant' || event.type === 'user') &&
+          Array.isArray(event.message?.content) &&
+          event.message.content.some((block: { type: string; text?: string; thinking?: string }) =>
+            event.type === 'user'
+              ? block.type === 'tool_result'
+              : block.type === 'tool_use' ||
+                (block.type === 'text' && block.text?.trim()) ||
+                (block.type === 'thinking' && block.thinking?.trim()),
+          )
+        )
+          onProgress()
+        if ((group || (reads && actions)) && event.type === 'control_request') {
+          const reply = group
+            ? groupSkillPermission(group.turn, event.request)
+            : await skillPermission(reads!, actions!, event.request)
+          // The validated selection is terminal. The hub issues the card and
+          // receipt; returning a Skill result would start another model round.
+          // A rejected MR-only choice is terminal too. Returning the denial
+          // to the CLI would spend another model request to reconsider it.
+          const selected = reply.behavior === 'allow' && dispatch?.selected?.()
+          if (selected || (dispatch && reads?.dispatchOnly && event.request?.subtype === 'can_use_tool')) {
+            dispatchEnded = selected ? 'selected' : 'invalid'
+            result.usage = meter?.delta({})
+            // Some gateways send zero placeholders, then the final counters
+            // just after can_use_tool. Drain only usage, never answer the tool.
+            if (usageFinal) stop()
+            else flushTimer = setTimeout(stop, 500).unref()
+            continue
+          }
+          write({
+            type: 'control_response',
+            response: { subtype: 'success', request_id: event.request_id, response: reply },
+          })
           continue
         }
-        write({
-          type: 'control_response',
-          response: { subtype: 'success', request_id: event.request_id, response: reply },
-        })
-        continue
-      }
-      if ((reads || group) && event.type === 'result') child.stdin.end()
-      // Claude Code backs off for minutes when the local model proxy is down.
-      // Keep HTTP retries inside the CLI. Only report explicit protocol signals.
-      if (consulting && event.type === 'system' && event.subtype === 'api_retry') {
-        retries++
-        const wasLimited = limited
-        limited = event.error_status === 429 || event.error === 'rate_limit'
-        if (limited) {
-          connectionRetries = 0
-          if (!wasLimited) progress(limitedModel)
-        } else if (
-          event.error_status === null &&
-          ['unknown', 'api_connection_error'].includes(event.error)
-        ) {
-          connectionRetries++
-          if (connectionRetries >= 4) {
-            connectionFailed = true
-            stop()
-          } else progress(retryingModel)
-        } else {
-          connectionRetries = 0
-          if (wasLimited) progress('正在等待模型响应')
-        }
-      }
-      if (consulting && event.type === 'assistant') limited = event.error === 'rate_limit'
-      if (consulting && event.type === 'result' && event.api_error_status != null)
-        limited = event.api_error_status === 429
-      if (event.type === 'thread.started') result.resume = event.thread_id
-      if (event.type === 'item.started') {
-        const title = (
-          {
-            command_execution: '正在执行命令',
-            file_change: '正在更新文件',
-            mcp_tool_call: '正在使用工具',
-          } as Record<string, string>
-        )[event.item.type]
-        if (title) progress(title)
-      }
-      if (event.type === 'item.completed' && event.item.type === 'agent_message')
-        result.answer = event.item.text
-      if (event.type === 'assistant') {
-        connectionRetries = 0
-        for (const block of event.message.content)
-          if (block.type === 'tool_use') {
-            const skill =
-              (reads || group) && block.name === 'Skill' && /^local:[\w-]+$/.test(block.input?.skill)
-            if (skill) actions?.find((a) => a.schema.name === block.input.skill.slice(6))?.attempted?.()
-            progress('调用 ' + String(skill ? 'Skill · ' + block.input.skill : block.name).slice(0, 100))
+        if (!lease && (reads || group) && event.type === 'result') child.stdin.end()
+        // Claude Code backs off for minutes when the local model proxy is down.
+        // Keep HTTP retries inside the CLI. Only report explicit protocol signals.
+        if (consulting && event.type === 'system' && event.subtype === 'api_retry') {
+          retries++
+          const wasLimited = limited
+          limited = event.error_status === 429 || event.error === 'rate_limit'
+          if (limited) {
+            connectionRetries = 0
+            if (!wasLimited) progress(limitedModel)
+          } else if (
+            event.error_status === null &&
+            ['unknown', 'api_connection_error'].includes(event.error)
+          ) {
+            connectionRetries++
+            if (connectionRetries >= 4) {
+              connectionFailed = true
+              stop()
+            } else progress(retryingModel)
+          } else {
+            connectionRetries = 0
+            if (wasLimited) progress('正在等待模型响应')
           }
-      }
-      if (event.type === 'result') {
-        if (bot && event.usage && typeof event.usage === 'object') {
-          result.usage = claudeUsage(event.usage)
-          if (retries) result.usage.retries = retries
-          if (typeof event.total_cost_usd === 'number' && event.total_cost_usd > 0)
-            result.usage.usd = event.total_cost_usd
         }
-        if (!event.is_error) {
-          result.answer = event.result
-          result.resume = event.session_id
+        if (consulting && event.type === 'assistant') limited = event.error === 'rate_limit'
+        if (consulting && event.type === 'result' && event.api_error_status != null)
+          limited = event.api_error_status === 429
+        if (event.type === 'thread.started') result.resume = event.thread_id
+        if (event.type === 'item.started') {
+          const title = (
+            {
+              command_execution: '正在执行命令',
+              file_change: '正在更新文件',
+              mcp_tool_call: '正在使用工具',
+            } as Record<string, string>
+          )[event.item.type]
+          if (title) progress(title)
         }
+        if (event.type === 'item.completed' && event.item.type === 'agent_message')
+          result.answer = event.item.text
+        if (event.type === 'assistant') {
+          connectionRetries = 0
+          for (const block of event.message.content)
+            if (block.type === 'tool_use') {
+              safe = false
+              const skill =
+                (reads || group) && block.name === 'Skill' && /^local:[\w-]+$/.test(block.input?.skill)
+              if (skill) actions?.find((a) => a.schema.name === block.input.skill.slice(6))?.attempted?.()
+              progress('调用 ' + String(skill ? 'Skill · ' + block.input.skill : block.name).slice(0, 100))
+            }
+        }
+        if (event.type === 'result') {
+          if (bot && event.usage && typeof event.usage === 'object') {
+            result.usage = claudeUsage(event.usage)
+            if (retries) result.usage.retries = retries
+            if (typeof event.total_cost_usd === 'number' && event.total_cost_usd > 0)
+              result.usage.usd = event.total_cost_usd
+          }
+          if (!event.is_error) {
+            result.answer = event.result
+            result.resume = event.session_id
+          }
+          if (lease) {
+            complete = true
+            if (
+              event.is_error ||
+              event.subtype !== 'success' ||
+              (sessionId && event.session_id !== sessionId) ||
+              received !== processed ||
+              lines.line ||
+              !initialized
+            )
+              safe = false
+            break
+          }
+        }
+      } catch {
+        safe = false
+        /* non-protocol output */
       }
-    } catch {
-      /* non-protocol output */
+    }
+    const code = complete ? 0 : await close
+    child.off('error', failed)
+    child.off('close', closed)
+    clearTimeout(flushTimer)
+    clearTimeout(killTimer)
+    signal.removeEventListener('abort', stop)
+    if (dispatchEnded && !result.usage?.input && !result.usage?.output) delete result.usage
+    if (retries && !result.usage) result.usage = { retries }
+    const partial = result.usage ? { usage: result.usage } : {}
+    if (dispatchEnded && !signal.aborted)
+      return dispatchEnded === 'selected'
+        ? { ...partial, answer: '已选择编程任务，等待审批。' }
+        : { ...partial, error: '未收到有效的评审分工，未启动任务或重试。' }
+    if (limited && (signal.aborted || code !== 0 || !result.answer))
+      return { ...partial, failure: 'limited', error: '模型服务限流，本轮未完成，请稍后重试。' }
+    if (signal.aborted) return { ...partial, error: '任务已取消或超时' }
+    if (connectionFailed)
+      return {
+        ...partial,
+        failure: 'connection',
+        error: 'Claude Code 多次无法连接模型服务，请检查本机代理、模型地址和网络后重试。',
+      }
+    if (!bot) {
+      result.branch = branch(cwd)
+      result.changes = changes(cwd)
+    }
+    if (code !== 0 || !result.answer)
+      result.error = bin + ' 执行失败，请检查模型授权、思考强度、登录状态、项目权限和 CLI 版本。'
+    const checked = bot ? failedToolReply(result) : result
+    if (lease && reuse && projection && complete && !checked.error && checked.answer && !signal.aborted) {
+      if (safe && !retries) {
+        const next = projection.next(checked.answer)
+        if (next && keepProcess(reuse, lease, cwd, next)) {
+          retained = true
+          if (!borrowed) reuse.retain()
+        }
+      } else if (reuse.mode === 'blank' && reuse.current() && (!group || group.turn.valid())) {
+        // Never send a prompt or copy the used process directory to a standby.
+        await prepareBlank(reuse, job, bin, args, plugin, group, projection.tag, signal)
+      }
+    }
+    return checked
+  } finally {
+    if (lease && !retained) await lease.stop(signal.aborted)
+  }
+}
+
+async function prepareBlank(
+  ctx: Consultation,
+  job: Job,
+  bin: string,
+  args: string[],
+  plugin: string | undefined,
+  group: GroupAccess | undefined,
+  tag: string,
+  signal: AbortSignal,
+) {
+  const lease = new ProcessLease()
+  let dir: string | undefined
+  let kept = false
+  try {
+    dir = await mkdtemp(join(tmpdir(), 'egri-assistant-'))
+    const fresh = group && (await stageGroupSkills(dir, group.turn))
+    const env = fresh ? groupEnv(fresh, cliEnv(), dir) : cliEnv()
+    const argv = args.map((v) => (v === plugin && fresh ? fresh.directory : v))
+    const check = await assistantTag(ctx, job, dir, argv, env, fresh?.directory)
+    if (check.tag !== tag || signal.aborted || !ctx.current()) return
+    lease.tag = tag
+    lease.launch(bin, argv, dir, env)
+    // The CLI can announce its UI before receiving any stdin. Only a blank
+    // standby may ignore this one standalone notification.
+    lease.idleNotice = (chunk) => {
+      if (!chunk.endsWith('\n')) return false
+      try {
+        const event = JSON.parse(chunk)
+        return event.type === 'system' && event.subtype === 'ui_invalidate'
+      } catch {
+        return false
+      }
+    }
+    kept = keepProcess(ctx, lease, dir, 'blank')
+  } catch {
+    // Failure to prestart must never discard a valid reply.
+  } finally {
+    if (!kept) {
+      await lease.stop()
+      if (dir) await rm(dir, { recursive: true, force: true })
     }
   }
-  const code = await close
-  clearTimeout(flushTimer)
-  clearTimeout(killTimer)
-  signal.removeEventListener('abort', stop)
-  if (dispatchEnded && !result.usage?.input && !result.usage?.output) delete result.usage
-  if (retries && !result.usage) result.usage = { retries }
-  const partial = result.usage ? { usage: result.usage } : {}
-  if (dispatchEnded && !signal.aborted)
-    return dispatchEnded === 'selected'
-      ? { ...partial, answer: '已选择编程任务，等待审批。' }
-      : { ...partial, error: '未收到有效的评审分工，未启动任务或重试。' }
-  if (limited && (signal.aborted || code !== 0 || !result.answer))
-    return { ...partial, failure: 'limited', error: '模型服务限流，本轮未完成，请稍后重试。' }
-  if (signal.aborted) return { ...partial, error: '任务已取消或超时' }
-  if (connectionFailed)
-    return {
-      ...partial,
-      failure: 'connection',
-      error: 'Claude Code 多次无法连接模型服务，请检查本机代理、模型地址和网络后重试。',
-    }
-  if (!bot) {
-    result.branch = branch(cwd)
-    result.changes = changes(cwd)
-  }
-  if (code !== 0 || !result.answer)
-    result.error = bin + ' 执行失败，请检查模型授权、思考强度、登录状态、项目权限和 CLI 版本。'
-  return bot ? failedToolReply(result) : result
 }

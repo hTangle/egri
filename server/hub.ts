@@ -1,3 +1,5 @@
+import { privateConsultation } from './assistant-process.ts'
+import type { ProcessPool } from './runtime/process-pool.ts'
 import {
   activityNames,
   brand,
@@ -299,6 +301,7 @@ export class Hub {
   store: Store
   demo: boolean
   model?: Model
+  assistantPool?: ProcessPool
   personal?: Assistant
   retrieval?: AssistantRetrieval
   groupSkillHome?: string
@@ -359,6 +362,7 @@ export class Hub {
     this.feedback.clear()
     for (const controller of this.controllers.values()) controller.abort()
     await Promise.allSettled([
+      this.assistantPool?.close(),
       this.sharing?.close(),
       this.groups.close(),
       ...this.answers.values(),
@@ -377,6 +381,7 @@ export class Hub {
     }
   }
   changed() {
+    this.assistantPool?.prune()
     this.revision = key()
     this.store.signalTasks()
   }
@@ -697,6 +702,16 @@ export class Hub {
     this.store.transaction(() => {
       this.store.bots.put(bot)
       if (old?.backend === 'personal') {
+        // Old tool answers must not re-enter through the ordinary history search
+        // after an administrator has withdrawn private read permissions.
+        if (
+          !bot.enabled ||
+          (old.privateTools !== false && bot.privateTools === false) ||
+          Object.entries(assistantTools(old)).some(
+            ([k, v]) => v && !assistantTools(bot)[k as keyof ReturnType<typeof assistantTools>],
+          )
+        )
+          this.store.memory.resetHistory(bot.id, 'admin')
         this.groups.cancel(
           bot.id,
           (chat) =>
@@ -1505,6 +1520,18 @@ export class Hub {
         : undefined
       const tracking =
         configKey && !material && this.native ? trackingForTurn(this.store, s, this) : undefined
+      const reuse =
+        bot.backend === 'personal' && !s.teamSources?.length && this.assistantPool
+          ? privateConsultation(
+              this.assistantPool,
+              this.store,
+              s,
+              question,
+              !!turn,
+              !!material,
+              this.personalRoots,
+            )
+          : undefined
       const context = historyForBot(this.store, s, this.personalRoots, tracking?.tasks)
       const { inputs, query, pictures } = context
       schedule = this.native?.botSchedules.forTurn(s, question?.body ?? query, controller.signal, event)
@@ -1629,6 +1656,7 @@ export class Hub {
                     readAccess: access,
                     id: job,
                     cacheScope: cacheScope(this, s, 'combined'),
+                    reuse,
                     images,
                   },
                   controller.signal,
@@ -1682,6 +1710,7 @@ export class Hub {
               system,
               schedule,
               cacheScope: cacheScope(this, s, 'answer'),
+              reuse,
               idleOnly,
               timeouts,
               timing: assistantLimits(bot),

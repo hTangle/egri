@@ -1,3 +1,4 @@
+import { BackgroundTasks } from './claude-background.ts'
 import { reviewPolicy } from './review-brief.ts'
 import { assistantOptions } from '../runner.ts'
 import { claudeContent } from '../vision.ts'
@@ -41,7 +42,7 @@ export const claude: Factory = (prompt, ch) => {
     })
     return 'await-replay'
   }
-  const statsId = randomUUID()
+  let statsId = ''
   let waiting: ReturnType<typeof setTimeout> | undefined
   let model = ''
   let initialModel = ''
@@ -65,7 +66,22 @@ export const claude: Factory = (prompt, ch) => {
   let block = -1
   let key = ''
   const activeTools = new Set<string>()
-  const background = new Set<string>()
+  const background = new BackgroundTasks(ch)
+  let held = false
+  let settled: NodeJS.Timeout | undefined
+  function finishUsage() {
+    held = false
+    ch.steering?.()
+    statsId = randomUUID()
+    ch.phase?.('finishing')
+    waiting = setTimeout(() => ch.done(), 1800)
+    waiting.unref()
+    ch.write({
+      type: 'control_request',
+      request_id: statsId,
+      request: { subtype: 'get_context_usage', detail: 'summary' },
+    })
+  }
   let uncertain = false
   function control(request: Frame) {
     ch.write({ type: 'control_request', request_id: randomUUID(), request })
@@ -192,6 +208,7 @@ export const claude: Factory = (prompt, ch) => {
       })
     },
     interrupt() {
+      clearTimeout(settled)
       clearGap()
       control({ subtype: 'interrupt' })
     },
@@ -219,6 +236,53 @@ export const claude: Factory = (prompt, ch) => {
         pending = undefined
         ack.settle('accepted')
         return
+      }
+      if (
+        row.type === 'system' &&
+        !row.isMeta &&
+        !row.isReplay &&
+        !row.isSidechain &&
+        (started || row.session_id === id) &&
+        [
+          'background_tasks_changed',
+          'task_started',
+          'task_updated',
+          'task_progress',
+          'task_notification',
+        ].includes(str(row.subtype))
+      ) {
+        if (row.subtype === 'task_started' && !str(row.task_id)) uncertain = true
+        background.receive(row)
+        if (background.size) {
+          clearTimeout(settled)
+          if (waiting) {
+            clearTimeout(waiting)
+            waiting = undefined
+            key = ''
+            content = false
+            message = ''
+            block = -1
+            held = true
+            ch.phase?.('background')
+          }
+        } else if (held) {
+          // Claude may start its own continuation after the last notification.
+          // Only allow settling when its live set is empty and no new turn started.
+          clearTimeout(settled)
+          settled = setTimeout(finishUsage, 1800).unref()
+        }
+        return
+      }
+      if (
+        held &&
+        ((row.type === 'system' && row.subtype === 'init') ||
+          row.type === 'assistant' ||
+          row.type === 'stream_event' ||
+          row.type === 'result' ||
+          row.type === 'control_request')
+      ) {
+        clearTimeout(settled)
+        held = false
       }
       if (waiting) {
         const response = obj(row.response)
@@ -252,11 +316,6 @@ export const claude: Factory = (prompt, ch) => {
                 : 'unknown',
           )
         }
-        if (row.subtype === 'task_started' || row.subtype === 'task_progress') {
-          if (str(row.task_id)) background.add(str(row.task_id))
-          else uncertain = true
-        }
-        if (row.subtype === 'task_notification') background.delete(str(row.task_id))
         compact.status(row)
         if (compact.running) clearGap()
       }
@@ -304,17 +363,20 @@ export const claude: Factory = (prompt, ch) => {
           block = -1
           return awaitNextTurn()
         }
-        ch.steering?.()
-        if (!row.usage) return ch.done()
-        // Summary uses existing API counters and local estimates. Avoid a new model request.
-        ch.phase?.('finishing')
-        waiting = setTimeout(() => ch.done(), 1800)
-        waiting.unref()
-        ch.write({
-          type: 'control_request',
-          request_id: statsId,
-          request: { subtype: 'get_context_usage', detail: 'summary' },
-        })
+        if (background.size) {
+          held = true
+          key = ''
+          content = false
+          message = ''
+          block = -1
+          ch.phase?.('background')
+          return
+        }
+        if (!row.usage) {
+          ch.steering?.()
+          return ch.done()
+        }
+        finishUsage()
         return
       }
       if (!started || row.isMeta || row.isCompactSummary || row.isReplay) return

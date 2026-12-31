@@ -35,7 +35,10 @@ const fields: Record<TimeoutKey, [string, string]> = {
   terminalMaxMinutes: ['终端最长使用时间', '限制单次写入授权的持续时间。填 0 取消总时限。'],
   disconnectSeconds: ['终端失联', '浏览器每 30 秒发送心跳。失联后回收终端，关闭面板仍会立即退出。'],
   readGrantMinutes: ['只读终端授权', '控制只读命令的访问时间。切换面板或关闭时提前撤销。'],
-  warmMinutes: ['空闲进程保留', '保留空闲的 Agent 进程可加快续接。填 0 关闭复用，不影响正在执行的任务。'],
+  warmMinutes: [
+    '空闲进程保留',
+    '适用于编程会话和个人助手。私聊仅续接可见历史一致的会话，群聊仅预热空白进程。填 0 关闭，不影响执行中的任务。',
+  ],
   scheduleGraceMinutes: [
     '定时任务补执行窗口',
     '错过计划时间后，超出窗口就跳过本次。延长窗口可能让迟到的任务执行。',

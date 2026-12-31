@@ -1,6 +1,6 @@
 import type { Bot, Member, Source } from '../shared.ts'
 import type { Hub } from './hub.ts'
-import type { Conversation, Store } from './store.ts'
+import type { Conversation } from './store.ts'
 import { isGroup } from './agent-memory.ts'
 import { ownerReviewRoute } from './code/private-review.ts'
 import { hash } from './store.ts'
@@ -16,7 +16,9 @@ function owner(user?: Member) {
 
 // Only project fixed categories. Never return a message, title, ID, path,
 // recipient, tool argument or model-provided status as part of the report.
-function report(store: Store, bot: Bot) {
+function report(hub: Hub, bot: Bot) {
+  const store = hub.store
+  const code = hub.native?.runtime.activeCounts()
   const rows = store.db
     .prepare(
       `
@@ -45,6 +47,9 @@ function report(store: Store, bot: Bot) {
   return [
     '管理员私密 · 最近 24 小时',
     '正在处理 ' + running + ' 项 · 待审核 ' + pending + ' 项',
+    ...(code && code.running
+      ? ['编程会话执行中 ' + code.running + ' 个 · 后台任务 ' + code.background + ' 项']
+      : []),
     ...(rows.length
       ? rows.map((r) => {
           const stamp = new Date(Number(r.stamp)).toLocaleTimeString('zh-CN', {
@@ -79,7 +84,7 @@ export function webActivity(hub: Hub, user: Member, s: Conversation) {
     !s.codeVersion &&
     !isGroup(s)
   )
-    return report(hub.store, bot)
+    return report(hub, bot)
 }
 
 // This is a direct, non-replayable response to a live event. In particular,
@@ -112,7 +117,7 @@ export async function privateActivity(hub: Hub, e: Source, live: () => boolean) 
     !port?.ownerReport
   )
     return
-  await port.ownerReport(user.ids.feishu, report(hub.store, bot))
+  await port.ownerReport(user.ids.feishu, report(hub, bot))
   return true
 }
 

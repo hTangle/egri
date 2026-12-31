@@ -9,7 +9,13 @@ import { join } from 'node:path'
 import { secret } from '../server/store.ts'
 
 // Fail closed even if the CLI tries to use a different helper model. No real API key reaches the project.
-export async function deviceModel(dir: string, agent: DeviceAgent, maxCalls = 14, timeoutMs = 50000) {
+export async function deviceModel(
+  dir: string,
+  agent: DeviceAgent,
+  maxCalls = 14,
+  timeoutMs = 50000,
+  inspect?: (body: string) => void,
+) {
   assert.equal(process.env.EGRI_R15_LIVE, 'deepseek-1214')
   const base = 'http://127.0.0.1:3425'
   const config =
@@ -50,6 +56,7 @@ export async function deviceModel(dir: string, agent: DeviceAgent, maxCalls = 14
         res.writeHead(429).end()
         return
       }
+      inspect?.(body)
       const n = calls
       if (body.includes('SETTLE-POLICY-V1')) firstPolicyCall ??= n
       const start = Date.now()
