@@ -1,14 +1,62 @@
+<h1 align="center">
+  <img src="public/egri.svg" width="42" height="42" align="absmiddle" alt="">
+  Egri
+</h1>
+
 <p align="center">
-  <img src="public/egri.svg" width="72" height="72" alt="Egri">
+  <strong>A self-hosted workspace for Claude Code, Codex, and OpenCode.</strong><br>
+  Run coding agents on your own machines. Review changes in your browser and approve commands from your phone.
 </p>
 
-# Egri
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#on-your-phone">Mobile</a> ·
+  <a href="#personal-assistant-and-feishu">Feishu</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#documentation">Docs</a> ·
+  <a href="https://github.com/hTangle/egri/releases">Releases</a>
+</p>
 
-**Egri is a self-hosted AI workspace for developers.** Investigate a teammate’s question in Feishu, hand the fix to a coding agent, and bring a verified answer back to the original conversation.
+![Egri shows the conversation about a missing day in a CSV export, the proposed regression test command, and the Git diff side by side.](docs/assets/egri-workspace.png)
 
-Run Egri on your computer or your own server. It uses the Claude Code, Codex, and OpenCode installations already configured on the machine where your code runs. Start with a single project and a browser. Connect your personal assistant, a Feishu bot, or additional development machines when you need them.
+**Why is the last day missing from the CSV?** In this example, Codex traces the bug to a midnight cutoff. You can inspect the patch in `range.ts` and decide whether to let the agent run the regression test.
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [Coding workspace](#coding-workspace) · [Personal assistant and Feishu](#personal-assistant-and-feishu) · [Task center](#task-center) · [Documentation](#documentation) · [License](#license)
+## On your phone
+
+Run Egri on a [development server](docs/configuration.md#run-on-a-development-server) your phone can reach. Open the same workspace in your mobile browser to approve a command, check which tasks need attention, or compare token usage across agents. Connect Feishu to receive questions and results in a private chat.
+
+<p align="center">
+  <a href="docs/assets/egri-approval-mobile.png"><img src="docs/assets/egri-approval-mobile.png" width="32%" alt="Approve or deny a single test command in the mobile conversation"></a>
+  <a href="docs/assets/egri-tasks-mobile.png"><img src="docs/assets/egri-tasks-mobile.png" width="32%" alt="Track pending, running, paused, and completed tasks in dark mode"></a>
+  <a href="docs/assets/egri-usage-mobile.png"><img src="docs/assets/egri-usage-mobile.png" width="32%" alt="Compare 30 days of token usage by agent and check the cache hit rate"></a>
+</p>
+
+*Screenshots show the running Egri web app with sample projects, conversations, and usage data. The interface is currently in Chinese.*
+
+## Quick start
+
+On macOS or Linux, install Node.js 24 or later, npm, and Git. To run coding tasks, install and sign in to Claude Code, Codex, or OpenCode under the same account that runs Egri. The personal assistant requires Claude Code.
+
+```bash
+git clone https://github.com/hTangle/egri.git
+cd egri
+npm ci --include=dev
+npm run egri
+```
+
+On macOS, you can use `bash start-egri.command` in the cloned directory to install dependencies and start Egri. The workspace builds on startup and creates its own configuration on first launch. Use `npm run setup` only for a [separate hub and workers](docs/server-setup.md).
+
+1. Open [http://127.0.0.1:43277](http://127.0.0.1:43277). Sign in with the `ADMIN_KEY` that Egri writes to `~/.egri-native/.env` on first launch.
+2. Create a session, choose a trusted project directory, and select an available agent. For a first run, you can use the separate playground directory.
+3. Try asking, “Read the project structure and tell me how to start the app and run the tests. Leave all files unchanged.” Expand the execution steps to see which files the agent read and what it found.
+
+**Just exploring?** After installing dependencies, replace `npm run egri` with `npm run build && npm run demo` and open [the demo](http://127.0.0.1:3000). It uses sample data in memory. You can explore it without signing in to an agent or connecting Feishu.
+
+### Where your work runs
+
+Egri listens on the loopback interface by default. Tasks can continue after you close the browser as long as the service and execution machine stay online. Egri stores sessions, configuration, and task records on the host. Model requests follow the selected CLI’s provider settings.
+
+When you connect another device, you can grant access per project to list sessions, read conversations, or run tasks.
 
 ## From a question to a verified fix
 
@@ -18,12 +66,6 @@ Run Egri on your computer or your own server. It uses the Claude Code, Codex, an
 2. **Request a fix.** In your own private web consultation, ask the personal assistant to fix the date range in a named project and test month and year boundaries. A clear request for one registered project starts development automatically. In your private Feishu chat, approve the launch first.
 3. **Handle decisions.** The task center shows development, verification, and any repairs. You can answer questions or approve individual tools when the agent needs your input.
 4. **Get the result.** The assistant checks the verification commands against the execution log. If a check fails, it can repair the change and test again. The verified result goes back to your original conversation. You decide what to share with the team.
-
-## Architecture
-
-![The web workspace and Feishu bot connect to one Egri service. Its personal assistant, agent runtime, and task center share SQLite. The runtime communicates with local coding agents or a paired device over SSH.](docs/assets/egri-architecture.png)
-
-In the default setup, one Node.js process coordinates the workspace. Coding agents run on the machine that holds the project. Pairing another device is optional, and you choose which projects it shares.
 
 ## Coding workspace
 
@@ -79,30 +121,11 @@ Track follow-ups, coding tasks, approvals, verification runs, and schedules in o
 - **Schedules.** Tell the assistant what to run and when in an authorized Feishu direct message or coding thread. Use the workspace to inspect past runs, pause a schedule, or cancel it.
 - **Token usage.** Explore input and output tokens, cache hit rates, and usage trends by time, model, agent, and message source. Egri flags incomplete usage reports and counts cached tokens only once.
 
-## Quick start
+## Architecture
 
-On macOS or Linux, install Node.js 24 or later, npm, and Git. To run coding tasks, install and sign in to Claude Code, Codex, or OpenCode under the same account that runs Egri. The personal assistant requires Claude Code.
+![The web workspace and Feishu bot connect to one Egri service. Its personal assistant, agent runtime, and task center share SQLite. The runtime communicates with local coding agents or a paired device over SSH.](docs/assets/egri-architecture.png)
 
-Run these commands from the project root.
-
-```bash
-npm ci --include=dev
-npm run egri
-```
-
-On macOS, `bash start-egri.command` handles both steps. The workspace builds on startup and creates its own configuration on first launch. Use `npm run setup` only for a [separate hub and workers](docs/server-setup.md).
-
-1. Open [http://127.0.0.1:43277](http://127.0.0.1:43277). Sign in with the `ADMIN_KEY` that Egri writes to `~/.egri-native/.env` on first launch.
-2. Create a session, choose a trusted project directory, and select an available agent. For a first run, you can use the separate playground directory.
-3. Try asking, “Read the project structure and tell me how to start the app and run the tests. Leave all files unchanged.” Expand the execution steps to see which files the agent read and what it found.
-
-**Just exploring?** After installing dependencies, run `npm run build && npm run demo` and open [the demo](http://127.0.0.1:3000). It uses sample data in memory. You can explore it without signing in to an agent or connecting Feishu.
-
-### Where your work runs
-
-Egri listens on the loopback interface by default. Tasks can continue after you close the browser as long as the service and execution machine stay online. Egri stores sessions, configuration, and task records on the host. Model requests follow the selected CLI’s provider settings.
-
-When you connect another device, you can grant access per project to list sessions, read conversations, or run tasks.
+In the default setup, one Node.js process coordinates the workspace. Coding agents run on the machine that holds the project. Pairing another device is optional, and you choose which projects it shares.
 
 ## Documentation
 
