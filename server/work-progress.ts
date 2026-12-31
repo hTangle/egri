@@ -53,7 +53,7 @@ export function workProgress(store: Store, w: Work) {
       .get(w.target, w.turn!)
       ? 'pending'
       : 'running'
-  else if (state !== 'done' || w.verification === 'failed') phase = 'blocked'
+  else if (state !== 'done' || w.blocker || w.verification === 'failed') phase = 'blocked'
   else if (w.verification === 'passed') phase = 'reply'
   else phase = w.stage === 'verify' ? 'confirm' : 'verify'
   const paused = !!(task?.paused ?? w.paused)
@@ -62,7 +62,14 @@ export function workProgress(store: Store, w: Work) {
     paused,
     rounds: rows,
     state,
-    step: nextStep[phase],
+    step:
+      w.automatic && phase === 'running'
+        ? w.stage === 'verify'
+          ? '正在核对改动并执行验证'
+          : w.previous?.length
+            ? '验证未通过，正在继续修复'
+            : '正在开发，完成后自动验证'
+        : nextStep[phase],
     at: last?.ended ?? last?.started ?? w.created,
   }
 }

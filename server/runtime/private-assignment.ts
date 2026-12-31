@@ -101,7 +101,7 @@ export function assignmentOptions(agents: NativeAgent[], mr = false) {
             : []),
         ]
       : [
-          '仅当本人本轮 question 或最后一条用户消息明确要求实际开发、修复、运行测试或交给编程 Agent 时，直接调用原生 Skill local:egri_dispatch 申请授权。args 传 JSON 字符串，必填 agent、project（数字）、task（fix 修复、feature 功能、test 测试、review 只读评审、other 其他开发）、reason。',
+          '仅当本人本轮 question 或最后一条用户消息明确要求实际开发、修复、运行测试或交给编程 Agent 时，直接调用原生 Skill local:egri_dispatch 申请授权。args 传 JSON 字符串，必填 agent、project（数字）、task（fix 修复、feature 功能、test 测试、review 只读评审、other 其他开发）、reason。实际修复或实现功能分别用 fix 或 feature，授权后会自动验证并按需继续修复。只运行一次命令或测试使用 other 或 test。',
           '本人要求评审本地项目的改动、分支或未提交代码（Code Review），且没有要求修改时，直接调用 local:egri_dispatch，task 必须是 review。所有候选都支持只读评审，绝不能用开发权限代替。',
           '本人要求对指定已登记项目做深入的只读源码分析、排查调用链或多角度分析时也可派发，task 填 analysis，只查看已提交 HEAD，不传 range，不执行项目。只读分析与 review 可使用 parallel。',
           '符合派发条件时，第一步就只调用一次 local:egri_dispatch，由编程 Agent 在批准后检查代码。不要预先用其他工具查仓库，不要同时调用其他 Skill。',

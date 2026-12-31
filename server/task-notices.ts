@@ -139,7 +139,11 @@ function project(hub: Hub, runtime: Runtime, user: Member, pushSince?: number) {
         [row, w.turn, phase, w.changedAt].join('/'),
         at,
         phase === 'blocked' ? 'failed' : phase === 'done' ? 'done' : 'attention',
-        r.issue ? r.issue + '，请核对结果' : checkpoints[phase as keyof typeof checkpoints],
+        w.automatic && w.closed && w.returnedAt
+          ? '已验证通过，已回复原咨询'
+          : r.issue
+            ? r.issue + '，请核对结果'
+            : checkpoints[phase as keyof typeof checkpoints],
         title,
         pushSince === undefined ? { row } : { row, target: w.target, turn: w.turn },
       )

@@ -18,6 +18,8 @@ export function WorkSteps({
     revision: string
     closed?: boolean
     title: string
+    automatic?: boolean
+    blocker?: string
     acceptance?: string
     note?: string
     reply?: string
@@ -85,6 +87,14 @@ export function WorkSteps({
           </button>
         )}
       </div>
+      {w.automatic && !w.closed && !w.blocker && (w.phase === 'running' || w.phase === 'pending') && (
+        <small>助手正在跟进，验证通过后会自动回复原咨询。需要授权时会提醒你。</small>
+      )}
+      {w.blocker && (
+        <div role="status" className="task-goal">
+          {w.blocker}
+        </div>
+      )}
       <small>{w.paused && !w.closed ? '仅暂停跟踪，不影响执行或审批。' : w.step}</small>
       {w.rounds.map((r, i) => {
         const previous = w.previous?.[i]

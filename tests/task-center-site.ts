@@ -20,6 +20,7 @@ import { appFor } from '../server/app.ts'
 import { deviceModel } from './device-model.ts'
 import assert from 'node:assert/strict'
 
+const automatic = process.argv.includes('--automatic')
 const live = process.argv.includes('--live')
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'egri-tasks-')))
 const dir = join(root, 'example')
@@ -40,6 +41,7 @@ try {
     process.env.TMPDIR = process.env.HOME
   }
   const hub = new Hub(store)
+  if (automatic) hub.personalRoots = [dir]
   hub.personalMemory = true
   hub.personal = live
     ? personalAssistant
@@ -100,7 +102,17 @@ try {
     const port = Number(process.env.EGRI_TEST_PORT ?? 0)
     const url = await app.listen({ host: '127.0.0.1', port })
     assert.ok(!process.stdout.isTTY, 'Please run task-center-browser instead')
-    console.log('READY ' + JSON.stringify({ id, source: s.id, another: another.id, token, url }))
+    console.log(
+      'READY ' +
+        JSON.stringify({
+          id,
+          source: s.id,
+          another: another.id,
+          token,
+          url,
+          directory: automatic ? dir : undefined,
+        }),
+    )
     const done = await new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => resolve(false), 240000)
       timer.unref()
@@ -119,7 +131,7 @@ try {
       assert.ok(!store.history(s.id).some((m) => m.body === work.reply))
       const usage = store.ledger.report('*').today
       assert.equal(usage.running, 0)
-      assert.equal(usage.n, live ? 5 : 6)
+      assert.equal(usage.n, automatic ? 3 : live ? 5 : 6)
       console.log(
         'Verified',
         usage.n,

@@ -15,7 +15,11 @@ const features = [
   ['bash', '只读 Bash', '只读沙箱可查询工作台项目，禁止联网、写入和登录远端。'],
   ['skills', '本机 Skills', '按需读取技能说明。运行随附脚本还需开启只读 Bash。'],
   ['environment', '环境查询', '仅本人在当条消息中提供唯一环境 ID 时，可查状态和日志。'],
-  ['dispatch', '编程派发与 MR 评审', '仅本人普通私聊。派发需单独授权，关闭后撤销未完成的派发。'],
+  [
+    'dispatch',
+    '编程派发与 MR 评审',
+    '本人网页点名项目并明确要求开发时自动启动，私聊保留首次授权。自动验证、修复并回传，仍按工具权限审批。',
+  ],
   ['schedules', '管理定时任务', '仅本人普通私聊。关闭后不能通过助手新建或修改，已有任务继续执行。'],
 ] as const
 
@@ -89,6 +93,7 @@ export function AssistantToolPanel({
           : host.environment === 'unavailable'
             ? '未安装环境技能'
             : undefined
+    if (key === 'dispatch' && host.agents.length) return host.dispatch ? undefined : '仅本人网页可用'
     if (platformIssue) return platformIssue
     if (!host.bound) return '未绑定本人账号'
     if (key === 'schedules') return host.schedules ? undefined : '定时服务不可用'

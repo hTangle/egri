@@ -1,3 +1,5 @@
+import type { Decision } from './development.ts'
+import { privateOutput } from '../bot-privacy.ts'
 import { AnalysisControl, identify } from './analysis-control.ts'
 import { adaptiveReview, cleanAnswer } from './cross-review.ts'
 import { analysisPlan, analysisSummary, type Batch, type Worker } from './parallel-analysis.ts'
@@ -481,6 +483,9 @@ export class PrivateDispatches {
                 (row.agent !== row.recommended ? '\n你已改选 ' + remoteAgents[row.agent] : ''),
               hint:
                 assignmentHint(row.agent, row.task) +
+                (row.task === 'fix' || row.task === 'feature'
+                  ? '\n本次授权包含同一项目内的开发、验证和必要修复，完成后回到本私聊。工具授权仍逐次核对。'
+                  : '') +
                 (row.agent === 'claude' && claudeEffort
                   ? '\n思考强度 · ' + (claudeEffort === 'high' ? '高' : '中')
                   : '') +
@@ -563,6 +568,13 @@ export class PrivateDispatches {
                     )
                 : undefined,
             agent: row.agent,
+            development:
+              row.task === 'fix' || row.task === 'feature'
+                ? {
+                    web: false,
+                    safe: (text: string) => !privateOutput(text, bot),
+                  }
+                : undefined,
             reviewRange: offer.range,
             reviewMrs: offer.pins,
             claudeEffort: offer.claudeEffort,
@@ -770,7 +782,7 @@ export class PrivateDispatches {
     card?.controller.abort(result)
   }
 
-  complete(session: string, result: string) {
+  complete(session: string, result: string, decision?: Decision) {
     const row = this.running.get(session)
     if (!row || this.closed || this.hub.outbox?.closed) return
     this.running.delete(session)
@@ -809,6 +821,16 @@ export class PrivateDispatches {
               '… 工作台 → 飞书消息记录 → 本次咨询 → 任务，查看完整结果。',
             )
           : status + '。结果为空或含敏感内容，请到工作台查看。'
+    }
+    if (decision) {
+      summary =
+        (decision.passed ? '已验证通过' : '需要处理') +
+        '\n\n' +
+        markdownExcerpt(
+          hideLocalPaths(decision.text, this.hub.personalRoots),
+          2400,
+          '… 请在工作台查看详情。',
+        )
     }
     this.finish(row, result, summary)
   }

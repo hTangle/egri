@@ -1,3 +1,4 @@
+import { Development, type DevelopmentHooks, type Decision } from './development.ts'
 import { gatewayProvider } from '../integration-plugins.ts'
 import { randomUUID } from 'node:crypto'
 import { workspace, consoleRead } from './workspace.ts'
@@ -62,6 +63,7 @@ import { hasDocument, inspectFiles, legacyDocument, previewDirectory } from './r
 
 import { ReviewBundle } from './review.ts'
 type PrivateTask = {
+  development?: DevelopmentHooks
   agent: NativeAgent
   directory: string
   model?: string
@@ -76,6 +78,7 @@ type PrivateTask = {
   ) => Pick<NonNullable<Prompt['reviewWork']>, 'snapshot' | 'inspect' | 'decisionInstruction'>
 }
 type Running = {
+  developmentGuard?: () => void
   id: string
   turn: Turn
   permission: string
@@ -84,6 +87,7 @@ type Running = {
   device?: string
 }
 type StartOptions = {
+  development?: Development
   device?: string
   documents?: ReturnType<typeof readUploads>
   delegated?: boolean
@@ -463,9 +467,19 @@ export class Runtime {
   approvals(id: string) {
     return this.runs.get(id)?.turn.approvals ?? []
   }
+  private recheckDevelopment(id: string) {
+    const active = this.runs.get(id)
+    try {
+      active?.developmentGuard?.()
+    } catch (error) {
+      active?.turn.abort('原任务授权或项目已变化，已停止执行')
+      throw error
+    }
+  }
   decideFromFeishu(id: string, request: string, allow: boolean, via: FeishuDecision) {
     const run = this.runs.get(id)?.turn
     ensure(!this.closing && run && !isAcpPlugin(this.session(id).agent), '审批已失效', 409)
+    if (allow) this.recheckDevelopment(id)
     run.decide(request, allow, via)
   }
   canAnswerFromFeishu(id: string) {
@@ -482,6 +496,7 @@ export class Runtime {
     ensure(run && this.canAnswerFromFeishu(id), '请在工作台核对此提问和话题权限', 409)
     const result = answerRequest.safeParse({ op: 'answer', id, request, answers })
     ensure(result.success, '请核对答案格式')
+    if (result.data.answers) this.recheckDevelopment(id)
     run.turn.answer(request, result.data.answers)
   }
   refresh(id: string) {
@@ -1244,11 +1259,13 @@ export class Runtime {
       ensure(!source, '请在工作台回答此问题', 403)
       ensure(run, '提问已失效', 409)
       authorize()
+      if (a.answers) this.recheckDevelopment(s.id)
       run.answer(a.request, a.answers)
     } else if (a.op === 'decide') {
       ensure(run, '审批已失效', 409)
       authorize()
       ensure(!source, '请通过已验证的审批入口操作', 403)
+      if (a.allow) this.recheckDevelopment(s.id)
       run.decide(a.request, a.allow, { source: 'web' })
     } else if (a.op === 'send') {
       ensure(s.active, '请先恢复会话', 409)
@@ -1614,9 +1631,15 @@ export class Runtime {
     }
     if (mr) s.mrReview = true
     if (gateway && task.agent === 'codex') s.codexGatewayModel = gateway
+    const development =
+      task.development && !task.review && !batch
+        ? new Development(task.development, task.text, task.directory)
+        : undefined
+    const web = development?.hooks.web
     this.start(s, target.file, task.text, {
-      source: 'feishu',
-      delegated: true,
+      source: web ? undefined : 'feishu',
+      delegated: !web,
+      development,
       reviewRange: task.reviewRange,
       reviewWork:
         batch || task.sourceOnly
@@ -1748,6 +1771,7 @@ export class Runtime {
     text: string,
     {
       documents,
+      development,
       source,
       delegated,
       device,
@@ -1786,7 +1810,7 @@ export class Runtime {
     this.available(s.directory)
     if (documents) ensure(!this.channels?.feishuAccess(s.id), '请先关闭话题同步', 409)
     if (reviewRevision) this.checkReview(id, reviewRevision)
-    const models = turnModels(s, text, !scheduled && !reviewRevision && !delegated)
+    const models = turnModels(s, text, !scheduled && !reviewRevision && !delegated && !development)
     const images = this.store.images.load(id, pictures)
     // Request a title with the next normal turn until a valid one arrives.
     // A native session can already exist when the first turn was interrupted.
@@ -1843,7 +1867,7 @@ export class Runtime {
       attention: () => this.refresh(id),
       timeouts: this.store.timeouts,
       compactModel: models.model,
-      stopOnDenial: delegated || !!device || s.plugin?.profile === 'pi',
+      stopOnDenial: delegated || !!development || !!device || s.plugin?.profile === 'pi',
       journal: this.journal.forTurn(id, question.id, source ?? 'web'),
       approvalScope: {
         agent: s.agent,
@@ -1927,6 +1951,7 @@ export class Runtime {
         model: models.model ?? '',
       })
       commitInbound?.()
+      development?.hooks.claim?.(id, question.id, development.stage, development.failed)
       if (scheduled) this.schedules.claim(scheduled, question.id)
       const refs = selection
         ? queuedWork
@@ -1945,7 +1970,14 @@ export class Runtime {
         scheduled: scheduled ? true : undefined,
       })
     })
-    const running: Running = { id: question.id, turn: run, permission, access, device }
+    const running: Running = {
+      developmentGuard: development ? guard : undefined,
+      id: question.id,
+      turn: run,
+      permission,
+      access,
+      device,
+    }
     if (s.plugin) {
       run.output.pluginStatus = (patch) => {
         const info = s.plugin
@@ -1991,6 +2023,7 @@ export class Runtime {
     // Waiting for a prerequisite is not model inactivity. Each preceding turn has its own deadline.
     if (!reviewWork?.dependencies) run.startDeadline()
     const reuse =
+      !development &&
       !s.plugin &&
       !device &&
       !scheduled &&
@@ -2057,13 +2090,13 @@ export class Runtime {
       runWithFiles,
       s,
       file,
-      prompt,
+      development?.prompt() ?? prompt,
       run,
       permission,
       question.id,
       device
         ? { ...models, privateTask: true, deviceTask: true }
-        : delegated
+        : delegated || development
           ? { ...models, privateTask: true, reviewRange, reviewMrs, reviewWork }
           : models,
       requestTitle,
@@ -2071,6 +2104,7 @@ export class Runtime {
       scheduled?.id,
       schedule,
       check,
+      development,
     ).catch(() => {
       this.channels?.finishTurn(id, false)
       console.error('本机运行结果未能保存，请检查存储空间和数据库')
@@ -2094,6 +2128,7 @@ export class Runtime {
     scheduleId?: string,
     schedule?: Prompt['schedule'],
     check?: () => void,
+    development?: Development,
   ) {
     let error: string | undefined
     let receivedTitle = false
@@ -2158,6 +2193,7 @@ export class Runtime {
       (models.manualCompact && run.compaction?.state !== 'completed'
         ? run.compaction?.reason || '未收到 Claude Code 的压缩成功确认，请核对原会话。'
         : undefined)
+    let state = 'interrupted'
     this.store.transaction(() => {
       const receipt = schedule?.receipt()
       if (receipt)
@@ -2192,7 +2228,8 @@ export class Runtime {
               : 'done'
       this.store.ledger.finish(turnId, result, usage, run.timedOut ? 'idle' : undefined)
       if (scheduleId) this.schedules.finish(scheduleId, turnId, result)
-      this.channels?.dispatches.complete(s.id, result)
+      state = result
+      if (!development) this.channels?.dispatches.complete(s.id, result)
       const prior = s.usage?.cumulative
       if (usage && usage.input !== undefined && usage.output !== undefined) {
         usage.cumulative = {
@@ -2210,6 +2247,67 @@ export class Runtime {
       })
     })
     this.channels?.finishTurn(s.id, !failure && !run.denied && !this.closing)
+    if (development) {
+      const web = development.hooks.web
+      let decision: Decision = {
+        passed: false,
+        text: state === 'denied' ? '工具未获授权，已停止。' : '执行未完成，请检查已有修改。',
+      }
+      if (state === 'done' && !this.closing && check) {
+        try {
+          check()
+          const live = this.session(s.id)
+          ensure(
+            live.active &&
+              !live.archived &&
+              !live.thinking &&
+              !this.runs.has(s.id) &&
+              live.agent === s.agent &&
+              live.model === s.model &&
+              live.nativeId === s.nativeId &&
+              live.directory === development.directory &&
+              live.permission === 'default' &&
+              !this.queue.get(s.id) &&
+              !this.store.reviewDrafts.get(s.id) &&
+              !this.channels?.links(s.id).length &&
+              !this.checking.has(s.id) &&
+              !this.closing,
+            '执行范围已变化',
+            409,
+          )
+          for (const other of this.runs.keys())
+            ensure(!overlaps(s.directory, this.session(other).directory), '项目已被占用', 409)
+          const evaluation = development.evaluate(this.store, s.id, turnId)
+          if ('next' in evaluation) {
+            development.stage = evaluation.next
+            development.failed = evaluation.failed
+            const { target } = this.access(live, check)
+            ensure(file === target.file, '执行器已变化', 409)
+            const next = development.stage === 'verify' ? '验证本次开发结果' : '按失败的验证结果继续修复'
+            this.start(live, file, next, {
+              development,
+              source: web ? undefined : 'feishu',
+              delegated: !web,
+              guard: check,
+            })
+            this.refresh(s.id)
+            return
+          }
+          decision = evaluation
+        } catch {
+          decision = { passed: false, text: '项目、额度或授权状态变化，未继续执行，请核对任务。' }
+        }
+      }
+      this.store.transaction(() => {
+        if (web) development.hooks.finish?.(s.id, turnId, decision)
+        else
+          this.channels?.dispatches.complete(
+            s.id,
+            decision.passed ? 'done' : state === 'done' ? 'failed' : state,
+            decision,
+          )
+      })
+    }
     this.refresh(s.id)
     this.advance(s.id)
   }

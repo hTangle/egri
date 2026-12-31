@@ -8,6 +8,8 @@ type Link = Progress & {
   writer?: string
   acceptance?: string
   canReturn?: boolean
+  automatic?: boolean
+  blocker?: string
   returnedAt?: number
   backend: string
   id: string
@@ -311,170 +313,186 @@ export function WorkLinks({
               <pre>{w.result}</pre>
             </details>
           )}
-          <form
-            key={w.revision}
-            className="stack"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              const f = new FormData(e.currentTarget)
-              const button = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('name')
-              const returnReply = button === 'return'
-              const close = button === 'close' || returnReply
-              if (button === 'pass' || button === 'fail') {
-                if (!String(f.get('note') ?? '').trim()) return notify('请先填写核对结果')
-                if (
-                  await act('work', {
-                    op: 'verdict',
-                    id: w.id,
-                    revision: w.revision,
-                    passed: button === 'pass',
-                    note: f.get('note'),
-                    reply: f.get('reply') || (button === 'pass' && w.canReturn ? f.get('note') : ''),
-                  })
-                ) {
-                  reload()
-                  updated?.()
-                }
-                return
-              }
-              if (returnReply && !String(f.get('reply') ?? '').trim()) return notify('请先填写要回传的回复')
-              if (
-                close &&
-                !confirm(
-                  returnReply
-                    ? '确认将回复显示在本人原网页咨询，并将任务标为完成？不会发送到其他平台。'
-                    : '确认已核对本轮结果，并将关联的待办标为完成？',
-                )
-              )
-                return
-              if (
-                await act('work', {
-                  op: 'save',
-                  id: w.id,
-                  revision: w.revision,
-                  note: f.get('note'),
-                  reply: f.get('reply'),
-                  close,
-                  returnReply,
-                })
-              ) {
-                updated?.()
-                notify(returnReply ? '回复已回传到原网页咨询' : close ? '已回填任务' : '已保存到本机')
-                reload()
-              }
-            }}
-          >
-            <label>
-              核对结果
-              <textarea
-                name="note"
-                readOnly={!!w.returnedAt}
-                defaultValue={w.note}
-                maxLength={3000}
-                placeholder="记录改动、验证结果或仍需跟进的事项"
-              />
-            </label>
-            {!w.closed && w.stage === 'verify' && w.state === 'done' && (
-              <div className="ops-controls">
-                <button className="btn" name="pass">
-                  确认验证通过
-                </button>
-                <button className="btn" name="fail">
-                  验证未通过
-                </button>
-              </div>
-            )}
-            <label>
-              对外回复草稿
-              <textarea
-                name="reply"
-                readOnly={!!w.returnedAt}
-                defaultValue={w.reply}
-                maxLength={6000}
-                placeholder="仅填写可以对外分享的信息"
-              />
-            </label>
-            <small>
-              {w.returnedAt
-                ? '回复已回传，仅本人原网页咨询可见。'
-                : w.canReturn && w.verification === 'passed' && !w.closed
-                  ? '空白回复已用核对结果预填，可编辑后回传。仅本人原网页咨询可见，不会外发或加入模型上下文。'
-                  : '结果和草稿仅保存在本机交接记录，不会自动发送给模型。'}
-            </small>
-            <div className="ops-controls">
-              {w.writer && !w.returnedAt && (
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={writing}
-                  onClick={async (e) => {
-                    const form = e.currentTarget.form!
-                    const note = String(new FormData(form).get('note') ?? '').trim()
-                    const reply = form.elements.namedItem('reply') as HTMLTextAreaElement
-                    const prev = reply.value
-                    if (!note) return notify('请先填写可对外分享的核对结果')
-                    if (
-                      !confirm(
-                        '仅将核对结果交给 ' +
-                          w.writer +
-                          ' 起草回复？将发起一次模型任务，替换当前回复草稿，不会直接发出。',
-                      )
-                    )
-                      return
-                    write(true)
-                    try {
-                      const result = await act('work-reply', {
-                        id: w.id,
-                        revision: w.revision,
-                        note,
-                        writer: w.writer,
-                        backend: w.backend,
-                      })
-                      if (result?.response && form.isConnected) {
-                        if (reply.value !== prev || String(new FormData(form).get('note')).trim() !== note)
-                          return notify('内容已更新，已保留手动修改')
-                        reply.value = result.response
-                        notify('已起草，请核对后保存')
-                      }
-                    } finally {
-                      write(false)
-                    }
-                  }}
-                >
-                  {writing ? '起草中…' : '用核对结果起草回复'}
-                </button>
-              )}
-              {!w.returnedAt && <button className="btn">保存草稿</button>}
-              {!w.closed && w.canReturn && w.state === 'done' && w.verification === 'passed' && (
-                <button name="return" className="btn primary">
-                  回传原咨询并完成
-                </button>
-              )}
-              {w.state === 'done' &&
-                !w.closed &&
-                ((w.stage !== 'verify' && !w.previous?.some((r) => r.stage === 'verify')) ||
-                  w.verification === 'passed') && (
-                  <button
-                    name="close"
-                    className={w.canReturn && w.verification === 'passed' ? 'btn' : 'btn primary'}
-                  >
-                    回填并完成
-                  </button>
-                )}
-              <button
-                type="button"
-                className="link"
-                onClick={(e) => {
-                  const f = new FormData(e.currentTarget.form!)
-                  const reply = String(f.get('reply') || '').trim()
-                  if (reply) void copy(reply)
-                  else notify('请先填写回复草稿')
-                }}
-              >
+          {w.automatic && w.returnedAt ? (
+            <section className="task-goal">
+              <strong>已自动验证并回复原咨询</strong>
+              <p style={{ whiteSpace: 'pre-wrap' }}>{w.reply}</p>
+              <button className="link" onClick={() => void copy(w.reply!)}>
                 复制回复
               </button>
-            </div>
-          </form>
+            </section>
+          ) : (
+            (!w.automatic || (w.state !== 'running' && !w.closed)) && (
+              <form
+                key={w.revision}
+                className="stack"
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  const f = new FormData(e.currentTarget)
+                  const button = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('name')
+                  const returnReply = button === 'return'
+                  const close = button === 'close' || returnReply
+                  if (button === 'pass' || button === 'fail') {
+                    if (!String(f.get('note') ?? '').trim()) return notify('请先填写核对结果')
+                    if (
+                      await act('work', {
+                        op: 'verdict',
+                        id: w.id,
+                        revision: w.revision,
+                        passed: button === 'pass',
+                        note: f.get('note'),
+                        reply: f.get('reply') || (button === 'pass' && w.canReturn ? f.get('note') : ''),
+                      })
+                    ) {
+                      reload()
+                      updated?.()
+                    }
+                    return
+                  }
+                  if (returnReply && !String(f.get('reply') ?? '').trim())
+                    return notify('请先填写要回传的回复')
+                  if (
+                    close &&
+                    !confirm(
+                      returnReply
+                        ? '确认将回复显示在本人原网页咨询，并将任务标为完成？不会发送到其他平台。'
+                        : '确认已核对本轮结果，并将关联的待办标为完成？',
+                    )
+                  )
+                    return
+                  if (
+                    await act('work', {
+                      op: 'save',
+                      id: w.id,
+                      revision: w.revision,
+                      note: f.get('note'),
+                      reply: f.get('reply'),
+                      close,
+                      returnReply,
+                    })
+                  ) {
+                    updated?.()
+                    notify(returnReply ? '回复已回传到原网页咨询' : close ? '已回填任务' : '已保存到本机')
+                    reload()
+                  }
+                }}
+              >
+                <label>
+                  核对结果
+                  <textarea
+                    name="note"
+                    readOnly={!!w.returnedAt}
+                    defaultValue={w.note}
+                    maxLength={3000}
+                    placeholder="记录改动、验证结果或仍需跟进的事项"
+                  />
+                </label>
+                {!w.closed && w.stage === 'verify' && w.state === 'done' && (
+                  <div className="ops-controls">
+                    <button className="btn" name="pass">
+                      确认验证通过
+                    </button>
+                    <button className="btn" name="fail">
+                      验证未通过
+                    </button>
+                  </div>
+                )}
+                <label>
+                  对外回复草稿
+                  <textarea
+                    name="reply"
+                    readOnly={!!w.returnedAt}
+                    defaultValue={w.reply}
+                    maxLength={6000}
+                    placeholder="仅填写可以对外分享的信息"
+                  />
+                </label>
+                <small>
+                  {w.returnedAt
+                    ? '回复已回传，仅本人原网页咨询可见。'
+                    : w.canReturn && w.verification === 'passed' && !w.closed
+                      ? '空白回复已用核对结果预填，可编辑后回传。仅本人原网页咨询可见，不会外发或加入模型上下文。'
+                      : '结果和草稿仅保存在本机交接记录，不会自动发送给模型。'}
+                </small>
+                <div className="ops-controls">
+                  {w.writer && !w.returnedAt && (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={writing}
+                      onClick={async (e) => {
+                        const form = e.currentTarget.form!
+                        const note = String(new FormData(form).get('note') ?? '').trim()
+                        const reply = form.elements.namedItem('reply') as HTMLTextAreaElement
+                        const prev = reply.value
+                        if (!note) return notify('请先填写可对外分享的核对结果')
+                        if (
+                          !confirm(
+                            '仅将核对结果交给 ' +
+                              w.writer +
+                              ' 起草回复？将发起一次模型任务，替换当前回复草稿，不会直接发出。',
+                          )
+                        )
+                          return
+                        write(true)
+                        try {
+                          const result = await act('work-reply', {
+                            id: w.id,
+                            revision: w.revision,
+                            note,
+                            writer: w.writer,
+                            backend: w.backend,
+                          })
+                          if (result?.response && form.isConnected) {
+                            if (
+                              reply.value !== prev ||
+                              String(new FormData(form).get('note')).trim() !== note
+                            )
+                              return notify('内容已更新，已保留手动修改')
+                            reply.value = result.response
+                            notify('已起草，请核对后保存')
+                          }
+                        } finally {
+                          write(false)
+                        }
+                      }}
+                    >
+                      {writing ? '起草中…' : '用核对结果起草回复'}
+                    </button>
+                  )}
+                  {!w.returnedAt && <button className="btn">保存草稿</button>}
+                  {!w.closed && w.canReturn && w.state === 'done' && w.verification === 'passed' && (
+                    <button name="return" className="btn primary">
+                      回传原咨询并完成
+                    </button>
+                  )}
+                  {w.state === 'done' &&
+                    !w.closed &&
+                    ((w.stage !== 'verify' && !w.previous?.some((r) => r.stage === 'verify')) ||
+                      w.verification === 'passed') && (
+                      <button
+                        name="close"
+                        className={w.canReturn && w.verification === 'passed' ? 'btn' : 'btn primary'}
+                      >
+                        回填并完成
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={(e) => {
+                      const f = new FormData(e.currentTarget.form!)
+                      const reply = String(f.get('reply') || '').trim()
+                      if (reply) void copy(reply)
+                      else notify('请先填写回复草稿')
+                    }}
+                  >
+                    复制回复
+                  </button>
+                </div>
+              </form>
+            )
+          )}
         </div>
       )}
     </>

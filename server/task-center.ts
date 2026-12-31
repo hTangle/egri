@@ -73,6 +73,7 @@ export function listTasks(
       title: task?.title ?? (w.group ? '群写入申请' : t.title),
       task: w.task,
       acceptance: task?.acceptance,
+      step: p.step,
       source: w.source,
       target: w.target,
       agent: t.agent,
@@ -80,7 +81,14 @@ export function listTasks(
       paused: !w.closed && p.paused,
       pulse: phase === 'running' && w.turn ? runtime.taskPulse(w.target, w.turn) : undefined,
       recovery: phase === 'blocked' && w.turn ? runtime.taskRecovery(w.target, w.turn) : undefined,
-      issue: w.verification === 'failed' ? '验证未通过' : w.turn ? p.rounds.at(-1)?.issue : undefined,
+      issue:
+        w.blocker && w.turn && !p.rounds.at(-1)?.issue
+          ? '需要你决定下一步'
+          : w.verification === 'failed'
+            ? '验证未通过'
+            : w.turn
+              ? p.rounds.at(-1)?.issue
+              : undefined,
       remembered: memoryFlag(hub, s, task),
       at: p.at,
       started: p.rounds.at(-1)?.started,

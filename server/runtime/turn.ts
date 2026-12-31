@@ -370,7 +370,9 @@ export class Turn {
           ? '本轮 Pi 任务'
           : this.sink.approvalScope?.entry === 'device'
             ? '跨设备任务'
-            : '私聊派发任务'
+            : this.sink.approvalScope?.entry === 'web'
+              ? '网页开发任务'
+              : '私聊派发任务'
         this.abort((expired ? '审批超时，已停止' : '工具请求被拒绝，已停止') + task)
       }
     }

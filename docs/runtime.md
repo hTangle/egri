@@ -14,9 +14,13 @@ Expand a turn’s execution steps to inspect individual tools. The heading stays
 
 ## Following a task
 
-In a private web consultation, ask the personal assistant to track a problem. It can capture an observable acceptance criterion from that same request. Open the tracking card and choose a development session. Review the draft and permissions before sending. The task center associates each development or verification turn with its own result, duration and reported token count.
+With coding dispatch enabled for the personal assistant, the workspace owner can ask for a fix or feature in a private web consultation. For example, “Fix the rounding error in the shop project. Check that a ten percent discount on 20 gives 18.” Name one registered, accessible project with a unique directory name in the current message. The assistant decides whether the request clearly asks for implementation. Only the owner's original request is passed as the goal. The agent starts with default tool permissions. A busy project, missing access, or ambiguous target prevents automatic launch.
 
-Check the verification result yourself. You can create a repair draft with your notes, or confirm success and review the reply. Returning a reply requires a successful verification turn, explicit confirmation and the original private, unsynced web consultation. Saving a local draft does not publish anything. The returned text stays on the handoff record, separate from model history. A change to source access or the destination link can hide the card.
+In the owner's private Feishu chat, approve the launch once. The approval covers subsequent verification and repair turns for the same request. Individual tool permissions and requests for a decision still apply. Group messages, other accounts, and scheduled tasks cannot start this workflow.
+
+Development and verification run as separate turns in the same coding session. Each turn uses model quota. The verifier names its actual test commands. Egri checks those commands and their recorded outcomes before closing the task. An unrelated failed diagnostic must be identified separately. An actionable failure can start another repair and verification cycle. Repeated failure evidence, missing verification, rejected tools, changed access, or interruption stop the cycle. Interrupted tasks do not restart on their own. Check the working directory for partial changes.
+
+A verified result returns to the originating conversation without a second confirmation. Web replies stay on the task record outside model history. No reply goes to the group that raised the issue. For manual control, ask only to track a problem. A tracked task can be handed off using a draft, with separate controls for verification and return.
 
 An unresolved handoff can trigger one additional workspace reminder after you mark it read. Changing the reminder interval clears pending follow-ups. Pausing tracking, moving to another phase or losing access suppresses obsolete reminders. On reconnect, the browser checks the current state again. Follow-ups never send an external message or run a model.
 

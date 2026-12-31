@@ -115,7 +115,7 @@ function config(hub: Hub, s: Conversation, web: boolean) {
             tools.bash && '只读 Bash',
             tools.skills && '技能',
             environmentPlugin && tools.environment && '环境查询',
-            !web && tools.dispatch && '编程派发与评审',
+            tools.dispatch && (web ? '编程派发与自动验证' : '编程派发与评审'),
             !web && tools.schedules && '定时任务管理',
           ]
             .filter(Boolean)
@@ -135,7 +135,7 @@ function config(hub: Hub, s: Conversation, web: boolean) {
       limits.groupLineChars +
       ' 字符，受群规则限制',
     'MCP　关闭',
-    '本机工具限本人直接咨询。Bash 沙箱不能写入或联网。环境只读查询需你在当条消息中提供唯一环境 ID。编程派发需另行审批。',
+    '本机工具限本人直接咨询。Bash 沙箱不能写入或联网。环境只读查询需你在当条消息中提供唯一环境 ID。网页明确指定项目的开发请求自动派发，私聊首次启动需批准。写入和命令仍受工具权限约束。',
     '代码引用只展示项目名、相对路径和已核实的行号。',
     '这里显示工作台的请求配置，实际供应商以网关路由为准。',
   ].join('\n')

@@ -171,7 +171,7 @@ export function registerWorkApi(
           id: w.id,
           title: task?.title ?? '咨询交接',
           phase: p.phase,
-          step: warning ? '长时间没有新进展，请查看任务' : p.step,
+          step: warning ? '长时间没有新进展，请查看任务' : (w.blocker ?? p.step),
           at: w.returnedAt ?? w.changedAt ?? p.at,
           response: w.closed && w.returnedAt ? w.reply : undefined,
         },
@@ -228,6 +228,8 @@ export function registerWorkApi(
                     !targets.get(w.target)!.archived &&
                     !targets.get(w.target)!.links.length &&
                     w.route === routeKey(targets.get(w.target)!),
+                  automatic: w.automatic,
+                  blocker: w.blocker,
                   returnedAt: w.returnedAt,
                   stage: w.stage ?? 'develop',
                   verification: w.verification,
@@ -516,6 +518,8 @@ export function registerWorkApi(
           previous,
           state: 'draft',
           stage: a.stage,
+          automatic: undefined,
+          blocker: undefined,
           turn: undefined,
           item: undefined,
           verification: undefined,
@@ -543,6 +547,8 @@ export function registerWorkApi(
         store.work.put({
           ...w,
           changedAt: Date.now(),
+          automatic: undefined,
+          blocker: undefined,
           verification: a.passed ? 'passed' : 'failed',
           note: a.note,
           reply: a.reply,

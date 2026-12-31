@@ -68,7 +68,7 @@ export class PrivateEgri {
   readonly botSchedules: PrivateSchedules
   readonly dispatches: PrivateDispatches
   private hub: Hub
-  private runtime: Runtime
+  readonly runtime: Runtime
   private saved: Records<Link>
   private active = new Map<string, Active>()
   private topics: Topics

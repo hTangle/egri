@@ -15,9 +15,9 @@ Run Egri on your computer or your own server. It uses the Claude Code, Codex, an
 > A teammate shares a screenshot in a group chat. “Why is the last day missing from the exported report?”
 
 1. **Investigate.** Your teammate mentions the bot. The assistant uses the screenshot, recent discussion, and code the group can access to trace the date filter. Follow the commit and line references to check the implementation.
-2. **Hand off the fix.** Turn the issue into a task and open it in a coding session. Review the working directory and instructions, then ask the agent to fix the date range and add tests for month and year boundaries.
-3. **Step away.** Enable Feishu sync for that session. The task keeps running on the original machine. From a private thread on your phone, you can clarify requirements, answer questions, and inspect commands before approving them.
-4. **Verify and reply.** Open the task, inspect the diff and test results, and start a verification run. Record whether the fix passed. The assistant can draft a reply from your findings. You decide what to send and when.
+2. **Request a fix.** In your own private web consultation, ask the personal assistant to fix the date range in a named project and test month and year boundaries. A clear request for one registered project starts development automatically. In your private Feishu chat, approve the launch first.
+3. **Handle decisions.** The task center shows development, verification, and any repairs. You can answer questions or approve individual tools when the agent needs your input.
+4. **Get the result.** The assistant checks the verification commands against the execution log. If a check fails, it can repair the change and test again. The verified result goes back to your original conversation. You decide what to share with the team.
 
 ## Architecture
 
@@ -71,7 +71,7 @@ Code access in group chats is read-only. Pin a repository to a commit or follow 
 Track follow-ups, coding tasks, approvals, verification runs, and schedules in one place. Filter by status, source, or keyword, then open a task to return to its original conversation.
 
 - **Task tracking.** Ask the assistant to remember a task and check its progress from another conversation. Pausing tracking leaves the underlying work running.
-- **Verification and replies.** Carry the acceptance criteria into a development draft. Inspect the result, start a separate verification turn, then confirm the outcome. A failed check can become a repair draft. Send a reviewed reply back to the original private web consultation without copying the development transcript.
+- **Verification and replies.** With development dispatch enabled, the personal assistant follows your fix or feature request through testing, repair, and a reply. Automatic turns use your model budget. You can also track a task without authorizing work, then review and send a development draft yourself. See [task execution and limits](docs/runtime.md#following-a-task).
 - **Follow-up.** See live tool counts, reported tokens and stalled runs. After you read a handoff notice, the workspace can remind you once if the same action is still pending. Choose 15 minutes, one hour (default), four hours or off in task notifications. This uses task events and a local timer with no model calls.
 - **Notifications.** See what needs your attention in the workspace. Enable private Feishu notifications for progress, failures, and results even when your browser is closed, or limit them to failures and requests for action.
 - **Schedules.** Tell the assistant what to run and when in an authorized Feishu direct message or coding thread. Use the workspace to inspect past runs, pause a schedule, or cancel it.

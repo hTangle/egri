@@ -23,6 +23,8 @@ export type Work = {
   note?: string
   reply?: string
   returnedAt?: number
+  automatic?: boolean
+  blocker?: string
   closed?: boolean
   changedAt?: number
   resumedAt?: number
