@@ -96,6 +96,21 @@ export function DeadlineStatus({ idleMs }: { idleMs: number }) {
   )
 }
 
+export function NativeWork({ progress }: { progress: RunProgress }) {
+  if (!progress.executing && !progress.background) return null
+  return (
+    <span>
+      无进展计时已暂停
+      {progress.bashTimeoutMs
+        ? ' · Bash 指定超时 ' +
+          (progress.bashTimeoutMs < 1000
+            ? progress.bashTimeoutMs + ' 毫秒'
+            : duration(progress.bashTimeoutMs))
+        : ''}
+    </span>
+  )
+}
+
 export function LiveProgress({ progress }: { progress: RunProgress }) {
   const { phase, elapsedMs, steps } = progress
   const elapsed = useElapsed(elapsedMs, true)
@@ -103,6 +118,7 @@ export function LiveProgress({ progress }: { progress: RunProgress }) {
     <span className="run-progress">
       {phase !== 'compacting' && <span role="status">{phases[phase]}</span>}
       {!!progress.background && <span>后台运行中 {progress.background} 项</span>}
+      <NativeWork progress={progress} />
       <span>本轮 {duration(elapsed)}</span>
       <span>{steps ? steps + ' 个工具步骤' : '暂无工具调用记录'}</span>
     </span>

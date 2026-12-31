@@ -53,6 +53,11 @@ export class Turn {
   private steps: Steps
   private started = Date.now()
   private background = 0
+  private executing = 0
+  private bashTimeoutMs?: number
+  private syncIdle() {
+    this.deadline?.pauseIdle(this.pending.size > 0 || this.background > 0 || this.executing > 0)
+  }
   private phase: RunProgress['phase'] = 'starting'
   reportedPermission?: string
   private compactStarted?: number
@@ -88,6 +93,8 @@ export class Turn {
   }
   get progress(): RunProgress {
     return {
+      ...(this.executing ? { executing: this.executing } : {}),
+      ...(this.bashTimeoutMs ? { bashTimeoutMs: this.bashTimeoutMs } : {}),
       ...(this.background ? { background: this.background } : {}),
       phase: this.phase,
       elapsedMs: Date.now() - this.started,
@@ -110,6 +117,8 @@ export class Turn {
   get canRecover() {
     return (
       !this.stopped &&
+      !this.background &&
+      !this.executing &&
       !this.denied &&
       !this.pending.size &&
       !this.questions.size &&
@@ -134,6 +143,7 @@ export class Turn {
         this.sink.attention?.()
       },
     )
+    this.syncIdle()
     this.output.activity = this.deadline.progress
   }
   private update(key: string, text: string) {
@@ -190,6 +200,14 @@ export class Turn {
     background: (count) => {
       if (this.stopped || this.background === count) return
       this.background = count
+      this.syncIdle()
+      this.sink.event()
+    },
+    executing: (count, bashTimeoutMs) => {
+      if (this.stopped || (this.executing === count && this.bashTimeoutMs === bashTimeoutMs)) return
+      this.bashTimeoutMs = bashTimeoutMs
+      this.executing = count
+      this.syncIdle()
       this.sink.event()
     },
     phase: (phase) => {
@@ -304,7 +322,7 @@ export class Turn {
       }
       const timer = setTimeout(() => this.decide(view.id, false, { source: 'timeout' }), this.timeout)
       this.pending.set(key, { view, respond, timer, callId, until: Date.now() + this.timeout })
-      this.deadline?.waitingForApproval(true)
+      this.syncIdle()
       this.sink.event()
     },
     withdraw: (key) => {
@@ -313,7 +331,7 @@ export class Turn {
       if (p) {
         clearTimeout(p.timer)
         this.pending.delete(key)
-        this.deadline?.waitingForApproval(this.pending.size > 0)
+        this.syncIdle()
         this.closedRequest(p, 'withdrawn')
         this.sink.event()
       }
@@ -350,7 +368,7 @@ export class Turn {
     ensure(match && !this.stopped, '审批已失效或已处理', 409)
     const [key, p] = match
     this.pending.delete(key)
-    this.deadline?.waitingForApproval(this.pending.size > 0)
+    this.syncIdle()
     clearTimeout(p.timer)
     const expired = via.source === 'timeout' || Date.now() >= p.until
     if (expired) allow = false

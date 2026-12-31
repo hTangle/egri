@@ -23,7 +23,9 @@ New turns, launch confirmations and terminals use the saved settings. A running 
 
 The task center warns after two thirds of the coding inactivity window. With the default settings, the warning appears after 20 minutes and the turn stops after 30 minutes without progress. New output or tool progress clears the warning. A retry signal alone does not extend the deadline. No extra model request or periodic task scan is required.
 
-A tool approval pauses the coding inactivity clock. Once the last pending tool request is decided, withdrawn or expires, the full inactivity window starts again if the turn continues. A question asking for user input is part of the turn and uses the coding inactivity window. Explicit cancellation, loss of permissions and shutdown still take precedence. A prolonged approval can leave a project busy and a prolonged model run can consume additional tokens.
+Egri pauses the coding inactivity clock during a pending approval, a live Claude Code background task, or a foreground Claude Code shell command, agent or task wait. A quiet background job can run past the inactivity limit. The full interval starts again once the last of these waits ends. The conversation and task center show this state. A CLI that never reports completion may require a manual stop. Native command limits and approval deadlines still apply.
+
+A question asking for user input is part of the turn and uses the coding inactivity window. Explicit cancellation, loss of permissions and shutdown still take precedence. A prolonged approval can leave a project busy and a prolonged model run can consume additional tokens.
 
 The interactive terminal closes when any enabled terminal limit is reached. The server checks on input and about every two seconds. Closing the panel or losing the login or project authorization can also stop it. A running command may be interrupted and changes already written remain on disk.
 

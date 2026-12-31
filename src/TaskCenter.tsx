@@ -23,7 +23,7 @@ import { PrivateResults, WorkLinks } from './WorkLinks.tsx'
 import { CallsPanel, Panel, usePanel } from './Operations.tsx'
 import type { TaskRow } from '../server/task-center.ts'
 import { phaseLabels } from '../server/work-progress.ts'
-import { DeadlineStatus, phases } from './RunProgress.tsx'
+import { DeadlineStatus, NativeWork, phases } from './RunProgress.tsx'
 import { useTaskEvents } from './task-events.ts'
 import './task-center.css'
 
@@ -83,6 +83,7 @@ function TaskDetail({ r, reload }: { r: TaskRow; reload: () => void }) {
             {r.pulse.tokens != null ? ' · 已上报 ' + r.pulse.tokens.toLocaleString() + ' tokens' : ''}
             {!!r.pulse.retries && ' · 压缩重试 ' + r.pulse.retries + ' 次'}
           </small>
+          <NativeWork progress={r.pulse} />
           {r.pulse.warning && r.pulse.remaining != null && <DeadlineStatus idleMs={r.pulse.remaining} />}
           {r.pulse.warning && r.target && (
             <button className="link" onClick={() => selectRemote(r.target!)}>
@@ -381,6 +382,8 @@ export default function TaskCenter({ initial }: { initial?: string }) {
                       </small>
                       <strong>{r.title}</strong>
                       <small>
+                        {!!r.pulse?.background &&
+                          '后台运行中 ' + r.pulse.background + ' 项' + (r.step ? ' · ' : '')}
                         {r.step}
                         {r.kind === 'work' && r.tokens != null
                           ? ' · ' + (r.partial ? '已上报 ' : '') + r.tokens.toLocaleString() + ' tokens'

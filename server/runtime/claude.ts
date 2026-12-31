@@ -58,7 +58,7 @@ export const claude: Factory = (prompt, ch) => {
     // Only bound the gap between results and the next init, never a model
     // response or a tool approval. Never resend an unacknowledged instruction.
     // Restored notifications can straddle /compact, even before its first status.
-    if (manual || compact.running) return
+    if (manual || compact.running || background.size || executing.size) return
     nextTurn ??= setTimeout(() => ch.done('Claude 未返回后续轮次，请核对会话记录后再继续'), 15000)
     nextTurn.unref()
   }
@@ -67,6 +67,15 @@ export const claude: Factory = (prompt, ch) => {
   let key = ''
   const activeTools = new Set<string>()
   const background = new BackgroundTasks(ch)
+  // Only a native root tool invocation can hold the foreground clock. UI step
+  // previews, text, retry events and untrusted output never establish liveness.
+  const executing = new Map<string, number | undefined>()
+  function reportExecution() {
+    ch.executing?.(executing.size, executing.size === 1 ? executing.values().next().value : undefined)
+  }
+  function endExecution(call: string) {
+    if (executing.delete(call)) reportExecution()
+  }
   let held = false
   let settled: NodeJS.Timeout | undefined
   function finishUsage() {
@@ -99,7 +108,8 @@ export const claude: Factory = (prompt, ch) => {
   function permission(requestId: string, request: Frame) {
     const name = str(request.tool_name)
     const input = obj(request.input)
-    const respond = (allow: boolean, answers?: Record<string, string>) =>
+    const respond = (allow: boolean, answers?: Record<string, string>) => {
+      if (!allow) endExecution(str(request.tool_use_id))
       ch.write({
         type: 'control_response',
         response: {
@@ -110,6 +120,7 @@ export const claude: Factory = (prompt, ch) => {
             : { behavior: 'deny', message: 'The workspace denied this request. Do not retry.' },
         },
       })
+    }
     if (
       review ||
       !started ||
@@ -254,6 +265,7 @@ export const claude: Factory = (prompt, ch) => {
         if (row.subtype === 'task_started' && !str(row.task_id)) uncertain = true
         background.receive(row)
         if (background.size) {
+          clearGap()
           clearTimeout(settled)
           if (waiting) {
             clearTimeout(waiting)
@@ -269,7 +281,8 @@ export const claude: Factory = (prompt, ch) => {
           // Claude may start its own continuation after the last notification.
           // Only allow settling when its live set is empty and no new turn started.
           clearTimeout(settled)
-          settled = setTimeout(finishUsage, 1800).unref()
+          if (pending) awaitNextTurn()
+          else settled = setTimeout(finishUsage, 1800).unref()
         }
         return
       }
@@ -330,14 +343,23 @@ export const claude: Factory = (prompt, ch) => {
       if (row.type === 'result') {
         if (!started || row.is_error || row.subtype !== 'success')
           return ch.done('Claude 未能完成对话，请检查登录、权限或原生会话')
+        if (executing.size) {
+          executing.clear()
+          ch.executing?.(0)
+        }
         const text = str(row.result)
         // /compact legitimately returns a zero-turn result after the boundary.
         if (manual && compact.completed && row.num_turns === 0 && !text) return ch.done()
         // On resume a restored background task notification emits a successful
         // zero-turn result before the init for the actual user message.
-        if (!content && !key && !text && row.num_turns === 0 && !row.terminal_reason) return awaitNextTurn()
+        if (!content && !key && !text && row.num_turns === 0 && !row.terminal_reason) {
+          if (!background.size) return awaitNextTurn()
+          held = true
+          ch.phase?.('background')
+          return
+        }
         if (key || (!content && text)) ch.finish(key || randomUUID(), text || undefined)
-        if (!content && !key && !text && !obj(row.usage).output_tokens)
+        if (!background.size && !content && !key && !text && !obj(row.usage).output_tokens)
           return ch.done('Claude 未返回有效回复，请核对原生会话后再继续')
         const usage = meter.result(obj(row.usage))
         if (typeof row.total_cost_usd === 'number' && row.total_cost_usd > 0) usage.usd = row.total_cost_usd
@@ -356,7 +378,7 @@ export const claude: Factory = (prompt, ch) => {
         const limit = current.contextWindow
         if (typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0) usage.limit = limit
         if (row.usage) ch.usage(usage)
-        if (pending) {
+        if (pending && !background.size) {
           key = ''
           content = false
           message = ''
@@ -390,6 +412,24 @@ export const claude: Factory = (prompt, ch) => {
               if (!child) {
                 content = true
                 if (str(part.id)) activeTools.add(str(part.id))
+                if (
+                  str(part.id) &&
+                  str(part.id).length <= 512 &&
+                  ['Bash', 'PowerShell', 'Agent', 'Task', 'TaskOutput'].includes(str(part.name))
+                ) {
+                  const timeout = obj(part.input).timeout
+                  executing.set(
+                    str(part.id),
+                    part.name === 'Bash' &&
+                      typeof timeout === 'number' &&
+                      Number.isSafeInteger(timeout) &&
+                      timeout > 0
+                      ? timeout
+                      : undefined,
+                  )
+                  clearGap()
+                  reportExecution()
+                }
                 ch.phase?.('tool')
               }
               if (child && str(part.id) && str(row.parent_tool_use_id))
@@ -402,6 +442,7 @@ export const claude: Factory = (prompt, ch) => {
                 child,
                 status: part.is_error ? 'failed' : 'completed',
               })
+              if (!child) endExecution(str(part.tool_use_id))
               if (!child && activeTools.delete(str(part.tool_use_id)) && !activeTools.size)
                 ch.phase?.('waiting')
             }

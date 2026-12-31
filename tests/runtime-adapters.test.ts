@@ -1131,3 +1131,45 @@ test('Claude 前台任务进度不计作后台，转入后台、过期通知和�
   assert.equal(d.turn.progress.background, undefined)
   d.turn.close()
 })
+
+test('Claude 静默后台工作跨越空结果等待和无进展时限，前台和后台结束后恢复', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+  const d = driver('claude', 'native')
+  d.turn.startDeadline()
+  const system = (subtype: string, data: Frame = {}) =>
+    d.receive({ type: 'system', subtype, session_id: 'native', ...data })
+  const empty = { type: 'result', subtype: 'success', num_turns: 0, result: '' }
+  system('init')
+  d.receive(empty)
+  system('task_started', { task_id: 'long', is_backgrounded: true })
+  t.mock.timers.tick(35 * 60000)
+  assert.deepEqual(d.ends, [])
+  d.receive(empty)
+  t.mock.timers.tick(5 * 60 * 60000)
+  assert.deepEqual(d.ends, [])
+  assert.equal(d.turn.stopped, false)
+  assert.equal(d.turn.remaining, undefined)
+  assert.equal(d.turn.progress.background, 1)
+  system('task_notification', { task_id: 'long', status: 'completed' })
+  system('init')
+  const message = (type: string, part: Frame) => d.receive({ type, message: { content: [part] } })
+  message('assistant', {
+    type: 'tool_use',
+    name: 'Bash',
+    id: 'b',
+    input: { command: 'sleep 5', timeout: 600000 },
+  })
+  assert.equal(d.turn.progress.bashTimeoutMs, 600000)
+  message('assistant', { type: 'tool_use', name: 'Agent', id: 'sub' })
+  t.mock.timers.tick(31 * 60000)
+  message('user', { type: 'tool_result', tool_use_id: 'b' })
+  assert.equal(d.turn.progress.executing, 1)
+  assert.equal(d.turn.progress.bashTimeoutMs, undefined)
+  t.mock.timers.tick(31 * 60000)
+  assert.equal(d.turn.stopped, false)
+  message('user', { type: 'tool_result', tool_use_id: 'sub' })
+  assert.deepEqual(d.turn.remaining, { idleMs: 30 * 60000 })
+  t.mock.timers.tick(30 * 60000)
+  assert.equal(d.turn.timedOut, true)
+  d.turn.close()
+})

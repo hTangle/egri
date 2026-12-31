@@ -1152,7 +1152,9 @@ export default function RemoteThread({
                 ? '待回答'
                 : '待审批'
               : s.thinking
-                ? '执行中'
+                ? d.progress?.background
+                  ? '后台运行中 ' + d.progress.background + ' 项'
+                  : '执行中'
                 : s.local
                   ? '本地控制'
                   : '在线'
@@ -1218,7 +1220,8 @@ export default function RemoteThread({
         ) : null}
         {href && (
           <a href={href} target="_blank" rel="noreferrer">
-            <ArrowUpRight />在远端打开
+            <ArrowUpRight />
+            在远端打开
           </a>
         )}
       </ThreadBar>
@@ -1389,6 +1392,9 @@ export default function RemoteThread({
                     data.runtime && s.agent === 'claude' && !s.thinking ? () => show('settings') : undefined
                   }
                 />
+              )}
+              {s.thinking && pending && !!d.progress?.background && (
+                <small>后台运行中 {d.progress.background} 项 · 无进展计时已暂停</small>
               )}
               {s.thinking && !pending && d.deadline && (
                 <DeadlineStatus key={s.runningTurn} {...d.deadline} />

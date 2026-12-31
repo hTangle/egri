@@ -79,7 +79,10 @@ export function listTasks(
       agent: t.agent,
       phase,
       paused: !w.closed && p.paused,
-      pulse: phase === 'running' && w.turn ? runtime.taskPulse(w.target, w.turn) : undefined,
+      pulse:
+        (phase === 'running' || phase === 'pending') && w.turn
+          ? runtime.taskPulse(w.target, w.turn)
+          : undefined,
       recovery: phase === 'blocked' && w.turn ? runtime.taskRecovery(w.target, w.turn) : undefined,
       issue:
         w.blocker && w.turn && !p.rounds.at(-1)?.issue
@@ -154,6 +157,8 @@ export function listTasks(
         kind: 'dispatch',
         title: item.title,
         phase: waiting(t) ? 'pending' : outcome(item.state),
+        pulse:
+          item.state === 'running' && t.runningTurn ? runtime.taskPulse(t.id, t.runningTurn) : undefined,
         target: t.id,
         source: s.id,
         agent: t.agent,
@@ -189,6 +194,7 @@ export function listTasks(
     rows.push({
       id: task.id,
       kind: 'schedule',
+      pulse: t && last?.state === 'running' && last.turn ? runtime.taskPulse(t.id, last.turn) : undefined,
       title: task.text,
       source,
       target: t?.id,
@@ -245,7 +251,7 @@ export function listTasks(
       tokens: usage?.tokens,
       partial: usage?.partial,
       pulse:
-        phase === 'running' && t.runningTurn && !turns.has(t.runningTurn)
+        (phase === 'running' || phase === 'pending') && t.runningTurn && !turns.has(t.runningTurn)
           ? runtime.taskPulse(t.id, t.runningTurn)
           : undefined,
       recovery: phase === 'blocked' && last ? runtime.taskRecovery(t.id, String(last.job)) : undefined,

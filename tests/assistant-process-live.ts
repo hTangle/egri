@@ -103,6 +103,9 @@ try {
     const page = await browser.newPage()
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.name))
+    page.on('response', (response) => {
+      if (response.status() >= 500) errors.push(new URL(response.url()).pathname)
+    })
     page.setDefaultTimeout(15000)
     const button = (name: string) => page.getByRole('button', { name, exact: true })
     try {
@@ -111,6 +114,13 @@ try {
       await page.getByLabel('个人访问密钥').fill(token)
       await button('登录').click()
       if (proof) {
+        const long = process.argv.includes('--long')
+        const command = long ? 'sleep 72' : 'sleep 5'
+        if (long)
+          store.accounts.put({
+            ...store.accounts.get('admin')!,
+            timeouts: { ...store.timeouts, codingIdleMinutes: 1 },
+          })
         const inbox = store.sessions.get(hub.create(owner, { bot: id }).id)!
         const { id: sid } = (await runtime.request({
           op: 'spawn',
@@ -127,12 +137,18 @@ try {
         await runtime.request({
           op: 'send',
           id: sid,
-          text: '请仅调用一次 Bash 工具执行 sleep 5，必须指定 run_in_background 为 true，不要调用其他工具，启动后只回答 START，任务通知到达后只回 END。',
+          text:
+            '请仅调用一次 Bash 工具执行 ' +
+            command +
+            '，必须指定 run_in_background 为 true，不要调用其他工具，启动后只回答 START，任务通知到达后只回 END。',
         })
         let seen = false,
           visible = false,
           approved = false
-        const until = AbortSignal.timeout(45000)
+        const until = AbortSignal.timeout(long ? 125000 : 45000)
+        let backgroundSince = 0
+        let survived = false
+        let taskCenter = false
         while (runtime.detail(sid).session.thinking) {
           const d = runtime.detail(sid)
           const approval = d.approvals[0]
@@ -141,7 +157,7 @@ try {
             assert.ok(
               !approved &&
                 approval.tool === 'Bash' &&
-                args.command === 'sleep 5' &&
+                args.command === command &&
                 args.run_in_background === true,
             )
             approved = true
@@ -156,6 +172,28 @@ try {
               .isVisible())
           )
             visible = true
+          if (active.background) {
+            assert.equal(d.deadline, undefined)
+            assert.equal(d.progress?.background, 1)
+            if (!backgroundSince) backgroundSince = Date.now()
+            const ms = Date.now() - backgroundSince
+            if (long && visible && !taskCenter && ms > 3000) {
+              await page.getByText('无进展计时已暂停').first().waitFor()
+              await button('任务中心').click()
+              await page.locator('.task-row').filter({ hasText: '后台运行中 1 项' }).first().click()
+              await page.locator('.task-pulse').filter({ hasText: '无进展计时已暂停' }).first().waitFor()
+              taskCenter = true
+              console.log('Task center active and idle clock suspended')
+            }
+            if (long && ms > 61000 && !survived) {
+              assert.equal(store.timeouts.codingIdleMinutes, 1)
+              assert.ok(
+                await page.locator('.task-row').filter({ hasText: '后台运行中 1 项' }).first().isVisible(),
+              )
+              survived = true
+              console.log('Task visible beyond the configured 60s inactivity threshold', ms)
+            }
+          }
           if (active.background && !seen) {
             const report = webActivity(hub, owner, inbox)
             assert.match(report ?? '', /后台任务 1 项/)
@@ -174,7 +212,9 @@ try {
             .messages.filter((m) => m.step)
             .map((m) => [m.step?.name, m.step?.status]),
         })
+        if (long) assert.ok(survived && taskCenter)
         assert.ok(seen && visible)
+        assert.deepEqual(errors, [])
         assert.equal(runtime.activeCounts().background, 0)
         assert.ok(!webActivity(hub, owner, inbox)?.includes('后台任务 1 项'))
         assert.ok(

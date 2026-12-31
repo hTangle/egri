@@ -29,7 +29,7 @@ const fields: Record<TimeoutKey, [string, string]> = {
   dispatchMinutes: ['私聊启动确认', '到期后不启动。更换 Agent 或项目忙碌都不会延期。'],
   codingIdleMinutes: [
     '编程与评审无进展',
-    '达到无进展时限的三分之二时提醒。新输出或工具进展会重置计时，等待回答也计时，单轮不限总时长。',
+    '达到时限的三分之二时提醒。Claude Code 的后台任务、命令和子任务执行时暂停计时，全部结束后重新计时。等待回答也计时，单轮不限总时长。',
   ],
   terminalIdleMinutes: ['终端无输入', '避免无人使用的终端独占项目。输出和心跳不算输入。'],
   terminalMaxMinutes: ['终端最长使用时间', '限制单次写入授权的持续时间。填 0 取消总时限。'],

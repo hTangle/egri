@@ -50,8 +50,9 @@ export function executionDeadline(
       clearTimeout(timer)
     },
     remaining: () => (fixed || paused ? undefined : { idleMs: remaining() }),
-    // A pending approval owns its own finite timer. Human wait time is not CLI inactivity.
-    waitingForApproval(waiting: boolean) {
+    // Approval and native work have their own lifetimes. The caller combines
+    // them so that ending one wait cannot release another.
+    pauseIdle(waiting: boolean) {
       if (stopped || fixed || paused === waiting) return
       paused = waiting
       clearWarning()

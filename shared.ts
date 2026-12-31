@@ -1020,6 +1020,8 @@ export type Compaction = {
 }
 export type RunProgress = {
   background?: number
+  executing?: number
+  bashTimeoutMs?: number
   phase:
     | 'starting'
     | 'waiting'
