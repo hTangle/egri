@@ -34,14 +34,17 @@ function fixture(t: TestContext) {
   })
   const agent = 'acp:sample' as const
   const config = join(pluginDir, 'sample.json')
+  // Test the ownership of a fixture we control, independent of the runner's shared Node installation.
+  const command = join(dir, 'sample-agent')
+  writeFileSync(command, '#!/bin/sh\nexec "$@"\n', { mode: 0o700 })
   const register = (mode = 'normal') =>
     writeFileSync(
       config,
       JSON.stringify({
         name: 'Sample',
         protocol: 'acp',
-        command: process.execPath,
-        args: [resolve('tests/acp-fixture.ts'), mode],
+        command,
+        args: [process.execPath, resolve('tests/acp-fixture.ts'), mode],
         models: ['demo-v1'],
       }),
       { mode: 0o600 },
@@ -54,11 +57,11 @@ function fixture(t: TestContext) {
     model: 'demo-v1',
   })
   const launch = () => (runtime.request(spec()) as { id: string }).id
-  return { runtime, store, agent, source, register, pluginDir, config, spec, launch }
+  return { runtime, store, agent, source, register, pluginDir, config, spec, launch, command }
 }
 
 test('本机插件按需发现，忽略无效、可被他人改写及软链接配置，网页不接收命令行', (t) => {
-  const { runtime, register, agent, pluginDir, config, spec, source } = fixture(t)
+  const { runtime, register, agent, pluginDir, config, spec, source, command } = fixture(t)
   const list = () => runtime.request({ op: 'agents', id: 'local' })
   assert.deepEqual(listPlugins(pluginDir).plugins, {})
   register()
@@ -68,6 +71,10 @@ test('本机插件按需发现，忽略无效、可被他人改写及软链接�
   assert.deepEqual(Object.keys(plugins), [agent])
   assert.equal(issues.length, 2)
   assert.ok(!JSON.stringify(list()).includes(process.execPath))
+  assert.ok(!JSON.stringify(list()).includes(command))
+  chmodSync(command, 0o770)
+  assert.deepEqual(listPlugins(pluginDir).plugins, {})
+  chmodSync(command, 0o700)
   assert.deepEqual(runtime.request({ ...source, op: 'machineModels' }), {
     models: [{ id: 'demo-v1', efforts: [] }],
   })

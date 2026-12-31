@@ -108,7 +108,10 @@ test('Git workspace isolates same-name diffs, tolerates empty parent and damaged
   for (const name of ['web', 'api', 'clean', '.hidden']) {
     const cwd = join(dir, name)
     mkdirSync(cwd)
-    execFileSync('git', ['init', '-q', '-b', name === 'web' ? 'topic' : 'main'], { cwd })
+    execFileSync('git', ['init', '-q'], { cwd })
+    execFileSync('git', ['symbolic-ref', 'HEAD', name === 'web' ? 'refs/heads/topic' : 'refs/heads/main'], {
+      cwd,
+    })
     if (name === 'clean') continue
     writeFileSync(join(cwd, 'index.ts'), name + ' staged\n')
     execFileSync('git', ['add', 'index.ts'], { cwd })
@@ -150,7 +153,8 @@ test('Git workspace isolates same-name diffs, tolerates empty parent and damaged
   ]) {
     await assert.rejects(read({ ...diff, repository }), { statusCode: 403 })
   }
-  execFileSync('git', ['init', '-q', '-b', 'parent'], { cwd: dir })
+  execFileSync('git', ['init', '-q'], { cwd: dir })
+  execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/parent'], { cwd: dir })
   assert.equal((await read(query)).repositories?.[0].branch, 'parent')
 })
 
@@ -176,7 +180,8 @@ test('Git view includes local linked worktrees without adding sharing roots or f
       ],
       { cwd },
     )
-  git('init', '-q', '-b', 'main')
+  git('init', '-q')
+  git('symbolic-ref', 'HEAD', 'refs/heads/main')
   git('commit', '--allow-empty', '-qm', 'base')
   const child = join(dir, 'other')
   git('worktree', 'add', '-q', '-b', 'topic', child)

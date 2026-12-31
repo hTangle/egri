@@ -49,7 +49,8 @@ try {
       git('worktree', 'add', '-q', '-b', 'branch-web', cwd)
     } else {
       mkdirSync(cwd)
-      execFileSync('git', ['init', '-q', '-b', 'branch-' + name], { cwd })
+      execFileSync('git', ['init', '-q'], { cwd })
+      execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/branch-' + name], { cwd })
     }
     if (i > 1) continue
     const path = join(cwd, 'same.ts')
