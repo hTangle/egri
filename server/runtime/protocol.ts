@@ -1,4 +1,6 @@
 import type {
+  ActiveWork,
+  TaskTail,
   ApprovalScope,
   PluginCapabilities,
   VisionImage,
@@ -53,9 +55,13 @@ export type Prompt = {
   permission?: string
   effort?: string
 }
+// Only Egri IDs cross the session boundary. The tool mapping and output reader stay in the turn.
+export type NativeTask = Omit<ActiveWork, 'elapsedMs' | 'readable'> & {
+  since: number
+  call?: string
+  read?: () => Promise<TaskTail | undefined>
+}
 export type StepUpdate = {
-  // Render only the safe category and an optional tool caption. Keep protocol identifiers internal.
-  background?: { type: string; call: string }
   name?: string
   child?: boolean
   input?: unknown
@@ -80,7 +86,7 @@ export type Output = {
   recoverCompact?(): void
   // Activity without forwarding the underlying reasoning or incomplete tool arguments.
   activity?(): void
-  background?(count: number): void
+  background?(count: number, jobs?: NativeTask[]): void
   executing?(count: number, bashTimeoutMs?: number): void
   phase?(phase: RunProgress['phase']): void
   permissionMode?(mode: string): void

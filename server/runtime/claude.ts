@@ -225,6 +225,7 @@ export const claude: Factory = (prompt, ch) => {
     },
     receive(row) {
       if (row.session_id && row.session_id !== id) return ch.done('Claude 原生会话 ID 不匹配')
+      if (row.type === 'control_response' && background.response(row)) return
       if (schedule?.receive(row)) return
       if (
         nextTurn &&

@@ -1240,3 +1240,115 @@ test('后台工作侧栏仅沿用安全工具说明，多个任务分列，结�
   assert.deepEqual(d.turn.workNow.jobs, [])
   d.turn.close()
 })
+
+test('Claude 原生后台清单与前台步骤分离，快照先到仍能补齐关联、层级和进度', () => {
+  const d = driver('claude', 'local')
+  const emit = (subtype: string, extra: Frame = {}) =>
+    d.receive({ type: 'system', session_id: 'local', subtype, ...extra })
+  emit('init')
+  d.receive({
+    type: 'assistant',
+    message: {
+      content: [
+        {
+          type: 'tool_use',
+          id: 't01',
+          name: 'Bash',
+          input: { description: '验证子模块', command: 'echo ok' },
+        },
+      ],
+    },
+  })
+  const agent = {
+    task_type: 'local_agent',
+    task_id: 'native-agent',
+    run_id: 'a',
+    description: '核对构建结果',
+  }
+  const shell = {
+    task_type: 'local_bash',
+    task_id: 'native-shell',
+    run_id: 'b',
+    description: '执行测试',
+    parent_task_id: agent.task_id,
+  }
+  emit('background_tasks_changed', { tasks: [shell, agent] })
+  emit('task_started', { ...shell, tool_use_id: 't01', is_backgrounded: true })
+  emit('task_progress', {
+    ...agent,
+    usage: { tool_uses: 4, total_tokens: 300, duration_ms: 2300 },
+    summary: 'private progress',
+    prompt: 'raw instructions',
+  })
+  emit('task_updated', { ...agent, patch: { status: 'paused', description: '等待核对' } })
+  const [job, parent] = d.turn.workNow.jobs
+  assert.equal(d.turn.workNow.jobs.length, 2)
+  assert.equal(job.parent, parent.id)
+  assert.equal(parent.state, 'paused')
+  assert.equal(parent.tools, 4)
+  assert.equal(parent.tokens, 300)
+  assert.equal(parent.title, '等待核对')
+  assert.equal(job.title, '验证子模块')
+  assert.ok(parent.elapsedMs >= 2300)
+  assert.equal(job.readable, true)
+  assert.doesNotMatch(
+    JSON.stringify(d.turn.workNow),
+    /native-|t01|private progress|raw instructions|echo ok/,
+  )
+  d.receive({
+    type: 'user',
+    message: { content: [{ type: 'tool_result', tool_use_id: 't01', content: 'started' }] },
+  })
+  d.receive({ type: 'result', subtype: 'success', result: '已启动', usage: { output_tokens: 4 } })
+  assert.equal(d.turn.workNow.jobs[0].id, job.id)
+  assert.equal(d.ends.length, 0)
+  emit('background_tasks_changed', { tasks: [agent] })
+  assert.equal(d.turn.workNow.jobs.length, 1)
+  emit('task_started', shell)
+  assert.equal(d.turn.workNow.jobs.length, 1)
+  d.turn.close()
+})
+
+test('Claude 后台输出按需只读，校验任务、请求及生命周期，不进会话记录', async () => {
+  const d = driver('claude', 'local')
+  const emit = (tasks: Frame[]) =>
+    d.receive({ type: 'system', session_id: 'local', subtype: 'background_tasks_changed', tasks })
+  const job = { task_id: 'secret-id', task_type: 'local_bash', description: '读取 /tmp/private' }
+  emit([job])
+  const id = d.turn.workNow.jobs[0].id
+  assert.equal(d.turn.workNow.jobs[0].title, undefined)
+  const before = d.written.length
+  await assert.rejects(d.turn.taskTail('secret-id'))
+  assert.equal(d.written.length, before)
+  const response = (output: string, task_id?: string) =>
+    d.receive({
+      type: 'control_response',
+      response: {
+        subtype: 'success',
+        request_id: d.written.at(-1)!.request_id,
+        response: { task_id, output, total_bytes: 42, truncated: true },
+      },
+    })
+  const first = d.turn.taskTail(id)
+  const second = d.turn.taskTail(id)
+  assert.equal(d.written.length, before + 1)
+  assert.deepEqual(d.written.at(-1)?.request, { subtype: 'get_task_output', task_id: 'secret-id' })
+  response('isolated output')
+  assert.deepEqual(await first, { bytes: 42, output: 'isolated output', truncated: true })
+  assert.deepEqual(await first, await second)
+  const stale = d.turn.taskTail(id)
+  response('wrong output', 'other-task')
+  await assert.rejects(stale)
+  const sensitive = d.turn.taskTail(id)
+  response('token=secretvalue')
+  assert.doesNotMatch((await sensitive).output, /secretvalue/)
+  const pending = d.turn.taskTail(id)
+  emit([])
+  response('too late')
+  await assert.rejects(pending)
+  assert.doesNotMatch(
+    JSON.stringify([d.turn.workNow, d.saved]),
+    /secret-id|isolated output|wrong output|too late|secretvalue/,
+  )
+  d.turn.close()
+})

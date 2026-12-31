@@ -325,3 +325,40 @@ test('后台静默期间保留队列、停止入口和独立审批时限', async
   assert.equal(runs.length, 1)
   assert.equal(runtime.activeCounts().background, 0)
 })
+
+test('后台命令输出仅授权工作台可查，重复校验访问权，跨任务或来自平台的请求被拒绝', async (t) => {
+  const { runtime, id, runs, send } = fixture(t)
+  await send()
+  const task = crypto.randomUUID()
+  let reads = 0,
+    auth = 0
+  runs[0].out.background!(1, [
+    {
+      id: task,
+      since: Date.now(),
+      kind: '命令',
+      background: true,
+      read: async () => {
+        reads++
+        return { output: 'example', bytes: 7, truncated: false }
+      },
+    },
+  ])
+  const req = { op: 'taskTail', id, task }
+  assert.throws(() => runtime.request(req, undefined, 'feishu'), /仅限本机/)
+  await assert.rejects(async () => runtime.request({ ...req, task: crypto.randomUUID() }), /已结束/)
+  assert.equal(reads, 0)
+  await assert.rejects(
+    async () =>
+      runtime.request(req, () => {
+        if (++auth === 2) throw Error('revoked')
+      }),
+    /revoked/,
+  )
+  assert.equal(reads, 1)
+  assert.deepEqual(await runtime.request(req), { output: 'example', bytes: 7, truncated: false })
+  runs[0].out.background!(0)
+  runs[0].end()
+  await tick()
+  assert.throws(() => runtime.request(req), /已结束/)
+})

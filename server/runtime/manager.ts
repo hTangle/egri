@@ -144,6 +144,7 @@ function treeRequest<T extends string>(name: T) {
   })
 }
 const op = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('taskTail'), id, task: id }),
   z.strictObject({ op: z.literal('branches'), id }),
   z.strictObject({ op: z.literal('capabilities'), id }),
   z.strictObject({ op: z.literal('extensions'), id, confirm: z.literal(true) }),
@@ -838,6 +839,18 @@ export class Runtime {
         403,
       )
     const run = this.runs.get(s.id)?.turn
+    if (a.op === 'taskTail') {
+      ensure(!source && !s.dispatchTurn && s.agent === 'claude', '仅限本机开发会话查看后台输出', 403)
+      authorize()
+      this.checkProject(s.directory)
+      ensure(run && s.thinking, '后台任务已结束', 409)
+      return run.taskTail(a.task).then((result) => {
+        authorize()
+        this.checkProject(s.directory)
+        ensure(this.runs.get(s.id)?.turn === run, '任务已变化', 409)
+        return result
+      })
+    }
     if (a.op === 'extensions' || a.op === 'promptTemplate') {
       ensure(
         !source &&

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { ActiveWork, RemoteMessage, ToolStep } from '../../shared.ts'
 import { obj, str } from './protocol.ts'
-import type { StepUpdate } from './protocol.ts'
+import type { NativeTask, StepUpdate } from './protocol.ts'
 
 // Reject approval requests verbatim. Never let a reviewer approve a modified command.
 export const credential =
@@ -51,6 +51,20 @@ function preview(value: unknown, limit: number) {
   return text.slice(0, limit).replace(invalid, '') + (text.length > limit ? '\n… 已截断' : '')
 }
 
+export function taskCaption(value: unknown) {
+  if (
+    typeof value !== 'string' ||
+    value.length > 256 ||
+    /[\\/`\u0000-\u001f]|[;&|<>$]/.test(value) ||
+    !shareableText('task', value)
+  )
+    return
+  return value.trim().slice(0, 96) || undefined
+}
+export function taskText(value: string) {
+  return preview(value, 8192) ?? ''
+}
+
 export function toolText(value: unknown) {
   if (typeof value === 'string') return value
   if (!Array.isArray(value)) return
@@ -75,46 +89,43 @@ export class Steps {
   private rows = new Map<string, RemoteMessage | string>()
   private captions = new Map<string, string>()
   private active = new Map<string, Omit<ActiveWork, 'elapsedMs'> & { since: number }>()
-  liveWork(now: number): ActiveWork[] {
-    return [...this.active.values()].map(({ since, ...job }) => ({
-      ...job,
+  liveWork(now: number, tasks: NativeTask[]): ActiveWork[] {
+    const linked = new Set(tasks.map((t) => t.call))
+    const jobs: ActiveWork[] = tasks.map(({ since, call, read, ...task }) => ({
+      ...task,
+      title:
+        call && this.protectedCalls.has(call) ? undefined : (call && this.captions.get(call)) || task.title,
+      ...(read && (!call || !this.protectedCalls.has(call)) ? { readable: true } : {}),
       elapsedMs: Math.max(0, now - since),
     }))
+    for (const [key, { since, ...item }] of this.active)
+      if (!linked.has(key)) jobs.push({ ...item, elapsedMs: Math.max(0, now - since) })
+    return jobs
   }
+  private protectedCalls = new Set<string>()
   private track(key: string, row: RemoteMessage, patch: StepUpdate) {
     const step = row.step!
+    if (step.input === redacted || step.command === redacted) {
+      this.protectedCalls.add(key)
+      this.captions.delete(key)
+    }
     if (step.child || step.status !== 'running') {
       this.active.delete(key)
       return
     }
     if (this.active.has(key)) return
-    const bg = patch.background
     const shell = ['Bash', 'PowerShell'].includes(step.name)
     const agent = ['Task', 'Agent'].includes(step.name)
-    if (!bg && !shell && !agent) return
+    if (!shell && !agent) return
     // Do not promote raw commands, paths, full prompts or notification bodies to the session list.
-    const description = obj(patch.input).description
-    if (
-      !bg &&
-      typeof description === 'string' &&
-      step.input !== redacted &&
-      !/[\\/\r\n`]|[\u0000-\u001f]/.test(description) &&
-      shareableText(step.name, description)
-    ) {
-      this.captions.set(key, description.trim().slice(0, 96))
-    }
-    if (bg?.call) this.active.delete(bg.call)
+    const description = taskCaption(obj(patch.input).description)
+    if (description && !this.protectedCalls.has(key)) this.captions.set(key, description)
     this.active.set(key, {
       id: row.id,
       since: row.time,
-      background: !!bg,
-      kind:
-        shell || bg?.type === 'local_bash'
-          ? '命令'
-          : agent || bg?.type === 'local_agent'
-            ? '子任务'
-            : '任务',
-      title: this.captions.get(bg ? bg.call : key),
+      background: false,
+      kind: shell ? '命令' : '子任务',
+      title: this.captions.get(key),
     })
   }
   private reload?: (id: string) => RemoteMessage

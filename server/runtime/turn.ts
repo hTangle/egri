@@ -16,7 +16,7 @@ import type {
 } from '../../shared.ts'
 import { validateAnswers } from './questions.ts'
 import { ensure } from '../hub.ts'
-import type { Output } from './protocol.ts'
+import type { NativeTask, Output } from './protocol.ts'
 
 type Pending = {
   until: number
@@ -53,6 +53,19 @@ export class Turn {
   private steps: Steps
   private started = Date.now()
   private background = 0
+  private jobs: NativeTask[] = []
+  async taskTail(id: string) {
+    const job = this.jobs.find((j) => j.id === id)
+    ensure(
+      !this.stopped && job?.read && this.workNow.jobs.some((j) => j.id === id && j.readable),
+      '后台任务已结束或不支持查看输出',
+      409,
+    )
+    const result = await job.read()
+    ensure(!this.stopped && this.workNow.jobs.some((j) => j.id === id && j.readable), '后台任务已结束', 409)
+    ensure(result, '未能从当前 Agent 读取输出，请稍后重试', 502)
+    return result
+  }
   private executing = 0
   private bashTimeoutMs?: number
   private syncIdle() {
@@ -93,7 +106,7 @@ export class Turn {
   }
   get workNow() {
     const now = Date.now()
-    return { elapsedMs: Math.max(0, now - this.started), jobs: this.steps.liveWork(now) }
+    return { elapsedMs: Math.max(0, now - this.started), jobs: this.steps.liveWork(now, this.jobs) }
   }
   get progress(): RunProgress {
     return {
@@ -201,8 +214,9 @@ export class Turn {
       this.reportedPermission = mode
       this.sink.event()
     },
-    background: (count) => {
-      if (this.stopped || this.background === count) return
+    background: (count, jobs) => {
+      if (this.stopped || (this.background === count && !jobs)) return
+      this.jobs = jobs ?? []
       this.background = count
       this.syncIdle()
       this.sink.event()
@@ -433,6 +447,7 @@ export class Turn {
     }
     if (this.pending.size || this.questions.size) this.unanswered = true
     this.closed = true
+    this.jobs = []
     this.deadline?.stop()
     this.steering.enable(undefined)
     if (this.usage) this.usage.elapsedMs = Date.now() - this.started

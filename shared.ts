@@ -831,10 +831,16 @@ export function runtimePermissionLabel(s: RemoteSession) {
   )
 }
 
+export type TaskTail = { output: string; truncated: boolean; bytes: number }
 export type ActiveWork = {
   id: string
-  kind: '命令' | '子任务' | '任务'
+  kind: '命令' | '子任务' | '任务' | '监控' | '工作流' | 'MCP 工具'
   background: boolean
+  parent?: string
+  state?: 'pending' | 'running' | 'paused'
+  tools?: number
+  tokens?: number
+  readable?: true
   title?: string
   elapsedMs: number
 }

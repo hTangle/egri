@@ -115,7 +115,7 @@ try {
       await button('登录').click()
       if (proof) {
         const long = process.argv.includes('--long')
-        const command = long ? 'sleep 72' : 'sleep 5'
+        const command = long ? 'echo EGRI_BG_TEST && sleep 72' : 'sleep 5'
         if (long)
           store.accounts.put({
             ...store.accounts.get('admin')!,
@@ -181,7 +181,14 @@ try {
               await page.getByText('无进展计时已暂停').first().waitFor()
               const item = page.locator('.side-running .running-item').first()
               await item.waitFor()
-              await page.locator('.side-running').getByText('后台 1', { exact: true }).waitFor()
+              await page.locator('.side-running .running-heading').filter({ hasText: '后台任务' }).waitFor()
+              assert.equal(await page.locator('.side-running .running-item').count(), 1)
+              await page.locator('.job-line button[aria-label^="查看任务详情"]').first().click()
+              const panel = page.getByRole('dialog', { name: '后台任务详情' })
+              await panel.getByRole('button', { name: '查看最新输出' }).click()
+              await panel.getByText('EGRI_BG_TEST', { exact: true }).waitFor()
+              await panel.getByRole('button', { name: '关闭', exact: true }).click()
+              console.log('PASS on-demand native task output')
               await page.locator('.session-jobs .running-item').first().waitFor()
               assert.ok(!(await item.innerText()).includes(root))
               console.log(
@@ -244,6 +251,10 @@ try {
             .locator('.task-row')
             .filter({ hasText: '后台运行中 1 项' })
             .waitFor({ state: 'hidden' })
+          await page.locator('.tabs-main button[aria-label=会话]').click()
+          await page.locator('.project-list').waitFor()
+          await page.locator('.side-running').waitFor({ state: 'detached' })
+          console.log('PASS sidebar empty after completion')
         }
         assert.ok(seen && visible)
         assert.deepEqual(errors, [])

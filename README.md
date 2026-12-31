@@ -36,6 +36,7 @@ Choose the agent, model, reasoning effort, and permissions for each session. Ava
 ### Follow and guide a running task
 
 - **Live output.** Read responses as they stream in. Expand individual steps to see tool inputs, command output, elapsed time, and approval decisions.
+- **Background tasks.** For Claude Code sessions running through Egri, the sidebar lists the tasks the CLI reports in the background, including commands and subagents. Select a task to return to its conversation. Open task details to see progress or request the latest shell or monitor output when supported. Reading output uses the running CLI without a model call. The inactivity timer stays paused while background work is active.
 - **Follow-up instructions.** Queue a message for the next turn or steer the current turn when the agent supports it. You can interrupt an individual turn at any time.
 - **Change inspection.** Browse files, inspect Git diffs, open an interactive terminal, and reference file paths in the conversation. Session details collect links to related merge requests.
 - **Code review.** Review local changes, or use an optional [review provider](docs/integrations.md) for merge requests. For complex reviews, multiple agents can investigate in parallel with read-only access, cross-check findings, and consolidate their conclusions.
