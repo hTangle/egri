@@ -179,6 +179,30 @@ try {
             const ms = Date.now() - backgroundSince
             if (long && visible && !taskCenter && ms > 3000) {
               await page.getByText('无进展计时已暂停').first().waitFor()
+              const item = page.locator('.side-running .running-item').first()
+              await item.waitFor()
+              await page.locator('.side-running').getByText('后台 1', { exact: true }).waitFor()
+              await page.locator('.session-jobs .running-item').first().waitFor()
+              assert.ok(!(await item.innerText()).includes(root))
+              console.log(
+                'Live task sidebar',
+                await page.locator('.side-running .running-item').count(),
+                'detail pane',
+                await page.locator('.session-jobs .running-item').count(),
+              )
+              await page.locator('.running-heading').click()
+              await item.waitFor({ state: 'hidden' })
+              await page.locator('.running-heading').click()
+              await item.waitFor()
+              await page.setViewportSize({ width: 390, height: 844 })
+              await page.getByRole('button', { name: '切换会话', exact: true }).click()
+              await item.waitFor()
+              assert.ok(await item.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+              await item.click()
+              assert.ok(page.url().endsWith('#remote/' + sid))
+              await page.setViewportSize({ width: 1280, height: 848 })
+              await page.locator('.session-jobs').waitFor()
+              console.log('PASS collapse, mobile layout, navigation and desktop task restoration')
               await button('任务中心').click()
               await page.locator('.task-row').filter({ hasText: '后台运行中 1 项' }).first().click()
               await page.locator('.task-pulse').filter({ hasText: '无进展计时已暂停' }).first().waitFor()
@@ -212,7 +236,15 @@ try {
             .messages.filter((m) => m.step)
             .map((m) => [m.step?.name, m.step?.status]),
         })
-        if (long) assert.ok(survived && taskCenter)
+        if (long) {
+          assert.ok(survived && taskCenter)
+          const current = runtime.index().sessions.find((s) => s.id === sid)
+          assert.equal(current?.workNow, undefined)
+          await page
+            .locator('.task-row')
+            .filter({ hasText: '后台运行中 1 项' })
+            .waitFor({ state: 'hidden' })
+        }
         assert.ok(seen && visible)
         assert.deepEqual(errors, [])
         assert.equal(runtime.activeCounts().background, 0)

@@ -1,5 +1,5 @@
 import { agents, agentName, platformNames, remoteAgents } from '../shared.ts'
-import type { Platform, RemoteIndex, RemoteAgent, Snapshot } from '../shared.ts'
+import type { Platform, RemoteIndex, RemoteAgent, RemoteSession, Snapshot } from '../shared.ts'
 
 export type Entry = {
   key: string
@@ -18,6 +18,7 @@ export type Entry = {
   links: Platform[]
   archived: boolean
   state: 'idle' | 'pending' | 'running' | 'failed' | 'offline' | 'paused'
+  workNow?: RemoteSession['workNow']
   queuedCount?: number
   queuePaused?: boolean
   keywords: string
@@ -58,6 +59,7 @@ export function entries(data: Snapshot, index?: RemoteIndex): Entry[] {
       title: s.title,
       project: projectName(s.directory),
       device: s.machine,
+      workNow: s.workNow,
       directory: s.directory,
       queuedCount: s.queuedCount,
       queuePaused: s.queuePaused,

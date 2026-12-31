@@ -28,6 +28,7 @@ import type { Filter, Entry, SidebarSection } from './sessions.ts'
 import { usePreferences } from './sidebar-preferences.ts'
 import { QuickMenu, SessionRow } from './SessionRow.tsx'
 import { errorMessage } from './remote.ts'
+import { RunningTasks } from './RunningTasks.tsx'
 import './sidebar.css'
 
 export function AgentIcon({ agent, size = 18 }: { agent?: RemoteAgent; size?: number }) {
@@ -466,6 +467,7 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
             ))}
           </select>
         )}
+        {!searching && !remote.error && <RunningTasks rows={rows} active={active} pick={pick} />}
         <div className="project-list" ref={scroller}>
           {remote.error && (
             <button className="connection-error" onClick={remote.refresh} title={remote.error}>

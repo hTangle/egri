@@ -91,6 +91,10 @@ export class Turn {
   get remaining() {
     return this.deadline?.remaining()
   }
+  get workNow() {
+    const now = Date.now()
+    return { elapsedMs: Math.max(0, now - this.started), jobs: this.steps.liveWork(now) }
+  }
   get progress(): RunProgress {
     return {
       ...(this.executing ? { executing: this.executing } : {}),

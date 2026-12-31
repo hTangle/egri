@@ -34,7 +34,10 @@ export class BackgroundTasks {
     this.last.set(id, run)
     const key = 'background:' + crypto.randomUUID()
     this.step.set(id, key)
-    this.ch.step(key, { name: task.task_type === 'local_agent' ? '后台子任务' : '后台任务' })
+    this.ch.step(key, {
+      name: task.task_type === 'local_agent' ? '后台子任务' : '后台任务',
+      background: { type: str(task.task_type), call: str(task.tool_use_id) },
+    })
   }
   private end(id: string, status: 'completed' | 'failed' | 'interrupted' | 'unknown') {
     const key = this.step.get(id)

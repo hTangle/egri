@@ -831,7 +831,15 @@ export function runtimePermissionLabel(s: RemoteSession) {
   )
 }
 
+export type ActiveWork = {
+  id: string
+  kind: '命令' | '子任务' | '任务'
+  background: boolean
+  title?: string
+  elapsedMs: number
+}
 export type RemoteSession = {
+  workNow?: { elapsedMs: number; jobs: ActiveWork[] }
   plugin?: PluginInfo
   snapshotNote?: string
   compactModel?: string

@@ -54,6 +54,8 @@ export type Prompt = {
   effort?: string
 }
 export type StepUpdate = {
+  // Render only the safe category and an optional tool caption. Keep protocol identifiers internal.
+  background?: { type: string; call: string }
   name?: string
   child?: boolean
   input?: unknown

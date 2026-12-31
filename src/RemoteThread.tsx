@@ -1,5 +1,6 @@
 import { useReturnPosition } from './workspace-update.ts'
 import { PageState } from './PageState.tsx'
+import { SessionJobs } from './RunningTasks.tsx'
 import { DeadlineStatus } from './RunProgress.tsx'
 import { TurnReport, Outcome, recoveryDraft } from './TurnReport.tsx'
 import { Extensions, encodeDocument } from './Extensions.tsx'
@@ -258,6 +259,7 @@ function Sidebar({
           <X size={17} />
         </button>
       </div>
+      {!!s.workNow?.jobs.length && <SessionJobs jobs={s.workNow.jobs} />}
       {!!d.mergeRequests?.length && <SessionMRs key={s.id} links={d.mergeRequests} />}
       {todos.length > 0 && (
         <section>
@@ -974,16 +976,22 @@ export default function RemoteThread({
     [data.runtime, id, directory, preview],
   )
   useEffect(() => {
-    // The active thread gets its new title via SSE before the next index poll.
+    // Refresh on lifecycle transitions, not on every streamed token.
     if (
       s &&
       data.runtime &&
       remote.index?.sessions.some(
-        (item) => item.id === id && (item.title !== s.title || item.awaitingAnswer !== s.awaitingAnswer),
+        (item) =>
+          item.id === id &&
+          (item.title !== s.title ||
+            item.awaitingAnswer !== s.awaitingAnswer ||
+            item.runningTurn !== s.runningTurn ||
+            item.workNow?.jobs.filter((j) => j.background).length !==
+              s.workNow?.jobs.filter((j) => j.background).length),
       )
     )
       remote.refresh()
-  }, [s?.title, s?.awaitingAnswer, id, data.runtime])
+  }, [s?.title, s?.awaitingAnswer, s?.runningTurn, d?.progress?.background, id, data.runtime])
   const machine = remote.index?.machines.find((m) => m.id === s?.machine)
   useEffect(() => {
     alive.current = true

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { RemoteMessage, ToolStep } from '../../shared.ts'
+import type { ActiveWork, RemoteMessage, ToolStep } from '../../shared.ts'
 import { obj, str } from './protocol.ts'
 import type { StepUpdate } from './protocol.ts'
 
@@ -73,6 +73,50 @@ export function toolText(value: unknown) {
 // The map is per turn. Only a Egri UUID and bounded, sanitized previews leave this process.
 export class Steps {
   private rows = new Map<string, RemoteMessage | string>()
+  private captions = new Map<string, string>()
+  private active = new Map<string, Omit<ActiveWork, 'elapsedMs'> & { since: number }>()
+  liveWork(now: number): ActiveWork[] {
+    return [...this.active.values()].map(({ since, ...job }) => ({
+      ...job,
+      elapsedMs: Math.max(0, now - since),
+    }))
+  }
+  private track(key: string, row: RemoteMessage, patch: StepUpdate) {
+    const step = row.step!
+    if (step.child || step.status !== 'running') {
+      this.active.delete(key)
+      return
+    }
+    if (this.active.has(key)) return
+    const bg = patch.background
+    const shell = ['Bash', 'PowerShell'].includes(step.name)
+    const agent = ['Task', 'Agent'].includes(step.name)
+    if (!bg && !shell && !agent) return
+    // Do not promote raw commands, paths, full prompts or notification bodies to the session list.
+    const description = obj(patch.input).description
+    if (
+      !bg &&
+      typeof description === 'string' &&
+      step.input !== redacted &&
+      !/[\\/\r\n`]|[\u0000-\u001f]/.test(description) &&
+      shareableText(step.name, description)
+    ) {
+      this.captions.set(key, description.trim().slice(0, 96))
+    }
+    if (bg?.call) this.active.delete(bg.call)
+    this.active.set(key, {
+      id: row.id,
+      since: row.time,
+      background: !!bg,
+      kind:
+        shell || bg?.type === 'local_bash'
+          ? '命令'
+          : agent || bg?.type === 'local_agent'
+            ? '子任务'
+            : '任务',
+      title: this.captions.get(bg ? bg.call : key),
+    })
+  }
   private reload?: (id: string) => RemoteMessage
   constructor(reload?: (id: string) => RemoteMessage) {
     this.reload = reload
@@ -144,6 +188,7 @@ export class Steps {
       text: name + (step.approval ? ' · ' + step.approval : ''),
       step,
     }
+    this.track(key, row, patch)
     this.rows.set(key, this.reload && ['completed', 'failed'].includes(step.status) ? row.id : row)
     return row
   }

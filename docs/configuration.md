@@ -100,7 +100,7 @@ A direct conversation can continue in memory only when the selected history matc
 
 Group requests never inherit a used conversation. An empty standby is scoped to the bot, group, topic and sender. It accepts its first user message only after current access checks. Unused standbys expire under the same idle policy.
 
-Egri tracks background work reported by Claude Code through native task events. The current conversation and task center show the live count. Only the owner can query aggregate activity. Detached programs outside the agent protocol are not inventoried.
+Egri tracks background work reported by Claude Code through native task events. The session sidebar lists active turns and puts background jobs first. Select a task to open its conversation. The details pane shows individual jobs, elapsed time and a safe tool caption when available. The task center also shows the live count. Only the owner can query aggregate activity. Detached programs outside the agent protocol are not inventoried.
 
 ### Private configuration file
 

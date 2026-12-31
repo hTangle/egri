@@ -1173,3 +1173,70 @@ test('Claude 静默后台工作跨越空结果等待和无进展时限，前台�
   assert.equal(d.turn.timedOut, true)
   d.turn.close()
 })
+
+test('后台工作侧栏仅沿用安全工具说明，多个任务分列，结束后清理', () => {
+  const d = driver('claude', 'native')
+  const system = (subtype: string, data: Frame = {}) =>
+    d.receive({ type: 'system', subtype, session_id: 'native', ...data })
+  system('init')
+  d.receive({
+    type: 'assistant',
+    message: {
+      content: [
+        {
+          type: 'tool_use',
+          id: 'bash-call',
+          name: 'Bash',
+          input: { description: '编译测试模块', command: 'make -C /tmp/work' },
+        },
+        {
+          type: 'tool_use',
+          id: 'sub-call',
+          name: 'Agent',
+          input: { description: '检查 /tmp/private/data', prompt: 'private prompt' },
+        },
+        {
+          type: 'tool_use',
+          id: 'secret-call',
+          name: 'Bash',
+          input: { description: 'secret=private', command: 'ls' },
+        },
+      ],
+    },
+  })
+  assert.equal(d.turn.workNow.jobs.length, 3)
+  const tasks = [
+    {
+      task_id: 'raw-task-a',
+      task_type: 'local_bash',
+      tool_use_id: 'bash-call',
+      description: 'private text',
+    },
+    { task_id: 'raw-task-b', task_type: 'local_agent', tool_use_id: 'sub-call' },
+  ]
+  system('background_tasks_changed', { tasks })
+  d.receive({
+    type: 'user',
+    message: {
+      content: ['bash-call', 'sub-call', 'secret-call'].map((tool_use_id) => ({
+        type: 'tool_result',
+        tool_use_id,
+        content: 'private output',
+      })),
+    },
+  })
+  const jobs = d.turn.workNow.jobs
+  assert.deepEqual(
+    jobs.map((j) => [j.background, j.kind, j.title]),
+    [
+      [true, '命令', '编译测试模块'],
+      [true, '子任务', undefined],
+    ],
+  )
+  assert.doesNotMatch(JSON.stringify(jobs), /private|raw-task|bash-call|tmp|make|secret/)
+  system('task_notification', { ...tasks[0], status: 'completed' })
+  assert.equal(d.turn.workNow.jobs.length, 1)
+  system('background_tasks_changed', { tasks: [] })
+  assert.deepEqual(d.turn.workNow.jobs, [])
+  d.turn.close()
+})

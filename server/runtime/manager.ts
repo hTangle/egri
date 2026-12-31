@@ -379,6 +379,7 @@ export class Runtime {
     return {
       ...session,
       runningTurn: running?.id,
+      workNow: running && !running.turn.stopped ? running.turn.workNow : undefined,
       runningPermission,
       steering: runningPermission === running?.access ? running?.turn.steering.mode : undefined,
       ...queue,
