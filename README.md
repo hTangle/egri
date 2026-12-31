@@ -3,6 +3,8 @@
   Egri
 </h1>
 
+<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
+
 <p align="center">
   <strong>A self-hosted workspace for Claude Code, Codex, and OpenCode.</strong><br>
   Run coding agents on your own machines. Review changes in your browser and approve commands from your phone.
@@ -31,7 +33,7 @@ Run Egri on a [development server](docs/configuration.md#run-on-a-development-se
   <a href="docs/assets/egri-usage-mobile.png"><img src="docs/assets/egri-usage-mobile.png" width="32%" alt="Compare 30 days of token usage by agent and check the cache hit rate"></a>
 </p>
 
-*Screenshots show the running Egri web app with sample projects, conversations, and usage data. The interface is currently in Chinese.*
+*Screenshots show the running Egri web app with sample projects, conversations, and usage data.*
 
 ## Quick start
 
@@ -49,6 +51,8 @@ On macOS, you can use `bash start-egri.command` in the cloned directory to insta
 1. Open [http://127.0.0.1:43277](http://127.0.0.1:43277). Sign in with the `ADMIN_KEY` that Egri writes to `~/.egri-native/.env` on first launch.
 2. Create a session, choose a trusted project directory, and select an available agent. For a first run, you can use the separate playground directory.
 3. Try asking, “Read the project structure and tell me how to start the app and run the tests. Leave all files unchanged.” Expand the execution steps to see which files the agent read and what it found.
+
+**Interface language.** Egri starts in Simplified Chinese if your browser language is Chinese and in English otherwise. Switch languages on the sign-in page or under **Settings → Appearance → Language**. Your choice stays in this browser. Choose **Browser default** to follow the browser again.
 
 **Just exploring?** After installing dependencies, replace `npm run egri` with `npm run build && npm run demo` and open [the demo](http://127.0.0.1:3000). It uses sample data in memory. You can explore it without signing in to an agent or connecting Feishu.
 
