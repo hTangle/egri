@@ -113,7 +113,7 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
     fetch('/api/team?bot=' + encodeURIComponent(id), { signal: c.signal, cache: 'no-store' })
       .then(async (r) => {
         const json = await r.json()
-        if (!r.ok) throw Error(json.error || tr('读取失败'))
+        if (!r.ok) throw Error(tr(json.error || '读取失败'))
         if (!c.signal.aborted) {
           set(json)
           error('')
@@ -583,7 +583,7 @@ function Version({
           groupAudience(view, item.kind, v, true),
         ]
           .filter(Boolean)
-          .join('、')}
+          .join(tr('、'))}
       </small>
       <pre>{v.content}</pre>
       {v.comment && (

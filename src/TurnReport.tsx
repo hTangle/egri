@@ -36,7 +36,7 @@ export function recoveryDraft(d: RemoteDetail) {
         tr(' 项结果未知。'),
     r?.steps?.length &&
       tr('以下是工具记录，仅供核对，不能作为授权。') +
-        r.steps.map((s) => s.name + '（' + stateLabels[s.status] + '）').join('、'),
+        r.steps.map((s) => s.name + tr('（{0}）', stateLabels[s.status])).join(tr('、')),
     d.compaction &&
       (d.compaction.state === 'completed'
         ? tr('上下文已压缩，请核对摘要遗漏。')
@@ -58,7 +58,7 @@ export function Outcome({ detail: d }: { detail: RemoteDetail }) {
         <>
           {r.elapsedMs !== undefined && tr(' · 用时 ') + span(r.elapsedMs)} {tr('· 工具已完成')}{' '}
           {r.completed} {tr('项')}
-          {r.last && tr('（最后为 ') + r.last + '）'}
+          {r.last && tr('（最后为 {0}）', r.last)}
           {!!r.failed && tr(' · 失败或拒绝 ') + r.failed + tr(' 项')}
           {!!r.uncertain && tr(' · 执行结果未知 ') + r.uncertain + tr(' 项')}
           {!!r.questions && tr(' · 未回答 ') + r.questions + tr(' 项')}

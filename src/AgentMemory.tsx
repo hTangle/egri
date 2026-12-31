@@ -399,7 +399,7 @@ export function MemoryDialog({ bot }: { bot: Bot }) {
             >
               {Object.entries(memoryKinds).map(([key, name]) => (
                 <option key={key} value={key}>
-                  {name}
+                  {tr(name)}
                 </option>
               ))}
             </select>
@@ -437,7 +437,7 @@ export function MemoryDialog({ bot }: { bot: Bot }) {
           <div className="memory-row" key={item.id}>
             <div className="between">
               <small>
-                {memoryKinds[item.kind]} ·{' '}
+                {tr(memoryKinds[item.kind])} ·{' '}
                 {{ auto: tr('自动整理'), explicit: tr('主动要求'), manual: tr('手动维护') }[item.source]} ·{' '}
                 {new Date(item.updated).toLocaleDateString(dateLocale())}
               </small>

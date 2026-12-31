@@ -84,8 +84,7 @@ export function SkillCard({
         {skill.status === 'granted' && (
           <button className="link" aria-label={tr('设置排除群 ') + name} onClick={edit}>
             <UsersRound size={13} />
-            {tr('排除群（')}
-            {skill.excluded.length}）
+            {tr('排除群（{0}）', skill.excluded.length)}
           </button>
         )}
         {long && (

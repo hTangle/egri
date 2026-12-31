@@ -207,7 +207,7 @@ export function LocalSkills({ view, save, refresh, version }: Props) {
           <button className="link" aria-label={tr('本次授权额外排除群')} onClick={() => edit('batch')}>
             <UsersRound size={15} />
             {tr('额外排除群')}
-            {batch.length ? '（' + batch.length + '）' : ''}
+            {batch.length ? tr('（{0}）', batch.length) : ''}
           </button>
         )}
         <div className="skill-buttons">
@@ -216,16 +216,14 @@ export function LocalSkills({ view, save, refresh, version }: Props) {
             disabled={!revokes.length || revokes.length > 200}
             onClick={() => apply('revoke', revokes)}
           >
-            {tr('撤销授权（')}
-            {revokes.length}）
+            {tr('撤销授权（{0}）', revokes.length)}
           </button>
           <button
             className="btn primary"
             disabled={!grants.length || grants.length > 200}
             onClick={() => apply('grant', grants, batch)}
           >
-            {tr('批量授权（')}
-            {grants.length}）
+            {tr('批量授权（{0}）', grants.length)}
           </button>
         </div>
         {Math.max(grants.length, revokes.length) > 200 && (

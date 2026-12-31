@@ -80,7 +80,7 @@ export function WorkspaceTools({
     load(tabs[0])
   }, [id])
   function change(op: string, description: string, value = '') {
-    if (!repo || !window.confirm(description + '？\n' + s.directory)) return
+    if (!repo || !window.confirm(description + tr('？') + '\n' + s.directory)) return
     void perform(async () => {
       const r = await nativeRequest<{ directory?: string }>(op, {
         id,
@@ -284,8 +284,11 @@ export function WorkspaceTools({
           </small>
           {Object.entries(cap.rows).map(([k, v]) => (
             <section key={k}>
-              <span>{k}</span>
-              {v}
+              <span>{tr(k)}</span>
+              {v
+                .split(' / ')
+                .map((value) => tr(value))
+                .join(' / ')}
             </section>
           ))}
         </>

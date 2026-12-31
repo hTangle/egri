@@ -26,7 +26,7 @@ async function invoke(peer: Peer, project: string, action: Action) {
     signal: AbortSignal.timeout(18000),
   })
   const result = await res.json()
-  if (!res.ok) throw Error(result.error || tr('操作失败'))
+  if (!res.ok) throw Error(tr(result.error || '操作失败'))
   return result as Payload
 }
 

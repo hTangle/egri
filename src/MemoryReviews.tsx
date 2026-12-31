@@ -31,7 +31,7 @@ export function MemoryReviews({
       </small>
       {items.map((item) => (
         <article key={item.id}>
-          <small>{memoryKinds[item.kind]}</small>
+          <small>{tr(memoryKinds[item.kind])}</small>
           <dl>
             <div>
               <dt>{tr('原文')}</dt>

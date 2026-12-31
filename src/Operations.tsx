@@ -102,7 +102,7 @@ export function RecoveryPanel() {
           {info.log.map((l) => (
             <div className="between" key={l.id}>
               <small>
-                {stamp(l.time)} · {l.kind}
+                {stamp(l.time)} · {tr(l.kind)}
               </small>
               <span>{l.detail}</span>
             </div>
@@ -180,13 +180,13 @@ function Summary({ period, t }: { period: string; t: Totals }) {
       <p>
         {tr('输入')} {t.input.toLocaleString(dateLocale())} {tr('· 输出')}{' '}
         {t.output.toLocaleString(dateLocale())} Tokens{' '}
-        {t.measured < t.n && '（' + (t.n - t.measured) + tr(' 次用量不完整）')}
+        {t.measured < t.n && tr('（{0} 次用量不完整）', t.n - t.measured)}
       </p>
       <span>
         {tr('缓存命中')}{' '}
         {t.input && t.cacheReports === t.n ? Math.round((t.cached / t.input) * 100) + '%' : tr('未知')} ·{' '}
         {t.priced ? money(t.usd) : tr('费用未知')}{' '}
-        {t.priced < t.n && '（' + (t.n - t.priced) + tr(' 次未计价）')}
+        {t.priced < t.n && tr('（{0} 次未计价）', t.n - t.priced)}
       </span>
     </div>
   )

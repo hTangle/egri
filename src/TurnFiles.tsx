@@ -37,8 +37,8 @@ export function TurnFiles({ session: s }: { session: RemoteSession }) {
         setRows((rs) => rs?.filter((r) => r.turn !== turn || !result.restored.includes(r.path)))
         setNotice(
           tr('已恢复 ') +
-            (result.restored.join('、') || tr('0 项')) +
-            (result.remaining.length ? tr('。中途停止，未恢复 ') + result.remaining.join('、') : ''),
+            (result.restored.join(tr('、')) || tr('0 项')) +
+            (result.remaining.length ? tr('。中途停止，未恢复 ') + result.remaining.join(tr('、')) : ''),
         )
       }
     } catch (e) {
@@ -72,7 +72,7 @@ export function TurnFiles({ session: s }: { session: RemoteSession }) {
     if (
       !window.confirm(
         (file.kind === '新增' ? tr('将删除本轮新增文件') : tr('将恢复到本轮开始前')) +
-          '「' +
+          tr('「') +
           file.path +
           tr('」。此操作不会回退其他文件或会话。确认继续？'),
       )

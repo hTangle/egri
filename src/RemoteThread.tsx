@@ -49,7 +49,7 @@ import { PreviewDivider } from './PreviewDivider.tsx'
 import { QuestionCard } from './QuestionCard.tsx'
 import { ModelMenu } from './ModelOptions.tsx'
 import { FollowUps } from './FollowUps.tsx'
-import { projectName } from './sessions.ts'
+import { projectName, sessionTitle, machineName } from './sessions.ts'
 import { errorMessage, useRemoteDetail, useSessionCatalog } from './remote.ts'
 import { effortName, Settings, Sync, Files, changeOption } from './RemoteTools.tsx'
 import { rememberLaunch } from './launch-preferences.ts'
@@ -586,7 +586,9 @@ function Composer({
             ? await Promise.all(documents.map((f) => encodeDocument(f, s.id)))
             : undefined,
           text: documents.length
-            ? (draft.trim() || tr('请分析所附文件。')) + '\n\n📎 ' + documents.map((f) => f.name).join('、')
+            ? (draft.trim() || tr('请分析所附文件。')) +
+              '\n\n📎 ' +
+              documents.map((f) => f.name).join(tr('、'))
             : draft.trim()
               ? draft
               : picturePrompt,
@@ -1205,17 +1207,21 @@ export default function RemoteThread({
     <main>
       <ThreadBar
         id={id}
-        title={s.title}
+        title={sessionTitle(s)}
         rename={
           data.runtime && !s.thinking
-            ? () => open({ type: 'rename', target: { id: s.id, title: s.title, remote: true } })
+            ? () => open({ type: 'rename', target: { id: s.id, title: sessionTitle(s), remote: true } })
             : undefined
         }
         menu={menu}
         detail={!!documentLink || detail}
         showDetail={documentLink ? closePreview : showDetail}
         project={projectName(s.directory)}
-        location={[machine?.name || s.machine, name, polling && tr('实时连接中断，定时刷新中')]
+        location={[
+          machine ? machineName(machine) : s.machine,
+          name,
+          polling && tr('实时连接中断，定时刷新中'),
+        ]
           .filter(Boolean)
           .join(' · ')}
         status={

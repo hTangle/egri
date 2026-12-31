@@ -1,3 +1,4 @@
+import { sessionTitle, machineName } from './sessions.ts'
 import { tr } from './i18n.ts'
 import { lazyPanel } from './PanelBoundary.tsx'
 import { PageState } from './PageState.tsx'
@@ -361,7 +362,7 @@ export function Manage({ page }: { page: Exclude<Page, 'chat' | 'usage' | 'tasks
                     {platforms
                       .filter((p) => m.ids[p])
                       .map((p) => tr(platformNames[p]))
-                      .join('、') || tr('未关联平台')}
+                      .join(tr('、')) || tr('未关联平台')}
                   </p>
                 </div>
                 <Badge state={m.enabled ? 'ok' : 'gray'}>{m.enabled ? tr('已启用') : tr('已停用')}</Badge>
@@ -580,7 +581,7 @@ function NewDialog({
           >
             {machines.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.name} · {m.os}
+                {machineName(m)} · {m.os}
               </option>
             ))}
             {peers.map((p) => (
@@ -784,7 +785,8 @@ function MemberForm({ member }: { member?: Member }) {
       <Dialog title={tr('成员访问密钥')}>
         <div className="body stack">
           <p>
-            {tr('仅显示一次，请通过安全渠道交给')} {m.name}。
+            {tr('仅显示一次，请通过安全渠道交给')} {m.name}
+            {tr('。')}
           </p>
           <Paste value={token} />
           <button className="btn primary" onClick={() => open(null)}>
@@ -1043,7 +1045,7 @@ export function Modals({ modal }: { modal: Modal }) {
     return <PlatformSetup modal={modal} configs={data.connections} />
   if (modal.type === 'platform') return <PlatformDialog p={modal.platform} />
   if (modal.type === 'rename') {
-    const target = modal.target ?? (s && { id: s.id, title: s.title, remote: false })
+    const target = modal.target ?? (s && { id: s.id, title: sessionTitle(s), remote: false })
     return target ? <Rename {...target} /> : null
   }
   if (modal.type === 'sync' && s)
@@ -1166,7 +1168,7 @@ export function Modals({ modal }: { modal: Modal }) {
                 <div className="between" key={m.id}>
                   <Server size={18} />
                   <div className="grow">
-                    <strong>{m.name}</strong>
+                    <strong>{machineName(m)}</strong>
                     <p className="muted">
                       {m.os} · {m.roots.length} {tr('个项目')}
                     </p>

@@ -1,3 +1,4 @@
+import { sessionTitle } from './sessions.ts'
 import { tr } from './i18n.ts'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -218,7 +219,7 @@ export function SettingsDialog({ session: s, custom }: { session: Session; custo
           <Logo agent={s.agent} size={17} />
           {agents[s.agent]}
           <span>·</span>
-          <span>{s.title}</span>
+          <span>{sessionTitle(s)}</span>
         </div>
         <SettingFields key={resetCount} agent={s.agent} value={draft} change={change} custom={manual} />
         {conflict ? (
@@ -290,7 +291,7 @@ export function RunControls({
   const options = data.models[agent] ?? fallback[agent]
   const efforts = effortOptions(data.models, agent, selected.model)
   const title = { model: tr('选择模型'), effort: tr('思考强度'), mode: tr('工作模式') }
-  const viewModel = modelName(agent, selected.model)
+  const viewModel = selected.model ? modelName(agent, selected.model) : tr('默认模型')
   function toggle(f: Field) {
     show(f === field ? undefined : f)
   }

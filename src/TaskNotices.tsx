@@ -19,6 +19,11 @@ function enabled() {
   }
 }
 
+function noticeLabel(item: TaskNotice) {
+  const label = item.again ? item.label.replace(/^仍待处理 · /, '') : item.label
+  return item.again ? tr('仍待处理 · {0}', tr(label)) : tr(label)
+}
+
 const pushModes = {
   get off() {
     return tr('关闭')
@@ -194,7 +199,7 @@ export default function TaskNotices() {
         if (!latest) return
         if (document.hidden && enabled()) {
           try {
-            const n = new Notification(brand.name + ' · ' + latest.label, {
+            const n = new Notification(brand.name + ' · ' + noticeLabel(latest), {
               icon: brand.icon,
               body: tr('请打开工作台查看任务提醒。'),
               tag: 'egri-' + latest.id,
@@ -348,7 +353,7 @@ export default function TaskNotices() {
                     >
                       <Icon size={18} />
                       <span>
-                        <strong>{item.label}</strong>
+                        <strong>{noticeLabel(item)}</strong>
                         <small>{item.title}</small>
                       </span>
                       <time>

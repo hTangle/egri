@@ -127,7 +127,7 @@ export function TimeoutPanel({ saved }: { saved: TimeoutSettings }) {
                 {unit}
               </span>
               <small id={k + '-help'}>
-                {tr(note)} {tr('范围')} {min}–{max} {unit}。
+                {tr(note)} {tr('范围 {0}–{1} {2}。', min, max, unit)}
               </small>
             </div>
           )

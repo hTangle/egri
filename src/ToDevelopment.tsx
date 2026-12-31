@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { RemoteDetail, Session, GroupRequest } from '../shared.ts'
 import { remoteAgents, platformNames } from '../shared.ts'
 import { Dialog, useUI } from './ui.tsx'
-import { projectName } from './sessions.ts'
+import { projectName, sessionTitle } from './sessions.ts'
 import { errorMessage } from './remote.ts'
 
 export default function ToDevelopment({
@@ -47,7 +47,7 @@ export default function ToDevelopment({
   const key = 'remote/' + target
   const prior = drafts.get(key)
   const combined = (prior ? prior + '\n\n' : '') + content.trim()
-  const channels = selected?.links.map((p) => tr(platformNames[p])).join('、')
+  const channels = selected?.links.map((p) => tr(platformNames[p])).join(tr('、'))
   async function transfer() {
     if (!selected || busy || locked || !content.trim() || combined.length > 32000) return
     setBusy(true)
@@ -134,7 +134,7 @@ export default function ToDevelopment({
             <option value="">{tr('请选择项目和会话')}</option>
             {sessions.map((s) => (
               <option key={s.id} value={s.id}>
-                {projectName(s.directory)} · {remoteAgents[s.agent]} · {s.title}
+                {projectName(s.directory)} · {remoteAgents[s.agent]} · {sessionTitle(s)}
                 {s.thinking ? tr('（执行中）') : ''}
               </option>
             ))}

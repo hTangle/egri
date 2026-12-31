@@ -13,7 +13,7 @@ import {
 } from '../shared.ts'
 import type { Schedule, Timing, RemoteSession } from '../shared.ts'
 import { errorMessage } from './remote.ts'
-import { projectName } from './sessions.ts'
+import { projectName, sessionTitle } from './sessions.ts'
 import { Dialog, useUI } from './ui.tsx'
 import './schedules.css'
 
@@ -33,9 +33,11 @@ function display(at: number, tz: string) {
 }
 function title(s: RemoteSession) {
   const agent = remoteAgents[s.agent]
-  return [projectName(s.directory), s.title, ...(s.title.endsWith(' · ' + agent) ? [] : [agent])].join(
-    ' · ',
-  )
+  return [
+    projectName(s.directory),
+    sessionTitle(s),
+    ...(s.title.endsWith(' · ' + agent) ? [] : [agent]),
+  ].join(' · ')
 }
 type EditorProps = {
   task: Schedule

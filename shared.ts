@@ -404,6 +404,7 @@ export type RepositoryAccess = {
   repositories: SharedRepository[]
 }
 export type Session = {
+  defaultTitle?: true
   id: string
   title: string
   owner: string
@@ -854,6 +855,7 @@ export type ActiveWork = {
   elapsedMs: number
 }
 export type RemoteSession = {
+  named?: boolean
   workNow?: { elapsedMs: number; jobs: ActiveWork[] }
   plugin?: PluginInfo
   snapshotNote?: string

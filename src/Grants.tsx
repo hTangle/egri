@@ -32,11 +32,11 @@ function describe(json: string) {
       (g) =>
         g.bot +
         ' · ' +
-        g.rights.map((r) => botRights[r]).join('、') +
+        g.rights.map((r) => tr(botRights[r])).join(tr('、')) +
         tr(' · 成员 ') +
-        (g.members.join('、') || tr('无')) +
+        (g.members.join(tr('、')) || tr('无')) +
         tr(' · 群 ') +
-        (g.groups.join('、') || tr('无')),
+        (g.groups.join(tr('、')) || tr('无')),
     ),
     ...(projects ?? []).map(
       (g) =>
@@ -44,9 +44,9 @@ function describe(json: string) {
         ' · ' +
         (g.write ? tr('编辑') : g.run ? tr('只读执行') : tr('查看')) +
         ' · ' +
-        (g.models.join('、') || tr('执行端模型')),
+        (g.models.join(tr('、')) || tr('执行端模型')),
     ),
-    ...(remote ?? []).map((r) => remoteRights[r]),
+    ...(remote ?? []).map((r) => tr(remoteRights[r])),
   ].join(' / ')
 }
 export function AccessHistory() {
@@ -59,7 +59,7 @@ export function AccessHistory() {
       {info?.items.map((e, i) => (
         <details key={i} className="team-panel">
           <summary>
-            {e.action} · {e.name} · {new Date(e.time).toLocaleString(dateLocale())}
+            {tr(e.action)} · {e.name} · {new Date(e.time).toLocaleString(dateLocale())}
           </summary>
           <small>
             {tr('操作人')} {e.actor} {tr('· 账号')} {e.member}
@@ -154,7 +154,7 @@ export function Grants({ value: m, change }: { value: Member; change: (v: Member
                   checked={!!m.remoteRights?.includes(k)}
                   onChange={() => change({ ...m, remoteRights: toggleKey(m.remoteRights ?? [], k) })}
                 />
-                {remoteRights[k]}
+                {tr(remoteRights[k])}
               </label>
             ))}
           </div>
@@ -196,7 +196,7 @@ export function Grants({ value: m, change }: { value: Member; change: (v: Member
                     checked={g.rights.includes(k)}
                     onChange={() => update({ rights: toggleKey(g.rights, k) })}
                   />
-                  {botRights[k]}
+                  {tr(botRights[k])}
                 </label>
               ))}
             </div>

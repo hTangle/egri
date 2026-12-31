@@ -280,8 +280,8 @@ function Setup({ p, config, botId }: { p: Platform; config: PlatformConfig; botI
                     bot.name +
                     tr('」的配置，') +
                     tr(replyPolicies[bot.policy || 'auto']) +
-                    '。' +
-                    (bot.model ? tr('默认模型为 ') + bot.model + '。' : '')
+                    tr('。') +
+                    (bot.model ? tr('默认模型为 ') + bot.model + tr('。') : '')
                   : tr('请先配置可用的智能体。')}
               {direct === 'personal'
                 ? tr(
@@ -359,7 +359,7 @@ function Setup({ p, config, botId }: { p: Platform; config: PlatformConfig; botI
           <div className="stack group">
             <p>
               {tr('保留')}
-              {original ? tr('智能体「') + original.name + '」、' : ''}
+              {original ? tr('智能体「{0}」、', original.name) : ''}
               {tr('聊天历史。新应用会自动连接并接收消息。')}
             </p>
             <p role="alert">

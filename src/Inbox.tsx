@@ -202,9 +202,8 @@ function Sidebar({ active, left, hide, focus, storage }: InboxProps & { storage:
       remote.index?.sessions.filter((s) => s.machine === 'local' && s.directory === directory) ?? []
     if (
       !window.confirm(
-        tr('从工作台删除项目「') +
-          block.title +
-          '」？\n' +
+        tr('从工作台删除项目「{0}」？', block.title) +
+          '\n' +
           directory +
           tr('\n\n保留磁盘文件和 ') +
           affected.length +

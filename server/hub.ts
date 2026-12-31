@@ -813,6 +813,7 @@ export class Hub {
       settings: input.bot ? undefined : this.configure(input.agent, input.settings ?? {}),
       id: key(),
       title: input.title || '新会话',
+      ...(!input.title && { defaultTitle: true as const }),
       owner: user.id,
       branch,
       updated: Date.now(),
@@ -854,7 +855,10 @@ export class Hub {
       )
       s.settings = settings
     }
-    if (edit.title) s.title = edit.title
+    if (edit.title) {
+      s.title = edit.title
+      delete s.defaultTitle
+    }
     if (edit.archived !== undefined) {
       ensure(!s.job, '请先停止任务')
       s.archived = edit.archived
@@ -1148,7 +1152,10 @@ export class Hub {
       // Freeze the options at submission, including the time spent in the queue.
       s.pending = settings
     }
-    if (s.title === '新会话') s.title = body.trim().slice(0, 26)
+    if (s.title === '新会话') {
+      s.title = body.trim().slice(0, 26)
+      delete s.defaultTitle
+    }
     if (bot) {
       ensure(currentTeamAccess(this.store, s), '资料授权已变更，请刷新后重试', 409)
       const review = bot.backend === 'personal' && event && ownerReviewEvent(this, event)

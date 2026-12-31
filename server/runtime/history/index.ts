@@ -23,7 +23,6 @@ export type Session = RemoteSession & {
   checkpoint?: import('../turn-outcome.ts').Checkpoint
   outcome?: import('../../../shared.ts').TurnOutcome
   codexGatewayModel?: string
-  named?: boolean
   titlePending?: boolean
   usage?: TurnUsage
   compaction?: Compaction

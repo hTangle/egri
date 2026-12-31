@@ -2,7 +2,7 @@ import { tr } from './i18n.ts'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, DragEvent, RefObject } from 'react'
 import { Paperclip, X } from 'lucide-react'
-import { pictureBytes, pictureLimitMessage } from '../shared.ts'
+import { pictureBytes } from '../shared.ts'
 import { useUI } from './ui.tsx'
 import './pictures.css'
 
@@ -132,7 +132,7 @@ export function useAttachments(
         }
       }
       const next = [...(pictureDrafts.get(session) ?? []), ...images]
-      if (next.length > pictureLimit) return notify(pictureLimitMessage(pictureLimit))
+      if (next.length > pictureLimit) return notify(tr('每条消息最多添加 {0} 张图片', pictureLimit))
       if (images.length) save(next)
       if (text.length) write((v) => v + text.join(''))
       area.current?.focus()
@@ -159,7 +159,7 @@ export function useAttachments(
   async function submit(send: (ids?: string[]) => Promise<unknown>) {
     if (disabled || active.current) return false
     if (files.length > pictureLimit) {
-      notify(pictureLimitMessage(pictureLimit))
+      notify(tr('每条消息最多添加 {0} 张图片', pictureLimit))
       return false
     }
     setProgress(0)
@@ -178,7 +178,7 @@ export function useAttachments(
           signal: controller.signal,
         })
         const result = await res.json()
-        if (!res.ok || !result.id) throw Error(result.error || tr('上传图片失败'))
+        if (!res.ok || !result.id) throw Error(tr(result.error || '上传图片失败'))
         ids.push(result.id)
         setProgress(ids.length)
       }
@@ -233,7 +233,7 @@ export function useAttachments(
         {sending
           ? tr('正在上传图片 ') + progress + ' / ' + files.length
           : files.length > pictureLimit
-            ? pictureLimitMessage(pictureLimit) + tr('，请移除多余图片')
+            ? tr('每条消息最多添加 {0} 张图片', pictureLimit) + tr('，请移除多余图片')
             : files.length + ' / ' + pictureLimit + tr(' 张 · 图片随消息交给模型，工作台保留 30 天')}
       </small>
     </div>

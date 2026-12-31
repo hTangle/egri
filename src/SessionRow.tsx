@@ -154,7 +154,7 @@ export function SessionRow({
         row.links.length ? tr('归档将解除本会话的办公平台接力。') : '',
         row.remote && !data.runtime ? tr('归档将结束远程 Agent 进程，原生历史的可见性也可能改变。') : '',
       ].join('')
-      if (warning && !window.confirm(warning + tr('确定归档「') + row.title + '」？')) return
+      if (warning && !window.confirm(warning + tr('确定归档「{0}」？', row.title))) return
     }
     setBusy(true)
     try {

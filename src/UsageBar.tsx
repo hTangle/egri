@@ -123,7 +123,7 @@ export function UsageBar({ usage: u, live }: { usage: TurnUsage; live: boolean }
           {breakdown.map((v, i) => (
             <div className="usage-row" key={i}>
               <i style={{ background: colors[i % colors.length] }} />
-              {v.label}
+              {tr(v.label)}
               <span>≈ {fmt(v.tokens)}</span>
             </div>
           ))}

@@ -138,20 +138,20 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
       if (document.hidden || signal.aborted) return
       if (!data.runtime || id === '-') return void check()
       if (typeof EventSource === 'undefined') {
-        setWatch(tr('需手动刷新'))
+        setWatch('需手动刷新')
         return void check()
       }
-      setWatch(tr('连接中…'))
+      setWatch('连接中…')
       const stream = new EventSource('/api/runtime/file-events?' + new URLSearchParams({ id, path }))
       events = stream
       stream.onmessage = () => {
         // The watcher is ready before the first snapshot. Read after reconnect
         // too, to catch saves while the browser was disconnected.
-        setWatch(tr('实时更新'))
+        setWatch('实时更新')
         void check()
       }
       stream.onerror = () => {
-        setWatch(stream.readyState === EventSource.CLOSED ? tr('需手动刷新') : tr('重新连接中…'))
+        setWatch(stream.readyState === EventSource.CLOSED ? '需手动刷新' : '重新连接中…')
         if (!version) void check()
       }
     }
@@ -216,7 +216,7 @@ export default function ProjectDocument({ link, panel }: { link: FileLink; panel
               <strong>{path.split('/').at(-1)}</strong>
               <small>
                 {path.includes('/') ? path.slice(0, path.lastIndexOf('/')) + ' · ' : ''}
-                {watch}
+                {tr(watch)}
               </small>
             </>
           ) : (

@@ -193,7 +193,7 @@ export function AssistantToolPanel({
             </dd>
             <dt>{tr('编程 Agent')}</dt>
             <dd>
-              {host.agents.map((a) => remoteAgents[a as keyof typeof remoteAgents] ?? a).join('、') ||
+              {host.agents.map((a) => remoteAgents[a as keyof typeof remoteAgents] ?? a).join(tr('、')) ||
                 tr('未接入')}
               {host.dispatchModel && tr(' · Codex / OpenCode 派发模型 ') + host.dispatchModel}
             </dd>

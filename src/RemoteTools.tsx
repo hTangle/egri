@@ -424,7 +424,7 @@ export function NewRemote({
         )}
         {issues.length > 0 && (
           <small role="alert">
-            {tr('无法加载插件，请检查配置和文件权限 ·')} {issues.join('、')}
+            {tr('无法加载插件，请检查配置和文件权限 ·')} {issues.map((issue) => tr(issue)).join(tr('、'))}
           </small>
         )}
         {plugin && (

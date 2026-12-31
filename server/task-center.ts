@@ -12,6 +12,8 @@ export type TaskRow = {
   title: string
   phase: Phase
   step?: string
+  schedule?: { timing: Schedule['timing']; last?: keyof typeof scheduleStates }
+  queue?: { count: number; paused?: boolean }
   paused?: boolean
   remembered?: boolean
   target?: string
@@ -204,6 +206,7 @@ export function listTasks(
         ' · ' +
         task.timing.zone +
         (last ? ' · 上次' + scheduleStates[last.state] : ''),
+      schedule: { timing: task.timing, last: last?.state },
       agent: t?.agent,
       at: last?.at ?? 0,
       next: task.next,
@@ -256,6 +259,7 @@ export function listTasks(
           : undefined,
       recovery: phase === 'blocked' && last ? runtime.taskRecovery(t.id, String(last.job)) : undefined,
       issue: phase === 'blocked' ? usage?.issue : undefined,
+      queue: t.queuedCount ? { count: t.queuedCount, paused: t.queuePaused } : undefined,
       step: queued
         ? '队列 ' + t.queuedCount + ' 条' + (t.queuePaused ? ' · 已暂停' : '')
         : phase === 'done'

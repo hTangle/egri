@@ -1,6 +1,14 @@
 import { tr } from './i18n.ts'
-import { agents, agentName, platformNames, remoteAgents } from '../shared.ts'
-import type { Platform, RemoteIndex, RemoteAgent, Snapshot } from '../shared.ts'
+import { brand, agents, agentName, platformNames, remoteAgents } from '../shared.ts'
+import type {
+  Platform,
+  RemoteIndex,
+  RemoteMachine,
+  RemoteSession,
+  Session,
+  RemoteAgent,
+  Snapshot,
+} from '../shared.ts'
 
 export type Entry = {
   key: string
@@ -28,6 +36,20 @@ export type Filter = (typeof filters)[number]
 export function projectName(path: string) {
   return path.split(/[/\\]/).filter(Boolean).at(-1) || path || tr('未指定项目')
 }
+// Keep names, paths and protocol IDs intact. Localize only Egri's own placeholders.
+export function machineName(m: RemoteMachine) {
+  return m.id === 'local' && m.name === brand.name + ' · 本机' ? brand.name + ' · ' + tr('本机') : m.name
+}
+
+export function sessionTitle(s: Session | RemoteSession) {
+  if (!('machine' in s)) return s.defaultTitle && s.title === '新会话' ? tr('新会话') : s.title
+  if (s.machine !== 'local' || s.named || s.imported) return s.title
+  const agent = agentName(s)
+  if (s.title === '新会话 · ' + agent) return tr('新会话') + ' · ' + agent
+  const id = s.id.slice(0, 8)
+  return s.title === '未命名会话 · ' + id ? tr('未命名会话') + ' · ' + id : s.title
+}
+
 export function entries(data: Snapshot, index?: RemoteIndex): Entry[] {
   const local = data.sessions
     .filter((s) => !s.inbox)
@@ -36,7 +58,7 @@ export function entries(data: Snapshot, index?: RemoteIndex): Entry[] {
       id: s.id,
       remote: false,
       agent: s.agent,
-      title: s.title,
+      title: sessionTitle(s),
       project: s.bot ? tr('智能体会话') : s.project || tr('未指定项目'),
       machine: s.agent ? data.worker : '',
       device: s.agent ? 'worker' : undefined,
@@ -49,6 +71,7 @@ export function entries(data: Snapshot, index?: RemoteIndex): Entry[] {
         ? [agents[s.agent], s.settings?.model, s.branch].join(' ')
         : data.bots.find((b) => b.id === s.bot)?.name || tr('智能体'),
     }))
+  const machines = new Map(index?.machines.map((m) => [m.id, machineName(m)]))
   const remote =
     (data.runtime || data.bridge ? index?.sessions : undefined)?.map((s): Entry => ({
       key: 'remote/' + s.id,
@@ -56,13 +79,13 @@ export function entries(data: Snapshot, index?: RemoteIndex): Entry[] {
       remote: true,
       awaitingAnswer: s.awaitingAnswer,
       agent: s.agent,
-      title: s.title,
+      title: sessionTitle(s),
       project: projectName(s.directory),
       device: s.machine,
       directory: s.directory,
       queuedCount: s.queuedCount,
       queuePaused: s.queuePaused,
-      machine: index?.machines.find((m) => m.id === s.machine)?.name ?? s.machine,
+      machine: machines.get(s.machine) ?? s.machine,
       updated: s.updated,
       links: s.links,
       archived: !!s.archived,
@@ -199,7 +222,7 @@ export function sections(
   }
   if (data.runtime || data.bridge)
     for (const machine of index?.machines ?? []) {
-      for (const directory of machine.roots) register(machine.id, directory, machine.name)
+      for (const directory of machine.roots) register(machine.id, directory, machineName(machine))
     }
   if (data.worker) for (const p of data.projects) register('worker', p.name, data.worker)
   for (const [key, all] of matches) {
@@ -231,7 +254,11 @@ export function sections(
       const suffix = peer.projects.some((other) => other !== p && other.name === p.name)
         ? ' · ' + p.id.slice(0, 6)
         : ''
-      const status = !peer.online ? ' · 离线' : !peer.visible.includes(p.id) ? ' · 不可用' : ''
+      const status = !peer.online
+        ? ' · ' + tr('离线')
+        : !peer.visible.includes(p.id)
+          ? ' · ' + tr('不可用')
+          : ''
       projects.set(key, {
         key,
         title: p.name,

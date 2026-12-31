@@ -1,3 +1,4 @@
+import { sessionTitle } from './sessions.ts'
 import { tr } from './i18n.ts'
 import { useReturnPosition } from './workspace-update.ts'
 import { nativeRequest } from './remote.ts'
@@ -472,7 +473,7 @@ function Details({ s, close, name }: { s: Session; close: () => void; name: stri
                 <Box />
                 {tr('模型')}
               </span>
-              <b>{modelName(s.agent, settings.model)}</b>
+              <b>{settings.model ? modelName(s.agent, settings.model) : tr('默认模型')}</b>
             </div>
             <div className="prop">
               <span>
@@ -705,7 +706,7 @@ function Composer({
       !s.links[0].group
     return (
       <div className="platform-inbox">
-        {s.notice && <div className="error">{s.notice}</div>}
+        {s.notice && <div className="error">{tr(s.notice)}</div>}
         <div>
           <Brand p={origin} />
           <strong>
@@ -788,7 +789,7 @@ function Composer({
           </div>,
           starters,
         )}
-      {s.notice && <div className="error">{s.notice}</div>}
+      {s.notice && <div className="error">{tr(s.notice)}</div>}
       {s.links.length > 0 && policy && policy !== 'auto' ? (
         <p className="muted">{tr('仅保存在工作台，回复不会发到办公平台。')}</p>
       ) : (
@@ -982,7 +983,7 @@ export default function Chat({
       <ThreadBar
         key={s.id}
         id={s.id}
-        title={s.title}
+        title={sessionTitle(s)}
         menu={menu}
         detail={detail}
         showDetail={showDetail}

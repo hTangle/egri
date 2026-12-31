@@ -1,6 +1,9 @@
 // Real browser, in-memory demo sessions. No model or messaging service is connected.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Runtime } from '../server/runtime/manager.ts'
 import { chromium } from 'playwright-core'
 import { locales } from '../src/locales/index.ts'
 import { Store, secret } from '../server/store.ts'
@@ -15,7 +18,125 @@ const app = appFor(hub)
 const browser = await chromium.launch({
   channel: existsSync(chromium.executablePath()) ? undefined : 'chrome',
 })
+// Keep this fixture free of user content so any Han text in the UI is a regression.
+async function checkNativeLabels() {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'egri-language-')))
+  const home = process.env.HOME
+  process.env.HOME = root
+  const db = new Store(':memory:', secret())
+  const workspace = new Hub(db)
+  workspace.personal = async () => {
+    throw Error('Unexpected agent request')
+  }
+  workspace.personalRoots = [root]
+  workspace.personalMemory = true
+  const runtime = new Runtime(db, { roots: [root], files: { claude: join(root, 'no-cli') } })
+  const local = appFor(workspace, { runtime })
+  const context = await browser.newContext({
+    locale: 'en-US',
+    serviceWorkers: 'block',
+    viewport: { width: 1440, height: 940 },
+  })
+  try {
+    const user = db.accounts.get('admin')!
+    workspace.saveBot(user, {
+      id: '',
+      backend: 'personal',
+      name: 'Helper',
+      skills: [],
+      enabled: true,
+      users: [],
+      rules: [],
+      prompt: '',
+    })
+    await runtime.request({ op: 'spawn', id: 'local', agent: 'claude', directory: root })
+    const url = await local.listen({ host: '127.0.0.1', port: 0 })
+    await context.addCookies([{ name: 'egri_native', url, value: db.ticket('admin') }])
+    await context.route('**/*', (r) =>
+      r
+        .request()
+        .url()
+        .startsWith(url + '/')
+        ? r.continue()
+        : r.abort(),
+    )
+    const page = await context.newPage()
+    page.setDefaultTimeout(6000)
+    const button = (name: string) => page.getByRole('button', { name, exact: true }).first()
+    const check = async (selector = 'body') => {
+      const text = await page.locator(selector).evaluate((root) =>
+        Array.from(root.querySelectorAll('*'))
+          .filter((el) => el.getClientRects().length || el.tagName === 'OPTION')
+          .filter((el) => !el.matches('.language-picker option'))
+          .flatMap((el) => [
+            ...Array.from(el.childNodes)
+              .filter((node) => node.nodeType === 3)
+              .map((node) => node.textContent),
+            ...['title', 'placeholder', 'aria-label', 'alt', 'data-hint'].map((a) => el.getAttribute(a)),
+          ])
+          .filter((s) => s && /[\p{Script=Han}，。：？！、；（）「」]/u.test(s)),
+      )
+      assert.deepEqual(text, [])
+    }
+    const close = async () => {
+      await page.keyboard.press('Escape')
+      await page.locator('dialog[open]').first().waitFor({ state: 'hidden' })
+    }
+    await page.goto(url)
+    await page.getByText('Egri · Local · Claude Code', { exact: false }).first().waitFor()
+    await page.getByText('New session · Claude Code', { exact: true }).first().waitFor()
+    await check()
+    await button('Settings').click()
+    await button('Timeouts').click()
+    await check('dialog[open]')
+    await button('Appearance').click()
+    const picker = page.locator('.language-picker select')
+    await picker.selectOption('zh')
+    await page.getByText('新会话 · Claude Code', { exact: true }).first().waitFor()
+    await picker.selectOption('en')
+    await close()
+    await button('Developer tools').click()
+    await button('Agent capabilities').click()
+    await page.getByText('Native protocol', { exact: true }).waitFor()
+    await check('dialog[open]')
+    await close()
+    await button('Assistants').click()
+    await button('My memory').click()
+    await page
+      .locator('dialog[open] option')
+      .filter({ hasText: 'Preferences' })
+      .first()
+      .waitFor({ state: 'attached' })
+    await check('dialog[open]')
+    await close()
+    await button('Configure').click()
+    await page.getByText('This backend is not configured.').waitFor()
+    await check('dialog[open]')
+    await close()
+    await button('Helper · Capabilities & permissions').click()
+    await page.locator('.tool-summary').waitFor()
+    await check('dialog[open]')
+    await close()
+    await button('Members').click()
+    await button('Add member').click()
+    for (const role of ['dev', 'botAdmin']) {
+      await page.locator('dialog[open] select').first().selectOption(role)
+      await check('dialog[open]')
+    }
+  } finally {
+    await context.close()
+    await runtime.shutdown()
+    local.server.closeAllConnections()
+    await local.close()
+    db.db.close()
+    if (home === undefined) delete process.env.HOME
+    else process.env.HOME = home
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
 try {
+  await checkNativeLabels()
   const url = await app.listen({ host: '127.0.0.1', port: 0 })
   const context = await browser.newContext({ locale: 'en-US', serviceWorkers: 'block' })
   context.setDefaultTimeout(5000)

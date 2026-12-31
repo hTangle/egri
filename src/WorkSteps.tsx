@@ -20,7 +20,8 @@ function Usage({ row }: { row: Meter }) {
           {hit && cached != null && (
             <>
               {' '}
-              {tr('· 缓存命中')} {cached.toLocaleString(dateLocale())}（{hit}）
+              {tr('· 缓存命中')} {cached.toLocaleString(dateLocale())}
+              {tr('（{0}）', hit)}
             </>
           )}
         </span>

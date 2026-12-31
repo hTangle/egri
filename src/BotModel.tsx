@@ -29,14 +29,14 @@ function useBotCatalog(backend: Props['backend']) {
         signal: c.signal,
       })
       const body = await response.json()
-      if (!response.ok) throw Error(body.error || tr('模型目录暂不可用'))
+      if (!response.ok) throw Error(body.error || '模型目录暂不可用')
       if (c.signal.aborted) return
       setCatalog(body)
-      if (!body.models.length) report(tr('未发现模型，可输入完整模型 ID'))
+      if (!body.models.length) report('未发现模型，可输入完整模型 ID')
     }
     void read()
       .catch((e) => {
-        if (!c.signal.aborted) report(e instanceof Error ? e.message : tr('读取模型目录失败'))
+        if (!c.signal.aborted) report(e instanceof Error ? e.message : '读取模型目录失败')
       })
       .finally(() => {
         if (!c.signal.aborted) wait(false)
@@ -105,7 +105,7 @@ export function BotModel({ backend, value = '', change, disabled = false, sessio
           </button>
         }
       />
-      {error && <small role="status">{error}</small>}
+      {error && <small role="status">{tr(error)}</small>}
       <small>
         {sessionBot
           ? tr('只影响这次网页会话，飞书仍使用智能体默认模型。')

@@ -7,7 +7,9 @@ function scopeLabel(excluded?: string[], detail = false) {
   if (!excluded) return tr('不向群聊开放')
   return (
     tr('所有已启用的群') +
-    (excluded.length ? tr(' · 排除 ') + (detail ? excluded.join('、') : excluded.length + tr(' 个群')) : '')
+    (excluded.length
+      ? tr(' · 排除 ') + (detail ? excluded.join(tr('、')) : excluded.length + tr(' 个群'))
+      : '')
   )
 }
 
@@ -19,7 +21,7 @@ export function groupAudience(
 ) {
   if (v.groupsExpired) return tr('原群授权已失效，请修订后重新授权')
   if (!v.groupMode)
-    return detail ? v.groups.join('、') : v.groups.length ? v.groups.length + tr(' 个群') : ''
+    return detail ? v.groups.join(tr('、')) : v.groups.length ? v.groups.length + tr(' 个群') : ''
   if (v.groupMode === 'all') return scopeLabel(v.excludedGroups ?? [], detail)
   const defaults = view.groupDefaults?.[kind]
   const effective = defaults?.enabled
@@ -151,7 +153,8 @@ export function GroupDefaultForm({ view, kind, save }: DefaultProps) {
       </label>
       <small>
         {tr('保存后立即更新')} {count} {tr('项跟随默认范围的')}
-        {kind === 'skill' ? tr('文字技能') : tr('文档')}。
+        {kind === 'skill' ? tr('文字技能') : tr('文档')}
+        {tr('。')}
         {kind === 'skill' && view.localSkills && tr('所有已授权的本机 Skills 也会同步调整。')}
         {tr(
           '开启后新建条目默认跟随，今后启用的群也可使用。关闭后保留排除名单。私聊和单独设置范围的条目不变。',

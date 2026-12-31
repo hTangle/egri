@@ -72,7 +72,7 @@ function Device({ item }: { item: Peer | Request }) {
           {item.os === 'darwin' ? 'macOS' : 'Linux'} {tr('· 设备协议 v1')}
         </small>
       </div>
-      <p>{item.agents.map((a) => remoteAgents[a]).join('、') || tr('未发现可用 CLI')}</p>
+      <p>{item.agents.map((a) => remoteAgents[a]).join(tr('、')) || tr('未发现可用 CLI')}</p>
       {peer ? (
         <div className="device-line">
           <small>
@@ -302,7 +302,8 @@ export function DeviceSummary({ id, menu }: { id: string; menu: ReactNode }) {
             </div>
             {!peer.online && (
               <p>
-                {tr('设备离线，显示最后一次同步的目录。最近联系')} {time(peer.lastSeen)}。
+                {tr('设备离线，显示最后一次同步的目录。最近联系')} {time(peer.lastSeen)}
+                {tr('。')}
               </p>
             )}
             <p>

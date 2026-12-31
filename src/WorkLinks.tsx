@@ -109,7 +109,7 @@ export function PrivateResults({ source, initial = '' }: { source: string; initi
   }
   const status = (r: Dispatch) =>
     r.waiting?.length && r.state === 'running'
-      ? tr('等待 ') + r.waiting.join('、') + tr(' 完成')
+      ? tr('等待 ') + r.waiting.join(tr('、')) + tr(' 完成')
       : r.state === 'done'
         ? r.hasAnswer
           ? tr('查看完整结果')
@@ -168,7 +168,7 @@ export function PrivateResults({ source, initial = '' }: { source: string; initi
                   </div>
                   {r.after?.length ? (
                     <small>
-                      {tr('复核')} {r.after.join('、')} {tr('的结论')}
+                      {tr('复核')} {r.after.join(tr('、'))} {tr('的结论')}
                     </small>
                   ) : null}
                   {r.canRetry && <small>{tr('重新核对本组快照，单独计量。结果仅在工作台更新。')}</small>}
@@ -337,7 +337,7 @@ export function WorkLinks({
                             ? tr('网页')
                             : '') + (a.result ? (approval[a.result] ?? tr('已关闭')) : tr('等待中')),
                     )
-                    .join('、')
+                    .join(tr('、'))
                 : tr('没有人工审批')}
             </small>
           )}

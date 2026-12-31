@@ -1,6 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { formatMessage, timingLabel } from '../shared.ts'
+import { assetState } from '../team.ts'
+import { phaseLabels, nextStep } from '../server/work-progress.ts'
+import { pluginCapabilities } from '../server/runtime/plugins.ts'
+import {
+  formatMessage,
+  timingLabel,
+  scheduleStates,
+  botRights,
+  memoryKinds,
+  roles,
+  replyNames,
+  remoteRights,
+  nativePermissions,
+  activityNames,
+  replyPolicies,
+  participationModes,
+  effortNames,
+  permissions,
+  cadences,
+} from '../shared.ts'
 import { isLocale, locales, lookup, resolveLanguage } from '../src/locales/index.ts'
 import { tr } from '../src/i18n.ts'
 
@@ -34,6 +53,36 @@ test('all registered languages have valid tags, stable IDs and matching placehol
       assert.deepEqual(slots(translation), slots(source), source)
     }
   }
+})
+
+test('English covers system labels supplied by runtime data and shared enums', () => {
+  const en = locales.en.messages
+  for (const translation of Object.values(en))
+    assert.doesNotMatch(translation, /[\p{Script=Han}，。：？！、；（）「」]/u)
+  const enums = [
+    scheduleStates,
+    botRights,
+    memoryKinds,
+    roles,
+    replyNames,
+    remoteRights,
+    ...Object.values(nativePermissions),
+    activityNames,
+    replyPolicies,
+    participationModes,
+    effortNames,
+    ...Object.values(permissions),
+    cadences,
+    assetState,
+    phaseLabels,
+    nextStep,
+  ]
+  const labels = enums.flatMap((items) => Object.values(items!))
+  for (const profile of [undefined, 'pi'] as const) {
+    const { rows } = pluginCapabilities({ name: 'Fixture', revision: '1', profile })
+    labels.push(...Object.keys(rows), ...Object.values(rows))
+  }
+  for (const label of labels) assert.doesNotMatch(lookup(en, label), /\p{Script=Han}/u, label)
 })
 
 test('an incomplete language pack uses English for missing entries while preserving source text and spacing', () => {

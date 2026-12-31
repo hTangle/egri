@@ -1,4 +1,4 @@
-import { remoteAgents, type RemoteAgent } from '../shared.ts'
+import { timingLabel, scheduleStates, remoteAgents, type RemoteAgent } from '../shared.ts'
 import { dateLocale, tr } from './i18n.ts'
 import { PageState } from './PageState.tsx'
 import ToDevelopment from './ToDevelopment.tsx'
@@ -52,6 +52,24 @@ const status = (r: TaskRow) =>
 const filters = ['全部', '待处理', '执行中', '已安排', '已暂停', '已完成']
 const priority = filters.slice(1)
 const icons = [Layers, CircleAlert, Activity, CalendarClock, CirclePause, CircleCheck]
+function taskStep(r: TaskRow) {
+  if (!r.step) return ''
+  if (r.issue)
+    return r.step
+      .split(' · ')
+      .map((part) => tr(part))
+      .join(' · ')
+  if (r.phase === 'pending' || r.paused || r.pulse?.warning) return tr(r.step)
+  if (r.schedule) {
+    const { timing, last } = r.schedule
+    return [timingLabel(timing, tr), timing.zone, last && tr('上次{0}', tr(scheduleStates[last]))]
+      .filter(Boolean)
+      .join(' · ')
+  }
+  if (r.queue) return tr('队列 {0} 条', r.queue.count) + (r.queue.paused ? ' · ' + tr('已暂停') : '')
+  return tr(r.step)
+}
+
 const keyOf = (r: TaskRow) => r.kind + '/' + r.id
 const stamp = (at: number) =>
   new Date(at).toLocaleString(dateLocale(), {
@@ -99,7 +117,7 @@ function TaskDetail({ r, reload }: { r: TaskRow; reload: () => void }) {
       {r.recovery && (
         <section className="task-pulse" data-warning="true">
           <strong>
-            {r.recovery.restart ? tr('服务重启时中断') : r.issue || tr('执行中断')} {tr('· 未自动重发')}
+            {r.recovery.restart ? tr('服务重启时中断') : tr(r.issue || '执行中断')} {tr('· 未自动重发')}
           </strong>
           <small>
             {tr('已完成')} {r.recovery.completed} {tr('步 · 失败')} {r.recovery.failed}{' '}
@@ -148,7 +166,7 @@ function TaskDetail({ r, reload }: { r: TaskRow; reload: () => void }) {
             {tr(types[r.kind][0])} · {tr(phaseLabels[r.phase])}
           </small>
           <h2>{r.title}</h2>
-          <p>{r.step && tr(r.step)}</p>
+          <p>{taskStep(r)}</p>
           {r.next && (
             <strong>
               {tr('下次执行 ·')} {new Date(r.next).toLocaleString(dateLocale())}
@@ -263,7 +281,7 @@ export default function TaskCenter({ initial }: { initial?: string }) {
   const rows = (info?.items ?? []).filter(
     (r) =>
       (!kind || r.kind === kind) &&
-      [r.title, r.agent, r.step && tr(r.step)].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+      [r.title, r.agent, taskStep(r)].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
   )
   const visible = rows
     .filter((r) => filter === '全部' || status(r) === filter)
@@ -410,7 +428,7 @@ export default function TaskCenter({ initial }: { initial?: string }) {
                       <small>
                         {!!r.pulse?.background &&
                           tr('后台运行中 {0} 项', r.pulse.background) + (r.step ? ' · ' : '')}
-                        {r.step && tr(r.step)}
+                        {taskStep(r)}
                         {r.kind === 'work' && r.tokens != null
                           ? ' · ' +
                             (r.partial ? tr('已上报 ') : '') +

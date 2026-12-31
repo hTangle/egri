@@ -88,7 +88,7 @@ export function Extensions({ s, insert }: { s: RemoteSession; insert: (text: str
         </div>
       )}
       {data?.notes.map((text) => (
-        <small key={text}>{text}</small>
+        <small key={text}>{tr(text)}</small>
       ))}
       {items &&
         Object.entries(categories).map(([kind, title]) => {
@@ -110,7 +110,7 @@ export function Extensions({ s, insert }: { s: RemoteSession; insert: (text: str
                     {kind === 'command' ? '/' : ''}
                     {i.name}
                   </span>
-                  <small>{i.via}</small>
+                  <small>{tr(i.via)}</small>
                 </button>
               ))}
             </div>

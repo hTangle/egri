@@ -35,7 +35,7 @@ export function TaskFollowup({ source }: { source: string }) {
             </footer>
           </>
         ) : (
-          <small>{item.step}</small>
+          <small>{item.step && tr(item.step)}</small>
         )}
       </article>
     )
