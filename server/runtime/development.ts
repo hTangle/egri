@@ -6,7 +6,13 @@ import { hash, type Store } from '../store.ts'
 import { shareableText } from './steps.ts'
 
 export type DevelopmentStage = 'develop' | 'verify'
-export type Decision = { passed: boolean; text: string; verifiedInDevelopment?: true }
+export type FollowUpReason = 'decision' | 'repeat' | 'evidence' | 'access'
+export type Decision = {
+  reason?: FollowUpReason
+  passed: boolean
+  text: string
+  verifiedInDevelopment?: true
+}
 export type DevelopmentHooks = {
   web: boolean
   claim?: (session: string, turn: string, stage: DevelopmentStage, failed?: string) => void
@@ -159,7 +165,7 @@ export class Development {
       seq = Number(r.seq)
     }
     if (last?.role !== 'agent' || last.live)
-      return { passed: false, text: '未取得完整的执行结论，请核对开发会话。' }
+      return { passed: false, reason: 'evidence', text: '未取得完整的执行结论，请核对开发会话。' }
     const report = receipt(footer.exec(last.text)?.[1])
     const verdict = report?.result
     const raw = last.text.replace(footer, '').trim()
@@ -177,7 +183,7 @@ export class Development {
       this.hooks.safe?.(text) === false
     )
       return { passed: false, text: '结果不能安全回传，请在开发会话核对。' }
-    if (verdict === 'decision') return { passed: false, text }
+    if (verdict === 'decision') return { passed: false, reason: 'decision', text }
     if (this.stage === 'develop') {
       const tests = report?.tests
       if (
@@ -202,14 +208,21 @@ export class Development {
       !report?.tests?.length ||
       !['passed', 'failed'].includes(verdict ?? '')
     )
-      return { passed: false, text: '缺少可核实的验证结论或验证时修改了文件，请检查执行记录。' }
+      return {
+        passed: false,
+        reason: 'evidence',
+        text: '缺少可核实的验证结论或验证时修改了文件，请检查执行记录。',
+      }
     const tests = report.tests.map((test) => commands.findLast((c) => matchesCommand(c, test)))
-    if (tests.some((c) => !c)) return { passed: false, text: '验证命令与执行记录不匹配，未标记通过。' }
+    if (tests.some((c) => !c))
+      return { passed: false, reason: 'evidence', text: '验证命令与执行记录不匹配，未标记通过。' }
     const executed = tests.filter((c): c is ToolStep => !!c)
     const failures = executed.filter((c) => !successful(c))
     if (verdict === 'passed') {
       if (
         failures.length ||
+        executed.some((c) => /"run_in_background"\s*:\s*true/.test(c.input ?? '')) ||
+        new Set(executed).size !== executed.length ||
         commands.some(
           (c) =>
             !successful(c) &&
@@ -217,7 +230,7 @@ export class Development {
             !report.tests?.some((name) => matchesCommand(c, name)),
         )
       )
-        return { passed: false, text: '验证结论与命令状态不一致，请检查失败的步骤。' }
+        return { passed: false, reason: 'evidence', text: '验证结论与命令状态不一致，请检查失败的步骤。' }
       return { passed: true, text }
     }
     // An unchanged failure after repair is a blocker. Do not keep retrying it.
@@ -234,7 +247,7 @@ export class Development {
     )
     const signature = hash(JSON.stringify(evidence.sort()))
     if (this.seen.has(signature))
-      return { passed: false, text: '修复后仍遇到同一问题，需要你决定下一步。\n' + text }
+      return { passed: false, reason: 'repeat', text: '修复后仍遇到同一问题，需要你决定下一步。\n' + text }
     this.seen.add(signature)
     return { next: 'develop', failed: text.slice(0, 3000) }
   }

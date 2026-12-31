@@ -69,7 +69,9 @@ export class Turn {
   private executing = 0
   private bashTimeoutMs?: number
   private syncIdle() {
-    this.deadline?.pauseIdle(this.pending.size > 0 || this.background > 0 || this.executing > 0)
+    this.deadline?.pauseIdle(
+      this.pending.size > 0 || this.questions.size > 0 || this.background > 0 || this.executing > 0,
+    )
   }
   private phase: RunProgress['phase'] = 'starting'
   reportedPermission?: string
@@ -285,7 +287,7 @@ export class Turn {
         return this.abort('提问请求 ID 无效或重复，已中断')
       const view = { id: randomUUID(), tool, questions, interactive: true, args: '' }
       this.questions.set(key, { view, reply, callId })
-      this.deadline?.progress()
+      this.syncIdle()
       this.sink.event()
     },
     ask: (key, tool, input, respond, callId, evidence) => {
@@ -344,7 +346,10 @@ export class Turn {
       this.sink.event()
     },
     withdraw: (key) => {
-      if (this.questions.delete(key)) this.sink.event()
+      if (this.questions.delete(key)) {
+        this.syncIdle()
+        this.sink.event()
+      }
       const p = this.pending.get(key)
       if (p) {
         clearTimeout(p.timer)
@@ -362,6 +367,7 @@ export class Turn {
     const [key, q] = match
     if (answers) validateAnswers(q.view.questions!, answers)
     this.questions.delete(key)
+    this.syncIdle()
     this.sink.decision?.(id, answers ? 'answered' : 'skipped')
     this.deadline?.progress()
     this.output.step(q.callId || id, {

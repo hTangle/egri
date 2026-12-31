@@ -362,3 +362,49 @@ test('后台命令输出仅授权工作台可查，重复校验访问权，跨�
   await tick()
   assert.throws(() => runtime.request(req), /已结束/)
 })
+
+test('a pending user question is not a silent CLI, including overlapping native work', async (t) => {
+  const { send, runs, advance, detail, runtime, id } = fixture(t)
+  await send()
+  const { out, signal, end } = runs[0]
+  out.background!(1)
+  out.question!(
+    'q',
+    'AskUserQuestion',
+    [{ header: 'Choice', question: 'Which?', options: [], multiSelect: false, custom: true }],
+    () => {},
+  )
+  out.background!(0)
+  advance(190 * minute)
+  assert.equal(signal.aborted, false)
+  assert.equal(detail().deadline, undefined)
+  await runtime.request({ op: 'answer', id, request: detail().approvals[0].id, answers: null })
+  assert.equal(detail().deadline?.idleMs, 30 * minute)
+  out.question!('q2', 'AskUserQuestion', [], () => {})
+  advance(90 * minute)
+  out.withdraw!('q2')
+  assert.equal(detail().deadline?.idleMs, 30 * minute)
+  end()
+  await tick()
+})
+test('an executor exiting with live background jobs cannot settle success or drain the queue', async (t) => {
+  const { send, runs, detail, runtime, id, store } = fixture(t, 'codex')
+  await send()
+  await send()
+  const { out, end } = runs[0]
+  out.background!(3)
+  out.background!(2)
+  out.finish('primary', 'Primary finished')
+  const turn = detail().session.runningTurn!
+  const point = store.db
+    .prepare("SELECT json_extract(json,'$.checkpoint.background') n FROM runtime_sessions WHERE id=?")
+    .get(id)
+  assert.equal(point?.n, 2)
+  end()
+  await tick()
+  assert.equal(detail().outcome?.background, 2)
+  assert.equal(runtime.taskRecovery(id, turn)?.background, 2)
+  assert.ok(detail().queue?.paused)
+  assert.equal(runs.length, 1)
+  assert.equal(store.db.prepare('SELECT state FROM calls WHERE job=?').get(turn)?.state, 'failed')
+})

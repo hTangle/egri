@@ -72,7 +72,8 @@ function setup(t: TestContext, run: Execute, request = goal) {
   const feed = async () =>
     (await app.inject({ url: '/api/task-followup?source=' + s.id, cookies })).json().items
   hub.post(s, request)
-  return { store, hub, s, runtime, feed, bot, calls: () => calls, work: () => store.work.all()[0] }
+  const notices = async () => (await app.inject({ url: '/api/task-notices', cookies })).json().items
+  return { store, hub, s, runtime, feed, notices, bot, calls: () => calls, work: () => store.work.all()[0] }
 }
 test('本人网页直接派发，验证失败、修复、复验、回传一次，原需求和权限不变', async (t) => {
   let n = 0
@@ -137,6 +138,7 @@ test('模型自报通过无实际验证证据时不得自动关闭', async (t) =
   assert.equal(n, 2)
   assert.equal(f.work().closed, undefined)
   assert.equal((await f.feed())[0].phase, 'blocked')
+  assert.equal((await f.notices())[0].label, '缺少有效的验证记录')
 })
 test('相同证据持续失败时停止，不循环花费', async (t) => {
   let n = 0
@@ -147,6 +149,8 @@ test('相同证据持续失败时停止，不循环花费', async (t) => {
   await until(() => !!f.work()?.blocker)
   assert.equal(n, 4)
   assert.match(f.work().blocker!, /同一问题/)
+  assert.equal(f.work().blockerReason, 'repeat')
+  assert.equal((await f.notices())[0].label, '修复后验证仍未通过')
 })
 test('未明确项目名即使模型提交开发动作也不启动', async (t) => {
   const f = setup(t, async () => assert.fail('错误派发'), '请在 workshop 中修复折扣')
@@ -185,6 +189,8 @@ for (const mode of [
   'mismatch',
   'failure',
   'diagnostic',
+  'duplicate',
+  'background',
   'decision',
   'execute',
   'wrapped',
@@ -210,12 +216,15 @@ for (const mode of [
             : 'npm test'
       out.step('test', {
         name: mode === 'execute' ? 'execute' : 'Bash',
-        input: { command },
+        input: mode === 'background' ? { command, run_in_background: true } : { command },
         status: mode === 'failure' ? 'failed' : 'completed',
       })
       const receipt = {
         result: 'passed',
-        tests: [mode === 'mismatch' ? 'npm run other' : 'npm test'],
+        tests:
+          mode === 'duplicate'
+            ? ['npm test', 'npm test']
+            : [mode === 'mismatch' ? 'npm run other' : 'npm test'],
         diagnostics: ['ls build'],
       }
       out.finish('a', '已完成测试\n<egri-check>' + JSON.stringify(receipt) + '</egri-check>')
@@ -223,7 +232,18 @@ for (const mode of [
     await until(() => !!(f.work()?.closed || f.work()?.blocker))
     assert.equal(calls, 2)
     assert.equal(!!f.work().closed, ['diagnostic', 'wrapped', 'execute'].includes(mode))
-    if (mode === 'decision') assert.equal(f.work().blocker, '请选择计费精度')
+    if (mode === 'decision') {
+      assert.equal(f.work().blocker, '请选择计费精度')
+      assert.equal(f.work().blockerReason, 'decision')
+      assert.equal((await f.feed())[0].target, f.work().target)
+      const items = await f.notices()
+      assert.equal(items[0].kind, 'attention')
+      assert.equal(items[0].label, '需要你决定下一步')
+      assert.equal(items[0].id, (await f.notices())[0].id)
+      assert.equal(f.calls(), 1)
+    }
+    if (['duplicate', 'background', 'failure', 'mismatch'].includes(mode))
+      assert.equal(f.work().blockerReason, 'evidence')
   })
 }
 

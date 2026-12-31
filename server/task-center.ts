@@ -87,13 +87,14 @@ export function listTasks(
           : undefined,
       recovery: phase === 'blocked' && w.turn ? runtime.taskRecovery(w.target, w.turn) : undefined,
       issue:
-        w.blocker && w.turn && !p.rounds.at(-1)?.issue
+        p.issue ??
+        (w.blocker && w.turn && !p.rounds.at(-1)?.issue
           ? '需要你决定下一步'
           : w.verification === 'failed'
             ? '验证未通过'
             : w.turn
               ? p.rounds.at(-1)?.issue
-              : undefined,
+              : undefined),
       remembered: memoryFlag(hub, s, task),
       at: p.at,
       started: p.rounds.at(-1)?.started,
@@ -273,7 +274,9 @@ export function listTasks(
       title: credential.test(r.title) ? '请在原会话核对任务' : r.title.slice(0, 240),
       step:
         r.phase === 'pending'
-          ? nextStep.pending
+          ? r.step === '需要你回答问题'
+            ? r.step
+            : nextStep.pending
           : r.paused
             ? nextStep.paused
             : r.pulse?.warning

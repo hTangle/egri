@@ -1,10 +1,16 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { constants } from 'node:fs'
+import { constants, lstatSync, realpathSync } from 'node:fs'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { ensure, Problem } from '../hub.ts'
-import { pictureBytes, projectImage, prototypeFile, type RemoteFiles } from '../../shared.ts'
+import {
+  pictureBytes,
+  projectImage,
+  prototypeFile,
+  type RemoteFiles,
+  type RepoStatus,
+} from '../../shared.ts'
 
 const run = promisify(execFile)
 const maxText = 512 * 1024
@@ -162,6 +168,7 @@ async function file(directory: string, path: string, previous?: string) {
 }
 
 type Query = {
+  repository?: string
   kind: 'file' | 'directory' | 'git' | 'diff'
   path: string
   staged?: boolean
@@ -191,6 +198,107 @@ async function stats(directory: string, staged: boolean) {
   })
 }
 
+// Do not let an in-flight request follow a directory replacement or symlink.
+export function repositoryIdentity(directory: string) {
+  if (realpathSync(directory) !== directory) throw Error('项目已变化')
+  return [directory, join(directory, '.git')]
+    .map((path) => {
+      const entry = lstatSync(path, { bigint: true })
+      if (entry.isSymbolicLink()) throw Error('项目已变化')
+      return entry.dev + ':' + entry.ino
+    })
+    .join('/')
+}
+
+export function directRepository(path: string) {
+  try {
+    return (
+      visiblePath(basename(path)) &&
+      realpathSync(path) === path &&
+      lstatSync(join(path, '.git')).isDirectory()
+    )
+  } catch {
+    return false
+  }
+}
+
+export async function childRepositories(directory: string) {
+  return (await readdir(directory, { withFileTypes: true }))
+    .filter((d) => d.isDirectory())
+    .map((d) => join(directory, d.name))
+    .filter(directRepository)
+    .sort()
+}
+
+function childTarget(directory: string, name: string) {
+  ensure(visiblePath(name) && !name.includes('/'), '仅可查看项目内的普通文件', 403)
+  const target = join(directory, name)
+  ensure(directRepository(target), '请注册并选择 Git 仓库根目录', 403)
+  return target
+}
+
+async function inRepository<T>(dir: string, read: () => Promise<T>) {
+  const identity = repositoryIdentity(dir)
+  await gitRoot(dir)
+  const result = await read()
+  ensure(identity === repositoryIdentity(dir), '差异已改变，请刷新', 409)
+  return result
+}
+
+async function repositoryStatus(dir: string) {
+  return inRepository(dir, async () => {
+    const [head, index, working] = await Promise.all([
+      gitRead(dir, ['rev-parse', '--abbrev-ref', 'HEAD']).catch(() =>
+        gitRead(dir, ['symbolic-ref', '--short', 'HEAD']),
+      ),
+      stats(dir, true),
+      stats(dir, false),
+    ])
+    return { branch: head.trim(), diffs: [...index, ...working] }
+  })
+}
+
+// Only inspect direct repositories. Never promote them to execution or sharing roots.
+async function workspaceStatus(directory: string): Promise<RemoteFiles> {
+  const children = await childRepositories(directory)
+  const marker = await lstat(join(directory, '.git')).catch(() => undefined)
+  // Ignore an empty marker left by another tool. A damaged parent must not hide healthy children.
+  const hasRoot =
+    marker &&
+    (!marker.isDirectory() ||
+      (await readdir(join(directory, '.git')).then(
+        (entries) => entries.length > 0,
+        () => true,
+      )))
+  if (!children.length) {
+    if (!hasRoot) {
+      const ancestor = await gitRead(directory, ['rev-parse', '--show-toplevel']).catch(() => '')
+      ensure(!ancestor, '请注册并选择 Git 仓库根目录', 409)
+      return { repositories: [], diffs: [] }
+    }
+    const root = await repositoryStatus(directory)
+    return { text: '# branch.head ' + root.branch, diffs: root.diffs }
+  }
+  const dirs = hasRoot ? [directory, ...children] : children
+  const repositories: RepoStatus[] = []
+  const diffs: NonNullable<RemoteFiles['diffs']> = []
+  for (let start = 0; start < dirs.length; start += 3) {
+    const batch = dirs.slice(start, start + 3)
+    const results = await Promise.allSettled(batch.map(repositoryStatus))
+    for (const [i, result] of results.entries()) {
+      const name = batch[i] === directory ? '.' : basename(batch[i])
+      if (result.status === 'rejected') {
+        repositories.push({ name, unavailable: true, changes: 0 })
+        continue
+      }
+      const r = result.value
+      repositories.push({ name, branch: r.branch, changes: r.diffs.length })
+      for (const row of r.diffs) diffs.push(name === '.' ? row : { ...row, repository: name })
+    }
+  }
+  return { repositories, diffs }
+}
+
 export async function inspectFiles(directory: string, query: Query): Promise<RemoteFiles> {
   const { kind, path, staged } = query
   try {
@@ -205,26 +313,19 @@ export async function inspectFiles(directory: string, query: Query): Promise<Rem
       ensure(entries.length <= 5000, '该目录条目过多，暂不支持浏览', 413)
       return { entries }
     }
-    await gitRoot(directory)
-    if (kind === 'git') {
-      const [head, index, working] = await Promise.all([
-        gitRead(directory, ['rev-parse', '--abbrev-ref', 'HEAD']).catch(() =>
-          gitRead(directory, ['symbolic-ref', '--short', 'HEAD']),
-        ),
-        stats(directory, true),
-        stats(directory, false),
-      ])
-      return { text: '# branch.head ' + head.trim(), diffs: [...index, ...working] }
-    }
-    ensure(visiblePath(path), '该路径不可预览', 403)
-    ensure(
-      (await stats(directory, !!staged)).some((row) => row.path === path),
-      '差异已改变，请刷新',
-      409,
-    )
-    return {
-      text: await gitRead(directory, [...diffArgs, ...(staged ? ['--cached'] : []), '--', path], maxText),
-    }
+    if (kind === 'git') return await workspaceStatus(directory)
+    const target = query.repository ? childTarget(directory, query.repository) : directory
+    return await inRepository(target, async () => {
+      ensure(visiblePath(path), '该路径不可预览', 403)
+      ensure(
+        (await stats(target, !!staged)).some((row) => row.path === path),
+        '差异已改变，请刷新',
+        409,
+      )
+      return {
+        text: await gitRead(target, [...diffArgs, ...(staged ? ['--cached'] : []), '--', path], maxText),
+      }
+    })
   } catch (e) {
     if (e instanceof Problem) throw e
     throw new Problem('无法读取该目录或文件，请检查是否已移动或无权访问', 409)

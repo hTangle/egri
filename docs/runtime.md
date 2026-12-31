@@ -10,7 +10,11 @@ Use the project menu in the sidebar to remove a local project you added in the w
 
 Finish active work, resolve pending requests and queues, and close interactive terminals before removing a project. Cancel associated schedules, including paused ones, and disconnect session synchronization first. Manage startup directories and remote projects at their source.
 
+Choose **View Git** in session details to see the current branch and tracked changes. Egri checks the project root and visible immediate subdirectories containing an ordinary Git directory. Hidden directories, dependency folders and child links are excluded. An empty Git marker in the parent is ignored. A repository that cannot be read is labelled separately. Search by repository name or choose **Changes only** to find a file. Unavailable repositories remain visible so they cannot be mistaken for clean ones. The selector only affects inspection. Commands, write permissions and branch operations still refer to the registered project.
+
 Expand a turn’s execution steps to inspect individual tools. The heading stays visible as you scroll through long runs. Collapse it there to return to that part of the conversation.
+
+If the service restarts or an executor exits before reporting the end of its background jobs, Egri records how many were still outstanding. It pauses the queue and shows a warning in the conversation. Check task details and the files before resuming. The service cannot confirm the final state of a disconnected external process.
 
 ## Following a task
 

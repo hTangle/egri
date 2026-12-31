@@ -187,7 +187,19 @@ test('服务重启清理未完成轮次，翻页不跨会话或丢失边界', as
   store.db
     .prepare("UPDATE runtime_sessions SET json=json_set(json,'$.thinking',1,'$.pending',1) WHERE id=?")
     .run(id)
+  store.db.prepare("UPDATE runtime_sessions SET json=json_set(json,'$.checkpoint',json(?)) WHERE id=?").run(
+    JSON.stringify({
+      turn: older.messages[0].id,
+      approvals: 1,
+      questions: 0,
+      background: 2,
+      snapshot: false,
+    }),
+    id,
+  )
   const recovered = nextPage(store, id)
+  assert.equal(recovered.outcome?.background, 2)
+  assert.equal(recovered.interrupted, true)
   assert.equal(recovered.session.thinking, false)
   assert.equal(recovered.session.pending, 0)
   assert.match(recovered.messages.at(-1)!.text, /重启/)

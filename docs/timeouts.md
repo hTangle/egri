@@ -4,6 +4,8 @@ Open **Settings → Timeouts** in the native workbench. Only the installation ow
 
 New turns, launch confirmations and terminals use the saved settings. A running turn keeps its original approval window. Saving does not renew an existing grant, restart a process or change a running task. A change to a schedule's grace period applies when the scheduler next checks a due item. Idle process retention applies when a CLI returns to the pool.
 
+In a native session, a question waiting for your answer suspends the inactivity timer. The timer restarts with the full interval after the last question, active tool, background job and pending approval have cleared. An approval still expires on its own schedule. Questions grant no permissions.
+
 ## Workbench settings
 
 | Control | Default | Allowed values | Effect |

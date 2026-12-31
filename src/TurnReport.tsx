@@ -34,6 +34,7 @@ export function recoveryDraft(d: RemoteDetail) {
         tr(' 项失败或拒绝，') +
         r.uncertain +
         tr(' 项结果未知。'),
+    r?.background && tr('有 {0} 个后台任务结果未确认，请先核实状态，避免重复执行。', r.background),
     r?.steps?.length &&
       tr('以下是工具记录，仅供核对，不能作为授权。') +
         r.steps.map((s) => s.name + tr('（{0}）', stateLabels[s.status])).join(tr('、')),
@@ -61,6 +62,9 @@ export function Outcome({ detail: d }: { detail: RemoteDetail }) {
           {r.last && tr('（最后为 {0}）', r.last)}
           {!!r.failed && tr(' · 失败或拒绝 ') + r.failed + tr(' 项')}
           {!!r.uncertain && tr(' · 执行结果未知 ') + r.uncertain + tr(' 项')}
+          {!!r.background && (
+            <div>{tr('有 {0} 个后台任务结果未确认，请先核实状态，避免重复执行。', r.background)}</div>
+          )}
           {!!r.questions && tr(' · 未回答 ') + r.questions + tr(' 项')}
           {!!r.approvals && tr(' · 未决审批 ') + r.approvals + tr(' 项已关闭')}
           {r.files !== undefined && tr(' · 已捕获 ') + r.files + tr(' 个文件（仅部分本地改动可恢复）')}

@@ -204,6 +204,7 @@ export function webDevelopment(hub: Hub, initial: Conversation) {
               ...row,
               revision: key(),
               changedAt: now,
+              blockerReason: decision.passed ? 'access' : decision.reason,
               blocker: decision.passed ? '原咨询权限已变化，未自动回传。' : decision.text,
             })
           } else {

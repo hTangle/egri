@@ -34,6 +34,12 @@ Egri uses Simplified Chinese UI strings as message keys. The [English catalog](.
 
 In a component, call `tr('给 {0} 发送消息…', name)` on UI text. Keep numbered placeholders intact. Translations can reorder them. Keep user content, paths, API values and commands unchanged. When a translation is missing, Egri tries English and then the original key. The offline page uses the last displayed language when browser storage is available.
 
+## Continuous integration
+
+Pull requests, updates to main and beta tags run a redacted Gitleaks history scan, a clean installation, type checks, a production build, unit tests and browser checks. The browser tests use temporary projects and local fixtures. They require no model credentials. The two entries in `.gitleaksignore` refer to public tokenizer checksums in the original import, scoped by commit and line.
+
+To publish a beta in the upstream repository, add release notes under `docs/changes/vX.Y.Z-beta.N.md` and update the package and lockfile versions. Wait for the checks on main to pass before pushing the matching tag on that commit. Only the tag publication job has write access. It verifies the tag, main commit, package version and release notes before creating a GitHub pre-release.
+
 ## Before publishing
 
 Review the exact files to be published, Git identities, tags, history and generated bundles. Exclude state directories, local configuration, keys, snapshots, screenshots and operator-specific plugins. Use reserved domains and synthetic data in examples. Review every secret scanner hit, including false positives from pinned model checksums.

@@ -6,9 +6,16 @@ import { useUI } from './ui.tsx'
 import { useTaskEvents } from './task-events.ts'
 import './task-followup.css'
 
-type Followup = { id: string; title: string; phase: Phase; step: string; response?: string }
+type Followup = {
+  id: string
+  target?: string
+  title: string
+  phase: Phase
+  step: string
+  response?: string
+}
 export function TaskFollowup({ source }: { source: string }) {
-  const { go, copy } = useUI()
+  const { go, copy, selectRemote } = useUI()
   const { info, reload } = usePanel<{ items: Followup[] }>(
     'task-followup?source=' + encodeURIComponent(source),
   )
@@ -35,7 +42,17 @@ export function TaskFollowup({ source }: { source: string }) {
             </footer>
           </>
         ) : (
-          <small>{item.step && tr(item.step)}</small>
+          <>
+            <small>{item.step && tr(item.step)}</small>
+            {item.target && (
+              <footer>
+                <button className="link" onClick={() => selectRemote(item.target!)}>
+                  {item.phase === 'pending' ? tr('前往处理') : tr('查看执行现场')}{' '}
+                  <ArrowUpRight size={14} />
+                </button>
+              </footer>
+            )}
+          </>
         )}
       </article>
     )

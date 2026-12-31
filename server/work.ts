@@ -25,6 +25,7 @@ export type Work = {
   returnedAt?: number
   automatic?: boolean
   blocker?: string
+  blockerReason?: import('./runtime/development.ts').FollowUpReason
   closed?: boolean
   changedAt?: number
   resumedAt?: number

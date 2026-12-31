@@ -4,6 +4,7 @@ import type { TurnOutcome } from '../../shared.ts'
 
 export type Checkpoint = {
   turn: string
+  background?: number
   questions: number
   approvals: number
   snapshot: boolean
@@ -27,6 +28,7 @@ export function turnOutcome(
     completed: 0,
     failed: 0,
     uncertain: 0,
+    ...(point.background ? { background: point.background } : {}),
     approvals: point.approvals,
     questions: point.questions,
     restart,

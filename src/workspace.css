@@ -1456,3 +1456,46 @@
   gap: 7px;
   display: flex;
 }
+
+.repo-filters,
+.repo-filters label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.repo-filters input[type='search'] {
+  flex: 1;
+  min-width: 0;
+}
+.repo-filters label {
+  white-space: nowrap;
+  font-size: 12px;
+}
+.repo-filters input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand);
+}
+.repo-changes {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.repo-changes summary {
+  cursor: pointer;
+  font-size: 13px;
+  padding: 6px 0;
+}
+.repo-changes summary small {
+  margin-inline: 8px;
+}
+.repo-changes em {
+  float: right;
+  color: var(--brand);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.repo-changes .tool-file {
+  width: 100%;
+  gap: 6px;
+}

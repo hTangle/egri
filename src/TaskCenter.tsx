@@ -123,6 +123,11 @@ function TaskDetail({ r, reload }: { r: TaskRow; reload: () => void }) {
             {tr('已完成')} {r.recovery.completed} {tr('步 · 失败')} {r.recovery.failed}{' '}
             {tr('步 · 结果未知')} {r.recovery.uncertain} {tr('步')}
           </small>
+          {!!r.recovery.background && (
+            <small>
+              {tr('有 {0} 个后台任务结果未确认，请先核实状态，避免重复执行。', r.recovery.background)}
+            </small>
+          )}
           {!!(r.recovery.approvals + r.recovery.questions) && (
             <small>
               {tr('中断时有')} {r.recovery.approvals} {tr('个审批、')}

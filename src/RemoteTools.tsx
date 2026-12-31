@@ -915,12 +915,18 @@ export function Sync({ s, invoke, busy }: Controls & { s: RemoteSession }) {
     </div>
   )
 }
-type View = { kind: 'directory' | 'file' | 'git' | 'diff'; path: string; staged?: boolean }
+type View = {
+  kind: 'directory' | 'file' | 'git' | 'diff'
+  path: string
+  staged?: boolean
+  repository?: string
+}
 export function Files({
   id,
   git,
   path,
   staged,
+  repository,
   reference,
   preview,
 }: {
@@ -928,13 +934,29 @@ export function Files({
   git: boolean
   path?: string
   staged?: boolean
+  repository?: string
   reference?: (path: string) => void
   preview?: (link: FileLink) => void
 }) {
   const [view, show] = useState<View>(
-    path ? { kind: 'diff', path, staged } : { kind: git ? 'git' : 'directory', path: '.' },
+    path ? { kind: 'diff', path, staged, repository } : { kind: git ? 'git' : 'directory', path: '.' },
   )
   const [files, load] = useState<RemoteFiles>()
+  const [changedOnly, filterChanged] = useState(false)
+  const [query, search] = useState('')
+  const changes = new Map<string, NonNullable<RemoteFiles['diffs']>>()
+  for (const d of files?.diffs ?? []) {
+    const name = d.repository ?? '.'
+    if (!changes.has(name)) changes.set(name, [])
+    changes.get(name)!.push(d)
+  }
+  const repos = files?.repositories
+    ?.filter(
+      (r) =>
+        (!changedOnly || r.changes > 0 || r.unavailable) &&
+        r.name.toLowerCase().includes(query.trim().toLowerCase()),
+    )
+    .sort((a, b) => Number(!!b.changes) - Number(!!a.changes))
   const { remote, data, open } = useUI()
   const directory = data.runtime && remote.index?.sessions.find((s) => s.id === id)?.directory
   const [error, fail] = useState('')
@@ -956,6 +978,20 @@ export function Files({
       ctrl.abort()
     }
   }, [view, id, remote.api])
+  function diffRow(d: NonNullable<RemoteFiles['diffs']>[number]) {
+    return (
+      <button
+        className="tool-file"
+        key={d.path + String(d.staged)}
+        onClick={() => show({ kind: 'diff', path: d.path, staged: d.staged, repository: d.repository })}
+      >
+        <span className="grow">{d.path}</span>
+        <small>{d.staged ? tr('已暂存') : tr('未暂存')}</small>
+        <em>+{d.added}</em>
+        <strong>−{d.removed}</strong>
+      </button>
+    )
+  }
   return (
     <div className="tool-view">
       <div className="stack">
@@ -976,7 +1012,11 @@ export function Files({
           )}
           <b className="grow">
             {git ? <GitBranch size={16} /> : <Folder size={16} />}{' '}
-            {view.path === '.' ? (git ? tr('Git 工作区') : tr('项目根目录')) : view.path}
+            {view.path === '.'
+              ? git
+                ? tr('Git 工作区')
+                : tr('项目根目录')
+              : (view.repository ? view.repository + '/' : '') + view.path}
           </b>
           <button className="icon" title={tr('刷新文件')} onClick={() => show({ ...view })}>
             <RefreshCw size={16} />
@@ -998,7 +1038,47 @@ export function Files({
             <small>
               {files.text?.replace(/^# branch\.head /, '')} {tr('· 仅显示已跟踪文件的差异')}
             </small>
-            {files.diffs?.length === 0 && <PageState kind="empty" title={tr('暂无变更')} />}
+            {repos && files.repositories?.length ? (
+              <>
+                <div className="repo-filters">
+                  <input
+                    type="search"
+                    aria-label={tr('筛选仓库')}
+                    placeholder={tr('筛选仓库')}
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={changedOnly}
+                      onChange={(e) => filterChanged(e.target.checked)}
+                    />
+                    {tr('仅看变更')}
+                  </label>
+                </div>
+                {!repos.length && <PageState kind="empty" title={tr('没有匹配的仓库')} />}
+                {repos.map((r) => (
+                  <details className="repo-changes" key={r.name} open={!!r.changes}>
+                    <summary>
+                      <b>{r.name === '.' ? tr('项目根目录') : r.name}</b>
+                      <small>{r.unavailable ? tr('暂时无法读取') : r.branch}</small>
+                      {!r.unavailable && <em>{r.changes}</em>}
+                    </summary>
+                    {r.unavailable ? (
+                      <small>{tr('请检查仓库和读取权限后刷新')}</small>
+                    ) : r.changes ? (
+                      changes.get(r.name)?.map(diffRow)
+                    ) : (
+                      <small>{tr('暂无已跟踪的文件变更')}</small>
+                    )}
+                  </details>
+                ))}
+              </>
+            ) : repos ? (
+              <PageState kind="empty" title={tr('当前目录和一级子目录中没有 Git 仓库')} />
+            ) : null}
+            {!repos && files.diffs?.length === 0 && <PageState kind="empty" title={tr('暂无变更')} />}
           </>
         )}
         {files?.entries?.length === 0 && <PageState kind="empty" title={tr('空目录')} />}
@@ -1023,18 +1103,7 @@ export function Files({
             <ChevronRight size={15} />
           </button>
         ))}
-        {files?.diffs?.map((d) => (
-          <button
-            className="tool-file"
-            key={d.path + String(d.staged)}
-            onClick={() => show({ kind: 'diff', path: d.path, staged: d.staged })}
-          >
-            <span className="grow">{d.path}</span>
-            <small>{d.staged ? tr('已暂存') : tr('未暂存')}</small>
-            <em>+{d.added}</em>
-            <strong>−{d.removed}</strong>
-          </button>
-        ))}
+        {!repos && files?.diffs?.map(diffRow)}
         {files?.text !== undefined && view.path !== '.' && (
           <>
             {view.kind === 'diff' && (

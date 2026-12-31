@@ -249,6 +249,7 @@ const op = z.discriminatedUnion('op', [
     op: z.literal('files'),
     id,
     kind: z.enum(['directory', 'file', 'git', 'diff']),
+    repository: z.string().min(1).max(255).optional(),
     path: z.string().min(1).max(2048),
     version: z.string().max(160).optional(),
     staged: z.boolean().optional(),
@@ -400,8 +401,8 @@ export class Runtime {
       )
       .get(id)
     if (latest?.job !== turn) return
-    const { restart, completed, failed, uncertain, approvals, questions } = session.outcome
-    return { restart, completed, failed, uncertain, approvals, questions }
+    const { restart, completed, failed, uncertain, approvals, questions, background } = session.outcome
+    return { restart, completed, failed, uncertain, approvals, questions, background }
   }
   activeCounts() {
     let running = 0,
@@ -568,7 +569,9 @@ export class Runtime {
     const interrupted =
       !s.thinking &&
       last?.role === 'error' &&
-      (last.text === '执行超时，已停止本轮任务' || call?.state === 'interrupted')
+      (s.outcome?.restart === true ||
+        last.text === '执行超时，已停止本轮任务' ||
+        call?.state === 'interrupted')
     let compaction = s.thinking ? this.runs.get(id)?.turn.compaction : s.compaction
     if (
       compact &&
@@ -1942,15 +1945,22 @@ export class Runtime {
           const pending = run.approvals
           const questions = pending.filter((a) => a.questions).length
           const approvals = pending.length - questions
+          const background = run.progress.background
           const status = run.compaction
           const key = status
             ? [status.state, status.retries, status.recovery?.resumed, status.model].join('/')
             : ''
-          if (point.questions !== questions || point.approvals !== approvals || key !== compactKey) {
+          if (
+            point.questions !== questions ||
+            point.approvals !== approvals ||
+            point.background !== background ||
+            key !== compactKey
+          ) {
             this.store.signalTasks()
             compactKey = key
             point.questions = questions
             point.approvals = approvals
+            point.background = background
             s.compaction = status
             this.sessions.put(s)
           }
@@ -2227,6 +2237,7 @@ export class Runtime {
     const failure =
       run.failure ||
       error ||
+      (s.checkpoint?.background ? '执行器已退出，后台任务结果未确认，请先检查工作区。' : undefined) ||
       (run.unanswered ? '本轮结束时仍有未确认的请求，请核对执行步骤，未自动继续。' : undefined) ||
       (models.manualCompact && run.compaction?.state !== 'completed'
         ? run.compaction?.reason || '未收到 Claude Code 的压缩成功确认，请核对原会话。'

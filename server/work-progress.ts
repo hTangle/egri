@@ -32,6 +32,13 @@ export const phaseLabels: Record<Phase, string> = {
   planned: '已安排',
 }
 
+const followUpReasons = {
+  decision: '需要你决定下一步',
+  repeat: '修复后验证仍未通过',
+  evidence: '缺少有效的验证记录',
+  access: '原咨询权限已变化',
+} as const
+
 // A turn's job ID and its recovery origin are stable, even if a later turn
 // changes the title, model or result of the session.
 export function workProgress(store: Store, w: Work) {
@@ -44,32 +51,48 @@ export function workProgress(store: Store, w: Work) {
   const state = last?.state ?? w.state
   const task =
     w.task && w.source ? store.sessions.get(w.source)?.tasks?.find((t) => t.id === w.task) : undefined
+  const question =
+    state === 'running' &&
+    w.turn &&
+    store.db
+      .prepare(
+        "SELECT 1 FROM runtime_sessions WHERE id=? AND json_extract(json,'$.checkpoint.turn')=? AND json_extract(json,'$.checkpoint.questions')>0",
+      )
+      .get(w.target, w.turn)
   let phase: Phase
   if (w.closed) phase = 'done'
   else if (state === 'draft' || state === 'queued') phase = state
   else if (state === 'running')
-    phase = store.db
-      .prepare('SELECT 1 FROM runtime_approval_audit WHERE session=? AND turn=? AND result IS NULL')
-      .get(w.target, w.turn!)
-      ? 'pending'
-      : 'running'
+    phase =
+      question ||
+      store.db
+        .prepare('SELECT 1 FROM runtime_approval_audit WHERE session=? AND turn=? AND result IS NULL')
+        .get(w.target, w.turn!)
+        ? 'pending'
+        : 'running'
   else if (state !== 'done' || w.blocker || w.verification === 'failed') phase = 'blocked'
   else if (w.verification === 'passed') phase = 'reply'
   else phase = w.stage === 'verify' ? 'confirm' : 'verify'
   const paused = !!(task?.paused ?? w.paused)
+  const issue =
+    !w.closed &&
+    (last?.issue ?? (w.blocker && w.blockerReason ? followUpReasons[w.blockerReason] : undefined))
   return {
+    issue: issue || undefined,
     phase,
     paused,
     rounds: rows,
     state,
-    step:
-      w.automatic && phase === 'running'
-        ? w.stage === 'verify'
-          ? '正在核对改动并执行验证'
-          : w.previous?.length
-            ? '验证未通过，正在继续修复'
-            : '正在开发，完成后自动验证'
-        : nextStep[phase],
+    step: question
+      ? '需要你回答问题'
+      : issue ||
+        (w.automatic && phase === 'running'
+          ? w.stage === 'verify'
+            ? '正在核对改动并执行验证'
+            : w.previous?.length
+              ? '验证未通过，正在继续修复'
+              : '正在开发，完成后自动验证'
+          : nextStep[phase]),
     at: last?.ended ?? last?.started ?? w.created,
   }
 }

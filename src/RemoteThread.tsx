@@ -59,7 +59,12 @@ import type { FileLink } from './project-links.ts'
 const ProjectDocument = lazy(() => import('./ProjectDocument.tsx'))
 
 type Tool = Extract<Modal, { type: 'remote' }>
-type ShowTool = (view: Tool['view'] | 'files' | 'git', path?: string, staged?: boolean) => void
+type ShowTool = (
+  view: Tool['view'] | 'files' | 'git',
+  path?: string,
+  staged?: boolean,
+  repository?: string,
+) => void
 const label = {
   get extensions() {
     return tr('会话扩展')
@@ -388,15 +393,30 @@ function Sidebar({
               {tr('开发工具')} <ChevronRight size={13} />
             </button>
           )}
+          {git?.repositories && (
+            <p className="muted">
+              {git.repositories.length
+                ? tr(
+                    '共 {0} 个仓库，{1} 个有变更',
+                    git.repositories.length,
+                    git.repositories.filter((r) => r.changes).length,
+                  )
+                : tr('当前目录和一级子目录中没有 Git 仓库')}
+              {git.repositories.some((r) => r.unavailable) && tr(' · 部分仓库无法读取')}
+            </p>
+          )}
           {files.slice(0, 6).map((f) => (
             <button
               className="file"
-              title={f.path}
-              key={f.path + f.staged}
-              onClick={() => show('git', f.path, f.staged)}
+              title={f.repository ? f.repository + '/' + f.path : f.path}
+              key={JSON.stringify([f.repository, f.path, f.staged])}
+              onClick={() => show('git', f.path, f.staged, f.repository)}
             >
               <FileIcon path={f.path} />
-              <span>{f.path.split('/').pop()}</span>
+              <span>
+                {f.repository && f.repository + '/'}
+                {f.path.split('/').pop()}
+              </span>
               {data.runtime && <small>{f.staged ? tr('已暂存') : tr('未暂存')}</small>}
               <span className="stats">
                 <b>+{f.added}</b>
@@ -404,7 +424,7 @@ function Sidebar({
               </span>
             </button>
           ))}
-          {!files.length && (
+          {!files.length && !git?.repositories && (
             <p className="muted">{git ? tr('暂无已跟踪的文件变更') : tr('打开 Git 查看工作区状态')}</p>
           )}
         </section>
@@ -1018,7 +1038,12 @@ export default function RemoteThread({
     d?.reviewDraft ? 'review/' + d.reviewDraft.revision : 'remote/' + id,
     d?.reviewDraft?.text,
   )
-  const [side, inspect] = useState<{ view: 'files' | 'git'; path?: string; staged?: boolean }>()
+  const [side, inspect] = useState<{
+    view: 'files' | 'git'
+    path?: string
+    staged?: boolean
+    repository?: string
+  }>()
   const [documents, setDocuments] = useState<FileLink[]>([])
   const documentLink = data.runtime ? documents.at(-1) : undefined
   const preview = useCallback((link: FileLink) => setDocuments([link]), [])
@@ -1029,10 +1054,10 @@ export default function RemoteThread({
   const followDocument = useCallback((link: FileLink) => {
     setDocuments((stack) => [...stack, link])
   }, [])
-  const show: ShowTool = (view, path, staged) => {
+  const show: ShowTool = (view, path, staged, repository) => {
     if (view === 'files' || view === 'git') {
       setDocuments([])
-      inspect({ view, path, staged })
+      inspect({ view, path, staged, repository })
       showDetail(true)
     } else open({ type: 'remote', view, id })
   }
@@ -1612,7 +1637,8 @@ export default function RemoteThread({
                     </button>
                   </div>
                   <Files
-                    key={side.view + (side.path || '')}
+                    key={JSON.stringify(side)}
+                    repository={side.repository}
                     id={id}
                     git={side.view === 'git'}
                     path={side.path}

@@ -89,3 +89,58 @@ test('排除隐藏目录、链接、二进制、敏感文件名及越界路径',
   ])
     await assert.rejects(inspectFiles(dir, { kind: 'file', path }))
 })
+
+test('Git workspace isolates same-name diffs, tolerates empty parent and damaged siblings, skips links', async (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'egri-repos-')))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const query = { kind: 'git' as const, path: '.' }
+  assert.deepEqual((await inspectFiles(dir, query)).repositories, [])
+  mkdirSync(join(dir, '.git'))
+  for (const name of ['web', 'api', 'clean', '.hidden']) {
+    const cwd = join(dir, name)
+    mkdirSync(cwd)
+    execFileSync('git', ['init', '-q', '-b', name === 'web' ? 'topic' : 'main'], { cwd })
+    if (name === 'clean') continue
+    writeFileSync(join(cwd, 'index.ts'), name + ' staged\n')
+    execFileSync('git', ['add', 'index.ts'], { cwd })
+    writeFileSync(join(cwd, 'index.ts'), name + ' latest\n')
+  }
+  mkdirSync(join(dir, 'broken', '.git'), { recursive: true })
+  symlinkSync('web', join(dir, 'alias'))
+  mkdirSync(join(dir, 'indirect'))
+  symlinkSync('../api/.git', join(dir, 'indirect', '.git'))
+  const store = new Store(':memory:', secret())
+  t.after(() => store.db.close())
+  const rt = new Runtime(store, { roots: [dir], files: { claude: 'test' } })
+  const { id } = rt.request({ op: 'spawn', id: 'local', directory: dir, agent: 'claude' }) as { id: string }
+  const read = (query: object) =>
+    Promise.resolve(rt.request({ op: 'files', id, ...query })) as ReturnType<typeof inspectFiles>
+  const result = await read(query)
+  assert.deepEqual(result.repositories, [
+    { name: 'api', branch: 'main', changes: 2 },
+    { name: 'broken', changes: 0, unavailable: true },
+    { name: 'clean', branch: 'main', changes: 0 },
+    { name: 'web', branch: 'topic', changes: 2 },
+  ])
+  assert.equal(result.diffs?.length, 4)
+  const diff = { kind: 'diff', path: 'index.ts' }
+  for (const d of result.diffs!) {
+    const result = await read({ ...diff, ...{ repository: d.repository, staged: d.staged } })
+    assert.ok(result.text?.includes('+' + d.repository + (d.staged ? ' staged' : ' latest')))
+  }
+  for (const repository of [
+    'alias',
+    'indirect',
+    '../api',
+    'web/.git',
+    '.hidden',
+    './web',
+    'web/../api',
+    '/tmp',
+    'web\\sub',
+  ]) {
+    await assert.rejects(read({ ...diff, repository }), { statusCode: 403 })
+  }
+  execFileSync('git', ['init', '-q', '-b', 'parent'], { cwd: dir })
+  assert.equal((await read(query)).repositories?.[0].branch, 'parent')
+})

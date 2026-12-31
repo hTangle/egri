@@ -1089,6 +1089,7 @@ export type DispatchSummary = {
   routing?: { attempts: number; tokens?: number; cached?: number; usd?: number }
 }
 export type TurnOutcome = {
+  background?: number
   steps?: { name: string; status: 'completed' | 'failed' | 'uncertain' | 'denied' }[]
   elapsedMs?: number
   completed: number
@@ -1122,12 +1123,14 @@ export type RemoteDetail = MessagePage & {
 }
 export const projectImage = (path: string) => /\.(?:png|jpe?g|webp|gif)$/i.test(path)
 export const prototypeFile = (path: string) => /\.html?$/i.test(path)
+export type RepoStatus = { name: string; branch?: string; changes: number; unavailable?: boolean }
 export type RemoteFiles = {
+  repositories?: RepoStatus[]
   image?: string
   version?: string
   entries?: { name: string; type: string }[]
   text?: string
-  diffs?: { path: string; staged: boolean; added: string; removed: string }[]
+  diffs?: { repository?: string; path: string; staged: boolean; added: string; removed: string }[]
 }
 
 export type TurnFile = {

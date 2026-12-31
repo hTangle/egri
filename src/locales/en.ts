@@ -1,6 +1,20 @@
 // Chinese UI strings are the source keys. Never translate user or agent content.
 export const english: Readonly<Record<string, string>> = {
   访问密钥无效或账号已停用: 'Invalid access key or disabled account',
+  '共 {0} 个仓库，{1} 个有变更': '{0} repositories · {1} changed',
+  ' · 部分仓库无法读取': ' · Some repositories are unavailable',
+  '当前目录和一级子目录中没有 Git 仓库': 'No Git repositories here or in immediate subdirectories',
+  筛选仓库: 'Filter repositories',
+  仅看变更: 'Changes only',
+  没有匹配的仓库: 'No matching repositories',
+  请检查仓库和读取权限后刷新: 'Check the repository and read permissions, then refresh.',
+  '有 {0} 个后台任务结果未确认，请先核实状态，避免重复执行。':
+    'Unconfirmed background tasks: {0}. Check their status before retrying.',
+  '执行器已退出，后台任务结果未确认，请先检查工作区。':
+    'The agent exited before background work was confirmed. Check the workspace first.',
+  修复后验证仍未通过: 'Checks still failing after repair',
+  缺少有效的验证记录: 'Verification evidence missing or invalid',
+  原咨询权限已变化: 'Original conversation access changed',
   请登录: 'Please sign in',
   '请求过于频繁，请稍后重试': 'Too many requests. Please try again later.',
   会话不存在: 'Session not found',
