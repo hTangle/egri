@@ -1,19 +1,23 @@
 import { useSyncExternalStore } from 'react'
-import { english } from './en.ts'
+import { formatMessage } from '../shared.ts'
+import {
+  isLocale,
+  locales,
+  lookup,
+  resolveLanguage,
+  type Language,
+  type LocaleId,
+} from './locales/index.ts'
 
-export type Language = 'auto' | 'zh' | 'en'
 const key = 'egri.language.v1'
 const listeners = new Set<() => void>()
 
-export function resolveLanguage(choice: Language, preferred: string) {
-  if (choice !== 'auto') return choice
-  return /^zh(?:-|$)/i.test(preferred) ? 'zh' : 'en'
-}
+export { resolveLanguage, type Language }
 
 function read(): Language {
   try {
     const choice = window.localStorage.getItem(key)
-    if (choice === 'zh' || choice === 'en') return choice
+    if (isLocale(choice)) return choice
   } catch {
     // Storage is optional, including on shared preview pages.
   }
@@ -21,17 +25,31 @@ function read(): Language {
 }
 
 let preference = read()
-function resolve() {
-  return typeof window === 'undefined' ? 'zh' : resolveLanguage(preference, navigator.language)
+function resolve(): LocaleId {
+  if (typeof window === 'undefined') return 'zh'
+  return resolveLanguage(preference, [navigator.language, ...(navigator.languages ?? [])])
 }
 let language = resolve()
 export function dateLocale() {
-  return language === 'zh' ? 'zh-CN' : 'en-US'
+  return locales[language].tag
 }
 
 function apply() {
   language = resolve()
   document.documentElement.lang = dateLocale()
+  // The service worker's offline page cannot load the application bundle.
+  try {
+    localStorage.setItem(
+      'egri.offline.v1',
+      JSON.stringify({
+        lang: dateLocale(),
+        message: tr('无法连接服务器，请在网络恢复后重试。'),
+        retry: tr('重新连接'),
+      }),
+    )
+  } catch {
+    // The offline page has its own fallback when storage is unavailable.
+  }
   for (const notify of listeners) notify()
 }
 export function initLanguage() {
@@ -50,7 +68,8 @@ export function initLanguage() {
   }
 }
 
-export function setLanguage(value: Language) {
+export function setLanguage(value: string) {
+  if (value !== 'auto' && !isLocale(value)) return false
   preference = value
   apply()
   try {
@@ -68,16 +87,11 @@ function subscribe(fn: () => void) {
   }
 }
 export function useLanguage() {
-  useSyncExternalStore(subscribe, () => preference + language)
+  useSyncExternalStore(subscribe, () => preference + ':' + language)
   return preference
 }
 
 // Accept only presentation strings. Callers keep API values and content in their original form.
-export function tr(source: string, value?: string | number) {
-  let result = source
-  if (language === 'en' && source) {
-    const id = source.trim()
-    if (Object.hasOwn(english, id)) result = source.replace(id, () => english[id])
-  }
-  return value === undefined ? result : result.replace('{0}', () => String(value))
+export function tr(source: string, ...values: (string | number)[]) {
+  return formatMessage(lookup(locales[language].messages, source), ...values)
 }

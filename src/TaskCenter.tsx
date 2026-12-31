@@ -82,7 +82,9 @@ function TaskDetail({ r, reload }: { r: TaskRow; reload: () => void }) {
           <small>
             {tr('本轮已执行')} {r.pulse.steps} {tr('步')}
             {!!r.pulse.background && tr(' · 后台运行中 ') + r.pulse.background + tr(' 项')}
-            {r.pulse.tokens != null ? tr(' · 已上报 ') + r.pulse.tokens.toLocaleString() + ' tokens' : ''}
+            {r.pulse.tokens != null
+              ? tr(' · 已上报 ') + r.pulse.tokens.toLocaleString(dateLocale()) + ' tokens'
+              : ''}
             {!!r.pulse.retries && tr(' · 压缩重试 ') + r.pulse.retries + tr(' 次')}
           </small>
           <NativeWork progress={r.pulse} />
@@ -149,7 +151,7 @@ function TaskDetail({ r, reload }: { r: TaskRow; reload: () => void }) {
           <p>{r.step && tr(r.step)}</p>
           {r.next && (
             <strong>
-              {tr('下次执行 ·')} {new Date(r.next).toLocaleString()}
+              {tr('下次执行 ·')} {new Date(r.next).toLocaleString(dateLocale())}
             </strong>
           )}
           {r.kind === 'dev' && (
@@ -159,7 +161,7 @@ function TaskDetail({ r, reload }: { r: TaskRow; reload: () => void }) {
                 <b>
                   {r.tokens == null
                     ? tr('未结算或未上报')
-                    : r.tokens.toLocaleString() + ' tokens' + (r.partial ? tr('（部分）') : '')}
+                    : r.tokens.toLocaleString(dateLocale()) + ' tokens' + (r.partial ? tr('（部分）') : '')}
                 </b>
               </div>
               <div>
@@ -410,7 +412,10 @@ export default function TaskCenter({ initial }: { initial?: string }) {
                           tr('后台运行中 {0} 项', r.pulse.background) + (r.step ? ' · ' : '')}
                         {r.step && tr(r.step)}
                         {r.kind === 'work' && r.tokens != null
-                          ? ' · ' + (r.partial ? tr('已上报 ') : '') + r.tokens.toLocaleString() + ' tokens'
+                          ? ' · ' +
+                            (r.partial ? tr('已上报 ') : '') +
+                            r.tokens.toLocaleString(dateLocale()) +
+                            ' tokens'
                           : ''}
                       </small>
                     </span>

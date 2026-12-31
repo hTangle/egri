@@ -12,6 +12,28 @@ The build runs TypeScript checks and bundles the web app. Unit tests use synthet
 
 Use `npm run demo` to inspect the UI with in-memory data, or follow [native setup](configuration.md). For frontend development, `npm run dev` starts Vite and proxies API calls to port 3000.
 
+## Adding an interface language
+
+Egri uses Simplified Chinese UI strings as message keys. The [English catalog](../src/locales/en.ts) lists the keys and provides fallback text. The sign-in screen and Settings use the same [language registry](../src/locales/index.ts).
+
+1. Add a file under `src/locales/`. Copy the keys you want to translate from `en.ts`. For example, `fr.ts` could start with one label.
+
+   ```ts
+   export const french = { 登录: 'Se connecter' }
+   ```
+
+2. Import the catalog in `src/locales/index.ts` and add one entry to `locales`.
+
+   ```ts
+   fr: { name: 'Français', tag: 'fr-FR', messages: french },
+   ```
+
+   Use a stable, canonical BCP 47 identifier for the entry key. The picker displays the language’s own name. The tag sets the document language and local date and number formatting. A generic key such as `fr` matches regional variants. A more specific key such as `fr-CA` takes precedence for that region.
+
+3. Run `node --test tests/i18n.test.ts` and `npm run test:language`. Check the new option on the sign-in page and in Settings, then verify both manual selection and browser detection. The language packs ship with the frontend build.
+
+In a component, call `tr('给 {0} 发送消息…', name)` on UI text. Keep numbered placeholders intact. Translations can reorder them. Keep user content, paths, API values and commands unchanged. When a translation is missing, Egri tries English and then the original key. The offline page uses the last displayed language when browser storage is available.
+
 ## Before publishing
 
 Review the exact files to be published, Git identities, tags, history and generated bundles. Exclude state directories, local configuration, keys, snapshots, screenshots and operator-specific plugins. Use reserved domains and synthetic data in examples. Review every secret scanner hit, including false positives from pinned model checksums.

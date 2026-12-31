@@ -1,4 +1,4 @@
-import { tr } from '../i18n.ts'
+import { dateLocale, tr } from '../i18n.ts'
 import type { TokenTotals, UsageSplit, UsageScope } from '../../usage-stats.ts'
 export const palette = [
   '#058dab',
@@ -68,7 +68,7 @@ export const ranges = {
     return tr('全部')
   },
 }
-export const number = (n: number) => n.toLocaleString('en-US')
+export const number = (n: number) => n.toLocaleString(dateLocale())
 const abbreviated = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 })
 export const short = (n: number | null) => (n == null ? '—' : abbreviated.format(n))
 export function value(t: TokenTotals | null, metric: Metric = 'tokens'): number | null {

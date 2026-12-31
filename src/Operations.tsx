@@ -178,7 +178,8 @@ function Summary({ period, t }: { period: string; t: Totals }) {
         {period} · {t.n} {tr('次')} {t.running > 0 && ' · ' + t.running + tr(' 项运行中')}
       </strong>
       <p>
-        {tr('输入')} {t.input.toLocaleString()} {tr('· 输出')} {t.output.toLocaleString()} Tokens{' '}
+        {tr('输入')} {t.input.toLocaleString(dateLocale())} {tr('· 输出')}{' '}
+        {t.output.toLocaleString(dateLocale())} Tokens{' '}
         {t.measured < t.n && '（' + (t.n - t.measured) + tr(' 次用量不完整）')}
       </p>
       <span>

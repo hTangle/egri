@@ -1,4 +1,4 @@
-import { tr } from './i18n.ts'
+import { dateLocale, tr } from './i18n.ts'
 import { timeoutDefaults } from '../timeouts.ts'
 import { SlidersHorizontal } from 'lucide-react'
 import {
@@ -82,11 +82,11 @@ export function AssistantCapabilities({ bot, change }: { bot: Bot; change: (next
                 </span>
                 <small className={invalid ? 'invalid' : ''}>
                   {invalid ? tr('请输入整数 ') : ''}
-                  {min.toLocaleString()} – {max.toLocaleString()}
+                  {min.toLocaleString(dateLocale())} – {max.toLocaleString(dateLocale())}
                   {saved && live[key] !== value && (
                     <b>
                       {' '}
-                      {tr('· 当前')} {live[key].toLocaleString()}
+                      {tr('· 当前')} {live[key].toLocaleString(dateLocale())}
                     </b>
                   )}
                 </small>

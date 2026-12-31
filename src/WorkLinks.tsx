@@ -1,4 +1,4 @@
-import { tr } from './i18n.ts'
+import { dateLocale, tr } from './i18n.ts'
 import { PageState } from './PageState.tsx'
 import { WorkSteps, type Progress } from './WorkSteps.tsx'
 import { useState } from 'react'
@@ -221,7 +221,7 @@ export function PrivateResults({ source, initial = '' }: { source: string; initi
                 {r.batch && r.id === r.batch && progress(r)}
                 {r.title}
                 <small>
-                  {new Date(r.created).toLocaleString()} · {status(r)}
+                  {new Date(r.created).toLocaleString(dateLocale())} · {status(r)}
                 </small>
               </span>
             </button>
@@ -291,7 +291,7 @@ export function WorkLinks({
                 <span className="grow">
                   <strong>{r.title}</strong>
                   <p>
-                    {r.origin} → {r.targetTitle} · {new Date(r.created).toLocaleDateString()}
+                    {r.origin} → {r.targetTitle} · {new Date(r.created).toLocaleDateString(dateLocale())}
                   </p>
                 </span>
                 <span>{r.closed ? tr('已回填') : states[r.state]}</span>

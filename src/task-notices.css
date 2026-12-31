@@ -90,7 +90,7 @@
   }
 }
 
-dialog:is([aria-label='任务提醒'], [aria-label='Task alerts']) {
+dialog.task-notices-dialog {
   width: min(560px, 94vw);
 }
 .task-notices .notice-list {

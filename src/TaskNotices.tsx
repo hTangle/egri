@@ -320,7 +320,7 @@ export default function TaskNotices() {
       </button>
       {opened &&
         createPortal(
-          <Dialog title={tr('任务提醒')} onDismiss={() => open(false)}>
+          <Dialog className="task-notices-dialog" title={tr('任务提醒')} onDismiss={() => open(false)}>
             <div className="body stack task-notices">
               <div className="between">
                 <b>

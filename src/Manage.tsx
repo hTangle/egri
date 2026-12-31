@@ -609,7 +609,7 @@ function NewDialog({
   )
   if (dev && machine)
     return (
-      <Dialog title={tr('新建会话')}>
+      <Dialog className="new-session-dialog" title={tr('新建会话')}>
         <NewRemote
           key={machine.id}
           machine={machine}
@@ -621,7 +621,7 @@ function NewDialog({
       </Dialog>
     )
   return (
-    <Dialog title={tr('新建会话')}>
+    <Dialog className="new-session-dialog" title={tr('新建会话')}>
       <div className="body stack">
         {controls}
         {dev && data.runtime && !machine ? (

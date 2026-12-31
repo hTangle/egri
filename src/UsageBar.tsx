@@ -1,9 +1,9 @@
-import { tr } from './i18n.ts'
+import { dateLocale, tr } from './i18n.ts'
 import { useEffect, useRef, useState } from 'react'
 import { Database, Gauge, Layers3, X } from 'lucide-react'
 import type { TurnUsage } from '../shared.ts'
 const short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
-const fmt = (v?: number) => (v == null ? '—' : v.toLocaleString('en-US'))
+const fmt = (v?: number) => (v == null ? '—' : v.toLocaleString(dateLocale()))
 const pct = (a?: number, b?: number) => (a != null && b ? Math.round((a / b) * 100) : undefined)
 const colors = ['#6475d8', '#8d78cf', '#51a2d1', '#d99d5b', '#64859c', '#be7ead', '#7d9662', '#139889']
 export function UsageBar({ usage: u, live }: { usage: TurnUsage; live: boolean }) {

@@ -721,58 +721,67 @@ export type Timing = {
       time?: never
     }
 )
+// Only substitute numbered slots in the original template, never in user values.
+export function formatMessage(template: string, ...values: (string | number)[]) {
+  if (!values.length) return template
+  return template.replace(/\{(\d+)\}/g, (slot, index) => {
+    const value = values[Number(index)]
+    return value === undefined ? slot : String(value)
+  })
+}
+
+type Translate = typeof formatMessage
+const scheduleDays = ['日', '一', '二', '三', '四', '五', '六', '日']
+const scheduleOrdinals = ['第一', '第二', '第三', '第四', '第五']
+
 // Display common structured schedules without relying on the model's paraphrase.
-function cronLabel(expression: string) {
+function cronLabel(expression: string, tr: Translate) {
   const [minute, hour, day, month, weekday] = expression.trim().split(/\s+/)
   const raw = 'Cron ' + expression
   if (month !== '*' || !/^\d+$/.test(hour) || !/^\d+$/.test(minute)) return raw
-  const time = ' ' + hour.padStart(2, '0') + ':' + minute.padStart(2, '0')
+  const time = hour.padStart(2, '0') + ':' + minute.padStart(2, '0')
   if (weekday === '*') {
-    if (day === '*') return '每天' + time
-    if (day === 'L') return '每月最后一天' + time
-    if (day === 'LW') return '每月最后一个工作日（按周一至周五）' + time
-    if (/^\d+$/.test(day)) return '每月 ' + day + ' 日' + time
+    if (day === '*') return tr('每天 {0}', time)
+    if (day === 'L') return tr('每月最后一天 {0}', time)
+    if (day === 'LW') return tr('每月最后一个工作日（按周一至周五） {0}', time)
+    if (/^\d+$/.test(day)) return tr('每月 {0} 日 {1}', day, time)
   }
   if (day !== '*') return raw
-  if (weekday === '1-5') return '周一至周五' + time
-  const days = '日一二三四五六日'
+  if (weekday === '1-5') return tr('周一至周五 {0}', time)
   const nth = /^([0-7])#([1-5]|L)$/.exec(weekday)
-  if (nth)
-    return (
-      '每月' +
-      (nth[2] === 'L' ? '最后' : '第' + '一二三四五'[Number(nth[2]) - 1]) +
-      '个周' +
-      days[Number(nth[1])] +
-      time
-    )
-  if (/^[0-7](,[0-7])*$/.test(weekday))
-    return (
-      '每周' +
-      weekday
-        .split(',')
-        .map((d) => days[Number(d)])
-        .join('、') +
-      time
-    )
+  if (nth) {
+    const ordinal = nth[2] === 'L' ? '最后' : scheduleOrdinals[Number(nth[2]) - 1]
+    return tr('每月{0}个周{1} {2}', tr(ordinal), tr(scheduleDays[Number(nth[1])]), time)
+  }
+  if (/^[0-7](,[0-7])*$/.test(weekday)) {
+    const days = weekday.split(',').map((d) => tr(scheduleDays[Number(d)]))
+    return tr('每周{0} {1}', days.join(tr('、')), time)
+  }
   return raw
 }
-export function timingLabel(t: Timing) {
-  if (t.cadence === 'cron')
-    return [
-      cronLabel(t.expression),
-      t.skipDates?.length ? '跳过 ' + t.skipDates.join('、') : '',
-      t.extraTimes?.length ? '加开 ' + t.extraTimes.join('、').replaceAll('T', ' ') : '',
-      t.from && t.from + ' 起',
-      t.until && '至 ' + t.until,
-    ]
-      .filter(Boolean)
-      .join(' · ')
-  if (t.cadence === 'hourly') return '每小时 ' + t.time.slice(3) + ' 分'
-  const day =
-    t.cadence === 'once'
-      ? t.date
-      : cadences[t.cadence] + (t.cadence === 'weekly' ? '日一二三四五六'[t.weekday!] : '')
-  return day + ' ' + t.time
+export function timingLabel(t: Timing, tr: Translate = formatMessage) {
+  switch (t.cadence) {
+    case 'cron':
+      return [
+        cronLabel(t.expression, tr),
+        t.skipDates?.length ? tr('跳过 {0}', t.skipDates.join(tr('、'))) : '',
+        t.extraTimes?.length ? tr('加开 {0}', t.extraTimes.join(tr('、')).replaceAll('T', ' ')) : '',
+        t.from && tr('{0} 起', t.from),
+        t.until && tr('至 {0}', t.until),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    case 'hourly':
+      return tr('每小时 {0} 分', t.time.slice(3))
+    case 'daily':
+      return tr('每天 {0}', t.time)
+    case 'weekdays':
+      return tr('周一至周五 {0}', t.time)
+    case 'weekly':
+      return tr('每周{0} {1}', tr(scheduleDays[t.weekday!]), t.time)
+    case 'once':
+      return t.date + ' ' + t.time
+  }
 }
 export const scheduleStates = {
   running: '执行中',

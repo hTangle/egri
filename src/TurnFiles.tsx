@@ -1,4 +1,4 @@
-import { tr } from './i18n.ts'
+import { dateLocale, tr } from './i18n.ts'
 import { useEffect, useState } from 'react'
 import { ChevronRight, RotateCcw } from 'lucide-react'
 import type { RemoteSession, TurnFile, TurnFilePreview } from '../shared.ts'
@@ -143,7 +143,7 @@ export function TurnFiles({ session: s }: { session: RemoteSession }) {
             <div key={r.version}>
               {rows[i - 1]?.turn !== r.turn && (
                 <h4>
-                  {new Date(r.created).toLocaleString()} · #{r.turn.slice(0, 7)}{' '}
+                  {new Date(r.created).toLocaleString(dateLocale())} · #{r.turn.slice(0, 7)}{' '}
                   {r.concurrent ? tr(' · 同时有其他任务') : ''}{' '}
                   <button className="link" disabled={busy} onClick={() => batch(r.turn, false)}>
                     {tr('预览整轮')}

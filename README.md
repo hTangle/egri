@@ -52,7 +52,7 @@ On macOS, you can use `bash start-egri.command` in the cloned directory to insta
 2. Create a session, choose a trusted project directory, and select an available agent. For a first run, you can use the separate playground directory.
 3. Try asking, “Read the project structure and tell me how to start the app and run the tests. Leave all files unchanged.” Expand the execution steps to see which files the agent read and what it found.
 
-**Interface language.** Egri starts in Simplified Chinese if your browser language is Chinese and in English otherwise. Switch languages on the sign-in page or under **Settings → Appearance → Language**. Your choice stays in this browser. Choose **Browser default** to follow the browser again.
+**Interface language.** Egri uses the first supported language in your browser preferences, with English as the fallback. Switch languages on the sign-in page or under **Settings → Appearance → Language**. Your choice stays in this browser. Choose **Browser default** to follow the browser again. See [Adding an interface language](docs/development.md#adding-an-interface-language) to contribute a translation.
 
 **Just exploring?** After installing dependencies, replace `npm run egri` with `npm run build && npm run demo` and open [the demo](http://127.0.0.1:3000). It uses sample data in memory. You can explore it without signing in to an agent or connecting Feishu.
 

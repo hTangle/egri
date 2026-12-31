@@ -1037,7 +1037,9 @@ export default function Chat({
                 <div className="empty">
                   <Logo agent={s.agent} size={38} />
                   <h2>{name}</h2>
-                  <p>{s.bot ? tr('有什么可以帮你的？') : tr('在 {0} 中开始编程', s.project)}</p>
+                  <p>
+                    {s.bot || !s.project ? tr('有什么可以帮你的？') : tr('在 {0} 中开始编程', s.project)}
+                  </p>
                   {s.bot && !s.archived && !s.inbox && <div ref={setStarters} />}
                 </div>
               )}

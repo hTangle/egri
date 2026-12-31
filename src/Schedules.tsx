@@ -21,23 +21,6 @@ type Undo = { session: string; revision: string; label: string }
 function weekday(day: number) {
   return new Date(2023, 0, 1 + day).toLocaleDateString(dateLocale(), { weekday: 'short' })
 }
-function scheduleLabel(t: Timing) {
-  if (dateLocale() === 'zh-CN') return timingLabel(t)
-  if (t.cadence === 'cron')
-    return [
-      t.expression,
-      t.skipDates?.length && 'Skip ' + t.skipDates.join(', '),
-      t.extraTimes?.length && 'Also ' + t.extraTimes.join(', ').replaceAll('T', ' '),
-      t.from && 'From ' + t.from,
-      t.until && 'Through ' + t.until,
-    ]
-      .filter(Boolean)
-      .join(' · ')
-  if (t.cadence === 'hourly') return 'Hourly at :' + t.time.slice(3)
-  const when =
-    t.cadence === 'once' ? t.date : t.cadence === 'weekly' ? weekday(t.weekday!) : tr(cadences[t.cadence])
-  return when + ' ' + t.time
-}
 function display(at: number, tz: string) {
   return new Date(at).toLocaleString(dateLocale(), {
     timeZone: tz,
@@ -421,7 +404,7 @@ export default function Schedules({ session }: { session?: string }) {
               return (
                 <article className="schedule-card" key={t.id}>
                   <div className="between">
-                    <strong>{scheduleLabel(t.timing)}</strong>
+                    <strong>{timingLabel(t.timing, tr)}</strong>
                     <span data-active={enabled}>
                       {running
                         ? tr('执行中')

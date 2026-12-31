@@ -1,4 +1,4 @@
-import { tr } from './i18n.ts'
+import { dateLocale, tr } from './i18n.ts'
 import { PageState } from './PageState.tsx'
 import { useEffect, useState } from 'react'
 import { BookOpen, Boxes, FileUp, History, ShieldCheck, Workflow } from 'lucide-react'
@@ -371,7 +371,7 @@ export default function Team({ id, answer }: { id: string; answer?: string }) {
                       {view.events.map((e, i) => (
                         <p key={i}>
                           <small>
-                            {new Date(e.time).toLocaleString()} · {e.actor}
+                            {new Date(e.time).toLocaleString(dateLocale())} · {e.actor}
                           </small>{' '}
                           {actions[e.action]} {e.name} {e.version ? 'v' + e.version : ''}
                         </p>
@@ -572,7 +572,7 @@ function Version({
         {item.active === v.version ? tr(' · 当前生效') : ''}
       </strong>
       <small>
-        {tr('作者')} {v.author} · {new Date(v.submitted).toLocaleString()}{' '}
+        {tr('作者')} {v.author} · {new Date(v.submitted).toLocaleString(dateLocale())}{' '}
         {v.reviewer ? tr(' · 审核 ') + v.reviewer : ''}{' '}
         {v.publisher ? (v.direct ? tr(' · 直接发布 ') : tr(' · 发布 ')) + v.publisher : ''}
       </small>

@@ -1,4 +1,4 @@
-import { tr } from './i18n.ts'
+import { dateLocale, tr } from './i18n.ts'
 import { useEffect, useState } from 'react'
 import { Activity, SquareTerminal, Workflow, Layers, Info } from 'lucide-react'
 import type { TaskTail, ActiveWork } from '../shared.ts'
@@ -41,7 +41,7 @@ function JobIcon({ job }: { job: ActiveWork }) {
 function progress(job: ActiveWork) {
   return [
     job.tools != null && job.tools + tr(' 次工具调用'),
-    job.tokens != null && job.tokens.toLocaleString() + ' tokens',
+    job.tokens != null && job.tokens.toLocaleString(dateLocale()) + ' tokens',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -97,7 +97,7 @@ function TaskDetails({
             {tail && (
               <>
                 <small>
-                  {tr('已输出')} {tail.bytes.toLocaleString()} {tr('字节')}
+                  {tr('已输出')} {tail.bytes.toLocaleString(dateLocale())} {tr('字节')}
                   {tail.truncated ? tr(' · 仅显示末尾片段') : ''}
                 </small>
                 <pre tabIndex={0}>{tail.output || tr('任务尚无输出')}</pre>

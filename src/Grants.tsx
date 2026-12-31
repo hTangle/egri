@@ -1,4 +1,4 @@
-import { tr } from './i18n.ts'
+import { dateLocale, tr } from './i18n.ts'
 import { botRights, roles, remoteRights, type BotGrant, type Member } from '../shared.ts'
 import { usePanel } from './Operations.tsx'
 import { useUI } from './ui.tsx'
@@ -59,7 +59,7 @@ export function AccessHistory() {
       {info?.items.map((e, i) => (
         <details key={i} className="team-panel">
           <summary>
-            {e.action} · {e.name} · {new Date(e.time).toLocaleString()}
+            {e.action} · {e.name} · {new Date(e.time).toLocaleString(dateLocale())}
           </summary>
           <small>
             {tr('操作人')} {e.actor} {tr('· 账号')} {e.member}

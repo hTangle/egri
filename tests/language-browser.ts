@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { locales } from '../src/locales/index.ts'
 import { Store, secret } from '../server/store.ts'
 import { Hub } from '../server/hub.ts'
 import { appFor } from '../server/app.ts'
@@ -32,6 +33,26 @@ try {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const picker = page.locator('.language-picker select')
   await page.goto(url)
+  await button('Sign in').waitFor()
+  assert.equal(await picker.inputValue(), 'auto')
+  assert.deepEqual(
+    await picker
+      .locator('option')
+      .evaluateAll((options) => options.map((el) => (el as HTMLOptionElement).value)),
+    ['auto', ...Object.keys(locales)],
+  )
+  // When the saved language is no longer installed, follow the browser's next supported language.
+  await page.evaluate(() => {
+    localStorage.setItem('egri.language.v1', 'removed')
+    Object.defineProperty(navigator, 'language', { value: 'qaa', configurable: true })
+    Object.defineProperty(navigator, 'languages', {
+      value: ['qaa', 'zh-Hans-CN', 'en-US'],
+      configurable: true,
+    })
+    window.dispatchEvent(new Event('languagechange'))
+  })
+  await button('登录').waitFor()
+  await page.reload()
   await button('Sign in').waitFor()
   assert.equal(await picker.inputValue(), 'auto')
   await picker.selectOption('zh')
@@ -71,7 +92,7 @@ try {
   await twin.getByRole('button', { name: 'Allow once' }).first().waitFor()
   assert.deepEqual(errors, [])
   await context.close()
-  for (const locale of ['zh-CN', 'zh-TW', 'fr-FR']) {
+  for (const locale of ['zh-CN', 'zh-TW', 'qaa']) {
     const mobile = await browser.newPage({
       locale,
       serviceWorkers: 'block',
@@ -104,6 +125,29 @@ try {
     await mobile.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
     await mobile.close()
   }
+  const offline = await browser.newContext({ locale: 'en-US' })
+  offline.setDefaultTimeout(6000)
+  const offlinePage = await offline.newPage()
+  await offlinePage.goto(url)
+  await offlinePage.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
+  await offlinePage.waitForFunction(() => navigator.serviceWorker.controller !== null)
+  for (const [language, label] of [
+    ['zh', '重新连接'],
+    ['en', 'Reconnect'],
+  ]) {
+    await offlinePage.locator('.language-picker select').selectOption(language)
+    await offline.setOffline(true)
+    await offlinePage.reload()
+    await offlinePage.getByRole('link', { name: label, exact: true }).waitFor()
+    assert.equal(
+      await offlinePage.locator('html').getAttribute('lang'),
+      language === 'zh' ? 'zh-CN' : 'en-US',
+    )
+    await offline.setOffline(false)
+    await offlinePage.getByRole('link', { name: label, exact: true }).click()
+    await offlinePage.locator('.language-picker select').waitFor()
+  }
+  await offline.close()
   console.log('Language detection, sign-in, live changes, storage sync, drafts and mobile layout verified')
 } finally {
   await browser.close()

@@ -1,7 +1,6 @@
 {
   "name": "Egri",
   "short_name": "Egri",
-  "lang": "zh-CN",
   "display": "standalone",
   "start_url": "/",
   "background_color": "#ffffff",

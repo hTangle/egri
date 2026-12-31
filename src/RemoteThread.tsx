@@ -1,4 +1,4 @@
-import { tr } from './i18n.ts'
+import { dateLocale, tr } from './i18n.ts'
 import { useReturnPosition } from './workspace-update.ts'
 import { PageState } from './PageState.tsx'
 import { SessionJobs } from './RunningTasks.tsx'
@@ -164,7 +164,7 @@ function Approval({
       </div>
       {timeout != null && (
         <small>
-          {tr('命令时限 ·')} {(timeout / 1000).toLocaleString()} {tr('秒')}
+          {tr('命令时限 ·')} {(timeout / 1000).toLocaleString(dateLocale())} {tr('秒')}
         </small>
       )}
       {(cwd || project) && (
@@ -421,16 +421,16 @@ function Sidebar({
           <div className="section-title">
             <h4>{tr('上下文')}</h4>
             <span>
-              {tokens.context.toLocaleString()}
-              {tokens.limit > 0 && ' / ' + tokens.limit.toLocaleString()}
+              {tokens.context.toLocaleString(dateLocale())}
+              {tokens.limit > 0 && ' / ' + tokens.limit.toLocaleString(dateLocale())}
             </span>
           </div>
           {tokens.limit > 0 && (
             <progress value={tokens.context} max={tokens.limit} aria-label={tr('上下文用量')} />
           )}
           <p>
-            {tr('输入')} {tokens.input.toLocaleString()} <b>·</b> {tr('输出')}{' '}
-            {tokens.output.toLocaleString()} tokens
+            {tr('输入')} {tokens.input.toLocaleString(dateLocale())} <b>·</b> {tr('输出')}{' '}
+            {tokens.output.toLocaleString(dateLocale())} tokens
           </p>
         </section>
       )}

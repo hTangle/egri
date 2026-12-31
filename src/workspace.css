@@ -1283,13 +1283,6 @@
   color: var(--muted);
   line-height: 1.5;
 }
-.run-items:empty::after {
-  content: '没有匹配的模型';
-  display: block;
-  padding: 10px;
-  color: var(--muted);
-  font-size: 13px;
-}
 .runtime-config {
   white-space: normal;
   overflow-wrap: anywhere;
@@ -1462,8 +1455,4 @@
   align-items: center;
   gap: 7px;
   display: flex;
-}
-
-:lang(en) .run-items:empty::after {
-  content: 'No matching models';
 }

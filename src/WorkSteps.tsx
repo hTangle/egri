@@ -1,4 +1,4 @@
-import { tr } from './i18n.ts'
+import { dateLocale, tr } from './i18n.ts'
 import { useState } from 'react'
 import { useUI } from './ui.tsx'
 import { stageNames, phaseLabels, type workProgress, type turnUsage } from '../server/work-progress.ts'
@@ -12,14 +12,15 @@ function Usage({ row }: { row: Meter }) {
     input && cached != null && cached <= input ? ((100 * cached) / input).toFixed(2) + '%' : undefined
   return (
     <>
-      {tokens.toLocaleString()} tokens{partial ? tr('（部分）') : ''}
+      {tokens.toLocaleString(dateLocale())} tokens{partial ? tr('（部分）') : ''}
       {input != null && output != null && (
         <span style={{ display: 'block' }}>
-          {tr('输入')} {input.toLocaleString()} {tr('· 输出')} {output.toLocaleString()}
+          {tr('输入')} {input.toLocaleString(dateLocale())} {tr('· 输出')}{' '}
+          {output.toLocaleString(dateLocale())}
           {hit && cached != null && (
             <>
               {' '}
-              {tr('· 缓存命中')} {cached.toLocaleString()}（{hit}）
+              {tr('· 缓存命中')} {cached.toLocaleString(dateLocale())}（{hit}）
             </>
           )}
         </span>

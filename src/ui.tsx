@@ -103,12 +103,14 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
 export function Dialog({
   title,
   children,
+  className,
   wide = false,
   drawer = false,
   onDismiss,
 }: {
   title: string
   children: ReactNode
+  className?: string
   wide?: boolean
   drawer?: boolean
   onDismiss?: () => void
@@ -123,7 +125,7 @@ export function Dialog({
   }, [])
   return (
     <dialog
-      className={drawer ? 'asset-drawer' : wide ? 'wide' : ''}
+      className={[drawer ? 'asset-drawer' : wide ? 'wide' : '', className].filter(Boolean).join(' ')}
       aria-label={title}
       ref={ref}
       onCancel={(e) => {
