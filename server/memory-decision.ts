@@ -49,6 +49,9 @@ export function memoryPrompt(
     )
   return JSON.stringify({
     manual,
+    // History is chronological. Changing the selected records shouldn't
+    // invalidate the prefix shared by consecutive turns.
+    history: conversation?.history,
     reviewCheck:
       records.length > 1
         ? '同时明确更正多条已有记录时优先用 {"action":"review","changes":[{"target":1,"text":"完整新事实","evidence":"本轮逐字依据"},{"target":2,"text":"另一完整新事实","evidence":"本轮逐字依据"}],"used":[]}。每项只填这三个字段。evidence 只摘录该项连续原文，勿拼接共用条件。保留未变细节，逐条待确认，不合并。'
@@ -64,7 +67,7 @@ export function memoryPrompt(
       ? 'skill 是本人审核的私聊答题方法。命名或适用时使用并在 used 引用编号，不授予工具或权限，不修改或合并该经验。'
       : undefined,
     records: records.map(({ kind, text, source, skill }, i) => ({ n: i + 1, kind, text, source, skill })),
-    ...conversation,
+    tasks: conversation?.tasks?.length ? conversation.tasks : undefined,
     question,
   })
 }

@@ -6,7 +6,7 @@ import { Store, secret } from '../server/store.ts'
 import { assistantSession } from '../server/assistant.ts'
 import { command } from '../server/runner.ts'
 import { Hub } from '../server/hub.ts'
-import { decodeDecision } from '../server/memory-decision.ts'
+import { decodeDecision, memoryPrompt } from '../server/memory-decision.ts'
 
 function setup(t: TestContext) {
   const store = new Store(':memory:', secret())
@@ -1027,4 +1027,26 @@ test('私聊可调整历史条数与总长度，旧记录不再有隐藏的单�
   assert.deepEqual(next.history, [])
   assert.equal(next.question, '新提问')
   assert.equal(store.history(session.id)[1].body.length, 17000)
+})
+
+test('记忆候选和用法提示变化时复用已有历史前缀，当前请求放在最后', () => {
+  const history = [
+    { role: 'user', content: '旧问题' },
+    { role: 'assistant', content: '旧答复' },
+  ]
+  const record = { id: '1', kind: 'project' as const, source: 'auto' as const, text: '记录 A', updated: 1 }
+  const first = { question: '第一问', message: 'a', records: [record], manual: false }
+  const a = memoryPrompt(first, { history })
+  const b = memoryPrompt(
+    { ...first, question: '第二问', records: [{ ...record, text: '记录 B' }, record] },
+    { history },
+  )
+  const prefix = JSON.stringify({ manual: false, history }).slice(0, -1)
+  assert.ok(a.startsWith(prefix) && b.startsWith(prefix))
+  const parsed = JSON.parse(b)
+  assert.equal(parsed.records[0].n, 1)
+  assert.equal(parsed.records[0].text, '记录 B')
+  assert.match(parsed.reviewCheck, /更正/)
+  assert.deepEqual(parsed.history, history)
+  assert.ok(b.endsWith('"question":"第二问"}'))
 })

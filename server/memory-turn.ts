@@ -1,4 +1,5 @@
 import type { Bot, Job, Message, MemoryTrace, Result } from '../shared.ts'
+import type { trackingForTurn } from './assistant-tracking.ts'
 import type { Hub } from './hub.ts'
 import { key, type Conversation } from './store.ts'
 import { memoryReply } from './agent-memory.ts'
@@ -85,6 +86,7 @@ export async function memoryJob(
   system: string,
   context: { inputs: { role: string; content: string }[]; prior?: MemoryTrace },
   signal: AbortSignal,
+  tracking?: Pick<ReturnType<typeof trackingForTurn>, 'instructions' | 'tasks'>,
 ): Promise<Job | undefined> {
   const { initial: s, bot, input } = turn
   const book = hub.store.memory
@@ -104,10 +106,10 @@ export async function memoryJob(
     id: turn.id,
     session: s.id,
     botModel: bot.backend === 'claude' ? s.pendingBotModel : bot.model,
-    system: [system, inlineSystem].filter(Boolean).join('\n\n'),
+    system: [system, inlineSystem, tracking?.instructions].filter(Boolean).join('\n\n'),
     prompt: memoryPrompt(turn.input, {
       history: context.inputs.slice(0, -1),
-      tasks: s.tasks?.map(({ title, done }) => ({ title, done })),
+      tasks: tracking?.tasks ?? s.tasks?.map(({ title, done }) => ({ title, done })),
     }),
   }
 }

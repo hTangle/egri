@@ -12,6 +12,7 @@ import { Hub } from '../server/hub.ts'
 import { Runtime } from '../server/runtime/manager.ts'
 import { appFor } from '../server/app.ts'
 import { workProgress } from '../server/work-progress.ts'
+import { assistantSession, type Assistant } from '../server/assistant.ts'
 import { trackingForTurn } from '../server/assistant-tracking.ts'
 
 function fixture() {
@@ -382,6 +383,40 @@ test('任务提醒只供本人读取，按实际轮次去重，批量已读不�
   assert.equal(store.ledger.report('dev').today.n, 2)
 })
 
+for (const memory of [false, true]) {
+  test(
+    '待办变化只更新当轮数据，保持系统指令和会话范围稳定，长期记忆' + (memory ? '开启' : '关闭'),
+    async (t) => {
+      const { store, hub, s, ask, close } = fixture()
+      t.after(close)
+      hub.personalMemory = memory
+      const title = '核对金额 T703'
+      await ask({ egriTask: 'track', title })
+      const jobs: Parameters<Assistant>[0][] = []
+      hub.personal = async (job) => {
+        jobs.push(job)
+        return { answer: JSON.stringify({ egriTask: jobs.length === 1 ? 'pause' : 'status', ref: 1 }) }
+      }
+      assert.match((await ask({}))!, /已暂停/)
+      assert.match((await ask({}))!, /已暂停/)
+      assert.equal(jobs.length, 2)
+      assert.ok(assistantSession(jobs[0]))
+      assert.equal(assistantSession(jobs[0]), assistantSession(jobs[1]))
+      assert.equal(jobs[0].system, jobs[1].system)
+      for (const [index, job] of jobs.entries()) {
+        assert.ok(!job.system!.includes(title))
+        assert.equal(job.prompt.split(title).length, 2)
+        const data = JSON.parse(job.prompt)
+        assert.equal(Array.isArray(data), !memory)
+        const message = memory ? data : data.at(-1)
+        assert.equal(memory ? message.question : message.content, '请跟进任务')
+        assert.deepEqual(message.tasks, [{ ref: 1, title, done: false, paused: !!index, readOnly: false }])
+      }
+      assert.ok(store.sessions.get(s.id)?.tasks?.[0].paused)
+    },
+  )
+}
+
 test('任务记忆跨网页咨询只读，关闭、暂停、撤销、切换助手或群聊均不召回', async (t) => {
   const { store, bot, s, hub, app, ask, get, close } = fixture()
   t.after(close)
@@ -403,9 +438,9 @@ test('任务记忆跨网页咨询只读，关闭、暂停、撤销、切换助�
       })
     ).statusCode
   const turn = () => trackingForTurn(store, store.sessions.get(other.id)!, hub)
-  assert.ok(!turn().instructions.includes(tracked))
+  assert.ok(!turn().tasks.some((item) => item.title === tracked))
   assert.equal(await change({ remembered: true }), 200)
-  assert.ok(turn().instructions.includes(tracked))
+  assert.ok(turn().tasks.some((item) => item.title === tracked))
   assert.match(turn().apply('{"egriTask":"status","ref":1}', true), /修复税率问题.*待安排/)
   assert.match(turn().apply('{"egriTask":"pause","ref":1}', true), /未更改/)
   for (const fields of [
@@ -418,25 +453,27 @@ test('任务记忆跨网页咨询只读，关闭、暂停、撤销、切换助�
     { codeVersion: 'old' },
   ]) {
     assert.ok(
-      !trackingForTurn(store, { ...other, ...fields } as typeof other, hub).instructions.includes(tracked),
+      !trackingForTurn(store, { ...other, ...fields } as typeof other, hub).tasks.some(
+        (item) => item.title === tracked,
+      ),
     )
   }
   assert.equal(await change({ paused: true }), 200)
-  assert.ok(!turn().instructions.includes(tracked))
+  assert.ok(!turn().tasks.some((item) => item.title === tracked))
   assert.equal(await change({ paused: false }), 200)
   const before = turn()
   store.bots.put({ ...store.bots.get(bot.id)!, privateMemory: 'off' })
-  assert.ok(!turn().instructions.includes(tracked))
+  assert.ok(!turn().tasks.some((item) => item.title === tracked))
   assert.ok(!before.apply('{"egriTask":"status"}', true).includes(tracked))
   assert.equal(await change({ remembered: false }), 200)
   assert.equal(await change({ remembered: true }), 403)
   store.bots.put({ ...store.bots.get(bot.id)!, privateMemory: 'auto' })
-  assert.ok(!turn().instructions.includes(tracked))
+  assert.ok(!turn().tasks.some((item) => item.title === tracked))
   const created = trackingForTurn(store, store.sessions.get(s.id)!, hub)
   assert.match(created.apply('{"egriTask":"track","title":"跟进账单"}', true), /已记住任务/)
-  assert.match(turn().instructions, /跟进账单/)
+  assert.ok(turn().tasks.some((item) => item.readOnly && item.title === '跟进账单'))
   store.sessions.put({ ...store.sessions.get(s.id)!, archived: true })
-  assert.ok(!turn().instructions.includes('跟进账单'))
+  assert.ok(!turn().tasks.some((item) => item.title === '跟进账单'))
 })
 
 function inboxFixture() {
