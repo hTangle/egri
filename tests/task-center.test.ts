@@ -410,7 +410,15 @@ for (const memory of [false, true]) {
         assert.equal(Array.isArray(data), !memory)
         const message = memory ? data : data.at(-1)
         assert.equal(memory ? message.question : message.content, '请跟进任务')
-        assert.deepEqual(message.tasks, [{ ref: 1, title, done: false, paused: !!index, readOnly: false }])
+        if (memory) {
+          assert.deepEqual(message.tasks, [{ ref: 1, title, readOnly: false }])
+          assert.deepEqual(message.pausedRefs, index ? [1] : [])
+          assert.deepEqual(message.doneRefs, [])
+        } else {
+          assert.deepEqual(message.tasks, [
+            { ref: 1, title, done: false, paused: !!index, readOnly: false },
+          ])
+        }
       }
       assert.ok(store.sessions.get(s.id)?.tasks?.[0].paused)
     },

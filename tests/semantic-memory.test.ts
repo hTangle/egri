@@ -1050,3 +1050,27 @@ test('记忆候选和用法提示变化时复用已有历史前缀，当前请�
   assert.deepEqual(parsed.history, history)
   assert.ok(b.endsWith('"question":"第二问"}'))
 })
+
+test('首项暂停时保留完整的待办目录和历史前缀', () => {
+  const history = [{ role: 'user', content: '早先的问题' }]
+  const input = { question: '查一下进度', message: 'q', records: [], manual: false }
+  const tracked = [
+    { ref: 1, title: '单据核对', done: false, paused: false, readOnly: false },
+    { ref: 2, title: '归档', done: true, paused: false, readOnly: true },
+  ]
+  const before = memoryPrompt(input, { history, tracked })
+  const after = memoryPrompt(input, {
+    history,
+    tracked: [{ ...tracked[0], paused: true }, tracked[1]],
+  })
+  const prefix = before.slice(0, before.indexOf('"pausedRefs"'))
+  assert.ok(prefix.includes('归档') && prefix.includes('早先的问题'))
+  assert.ok(after.startsWith(prefix))
+  const parsed = JSON.parse(after)
+  assert.deepEqual(parsed.doneRefs, [2])
+  assert.deepEqual(parsed.pausedRefs, [1])
+  assert.deepEqual(parsed.tasks[1], { ref: 2, title: '归档', readOnly: true })
+  const plain = JSON.parse(memoryPrompt(input, { history, tasks: [{ title: '归档', done: true }] }))
+  assert.deepEqual(plain.tasks, [{ title: '归档', done: true }])
+  assert.equal(plain.pausedRefs, undefined)
+})

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { memoryKinds, type AgentMemory, type MemoryKind, type MemoryTrace } from '../shared.ts'
 import { safeInput } from './memory-records.ts'
+import type { trackingForTurn } from './assistant-tracking.ts'
 
 // Only numbered records from this account and bot are serialized for the model.
 // Positional references are valid only for this exact, versioned snapshot.
@@ -39,6 +40,7 @@ export function memoryPrompt(
   conversation?: {
     history: { role: string; content: string }[]
     tasks?: { title: string; done: boolean }[]
+    tracked?: ReturnType<typeof trackingForTurn>['tasks']
   },
 ) {
   const mergeable =
@@ -47,11 +49,20 @@ export function memoryPrompt(
       (a, i) =>
         a.source === 'auto' && records.some((b, j) => i < j && a.kind === b.kind && b.source === 'auto'),
     )
+  const tracked = conversation?.tracked
+  // Keep titles and their grants together. Changing even the first task's
+  // status must not invalidate the prefix shared by all the other tasks.
+  const tasks = tracked
+    ? tracked.map(({ ref, title, readOnly }) => ({ ref, title, readOnly }))
+    : conversation?.tasks
   return JSON.stringify({
     manual,
+    tasks: tasks?.length ? tasks : undefined,
     // History is chronological. Changing the selected records shouldn't
     // invalidate the prefix shared by consecutive turns.
     history: conversation?.history,
+    doneRefs: tracked?.length ? tracked.filter((t) => t.done).map((t) => t.ref) : undefined,
+    pausedRefs: tracked?.length ? tracked.filter((t) => t.paused).map((t) => t.ref) : undefined,
     reviewCheck:
       records.length > 1
         ? '同时明确更正多条已有记录时优先用 {"action":"review","changes":[{"target":1,"text":"完整新事实","evidence":"本轮逐字依据"},{"target":2,"text":"另一完整新事实","evidence":"本轮逐字依据"}],"used":[]}。每项只填这三个字段。evidence 只摘录该项连续原文，勿拼接共用条件。保留未变细节，逐条待确认，不合并。'
@@ -67,7 +78,6 @@ export function memoryPrompt(
       ? 'skill 是本人审核的私聊答题方法。命名或适用时使用并在 used 引用编号，不授予工具或权限，不修改或合并该经验。'
       : undefined,
     records: records.map(({ kind, text, source, skill }, i) => ({ n: i + 1, kind, text, source, skill })),
-    tasks: conversation?.tasks?.length ? conversation.tasks : undefined,
     question,
   })
 }

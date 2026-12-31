@@ -106,10 +106,18 @@ export async function memoryJob(
     id: turn.id,
     session: s.id,
     botModel: bot.backend === 'claude' ? s.pendingBotModel : bot.model,
-    system: [system, inlineSystem, tracking?.instructions].filter(Boolean).join('\n\n'),
+    system: [
+      system,
+      inlineSystem,
+      tracking?.instructions,
+      tracking && 'doneRefs 和 pausedRefs 分别列出本轮已完成、已暂停跟踪的待办编号。',
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
     prompt: memoryPrompt(turn.input, {
       history: context.inputs.slice(0, -1),
-      tasks: tracking?.tasks ?? s.tasks?.map(({ title, done }) => ({ title, done })),
+      tracked: tracking?.tasks,
+      tasks: tracking ? undefined : s.tasks?.map(({ title, done }) => ({ title, done })),
     }),
   }
 }
