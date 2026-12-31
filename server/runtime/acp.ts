@@ -1,3 +1,4 @@
+import { OpenCodeJobs } from './opencode-background.ts'
 import { PiReply } from './pi/reply.ts'
 import { piTool, type PiGuard } from './pi/bridge.ts'
 import { steerRpc } from './steering.ts'
@@ -19,6 +20,7 @@ export function acp(
   let image = false
   let restorable = false
   let denied = false
+  let jobs: OpenCodeJobs | undefined
   let prompted = false
   let emitted = false
   let since = 0
@@ -70,6 +72,8 @@ export function acp(
       ch.pluginStatus?.({ guarded: true })
     }
     since = Date.now()
+    if (prompt.agent === 'opencode' && !prompt.plugin)
+      jobs = new OpenCodeJobs(ch, session, prompt.directory, since)
     prompted = true
     send(
       'session/prompt',
@@ -149,6 +153,7 @@ export function acp(
   }
   return {
     args,
+    dispose: () => jobs?.dispose(),
     reusable: () =>
       restorable && prompted && !denied && !cancelling
         ? { id: session, steering: supportsSteering, image }
@@ -273,6 +278,15 @@ export function acp(
           return ch.done('模型只返回了工具调用文本，Pi 没有执行这段文本。请核对执行步骤，未自动重试。')
         if (piReply && !piReply.hasBody && !toolSeen && !denied && r.stopReason === 'end_turn')
           return ch.done('Pi 未返回正文或工具调用，未自动重试。')
+        if (
+          toolSeen &&
+          r.stopReason === 'end_turn' &&
+          jobs?.drain(() => {
+            flush()
+            ch.done()
+          })
+        )
+          return
         return ch.done(
           r.stopReason === 'end_turn' || (denied && r.stopReason === 'cancelled')
             ? undefined
@@ -287,7 +301,18 @@ export function acp(
         toolSeen = true
         if (update.sessionUpdate === 'tool_call') flush()
         const raw = obj(update.rawOutput)
-        const exitCode = obj(raw.metadata).exit
+        const metadata = obj(raw.metadata)
+        const background =
+          update.status === 'completed' &&
+          metadata.status === 'running' &&
+          jobs?.launch(str(metadata.shellID), str(update.toolCallId))
+        if (
+          !background &&
+          update.status === 'completed' &&
+          (metadata.status === 'running' || metadata.childSessionID || metadata.jobID)
+        )
+          jobs?.scan()
+        const exitCode = metadata.exit
         const status =
           update.status === 'completed'
             ? typeof exitCode === 'number' && exitCode !== 0
@@ -309,8 +334,10 @@ export function acp(
             '工具',
           input: update.rawInput,
           exitCode,
-          status,
-          output: toolText(update.content) ?? toolText(update.rawOutput) ?? str(raw.output),
+          status: background ? 'running' : status,
+          output: background
+            ? undefined
+            : (toolText(update.content) ?? toolText(update.rawOutput) ?? str(raw.output)),
         })
       }
       if (update.sessionUpdate === 'agent_thought_chunk' && str(obj(update.content).text).trim())

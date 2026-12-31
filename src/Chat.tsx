@@ -37,6 +37,7 @@ import {
 } from 'lucide-react'
 import { agents, platformNames, defaults, effortNames, modeName, modelName } from '../shared.ts'
 import type { Change, Message, Session } from '../shared.ts'
+import { useInputHistory } from './useInputHistory.ts'
 import { ThreadBar, SyncStatus, UserText, useDraft } from './ThreadUI.tsx'
 import { Badge, Brand, CopyButton, Dialog, Logo, Stats, time, useUI } from './ui.tsx'
 import { RunControls } from './SessionSettings.tsx'
@@ -594,6 +595,21 @@ function Composer({
   const bot = data.bots.find((b) => b.id === s.bot)
   const policy = bot?.policy
   const [value, input] = useDraft('local/' + s.id)
+  const history = useInputHistory(
+    () =>
+      data.messages
+        .filter(
+          (m) =>
+            m.role === 'user' &&
+            m.source === 'web' &&
+            !m.imageIds?.length &&
+            !m.ownerActivity &&
+            !m.ownerConfig &&
+            !m.draft,
+        )
+        .map((m) => m.body),
+    input,
+  )
   const [sending, sendState] = useState(false)
   const [report, showReport] = useState('')
   const [privateQuestion, setPrivateQuestion] = useState<string>()
@@ -797,8 +813,13 @@ function Composer({
           rows={1}
           value={value}
           placeholder={`给 ${name} 发送消息…`}
-          onChange={(e) => input(e.target.value)}
+          onBlur={history.reset}
+          onChange={(e) => {
+            history.reset()
+            input(e.target.value)
+          }}
           onKeyDown={(e) => {
+            if (!pictures.has && history.navigate(e)) return
             if (
               e.key === 'Enter' &&
               !e.shiftKey &&

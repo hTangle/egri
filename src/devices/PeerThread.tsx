@@ -3,6 +3,7 @@ import { Laptop, ShieldCheck, Square } from 'lucide-react'
 import { remoteAgents, type RemoteIndex } from '../../shared.ts'
 import type { Action, Payload, DeviceSnapshot, DeviceLine, Target } from '../../server/devices/commands.ts'
 import { useReturnPosition } from '../workspace-update.ts'
+import { useInputHistory } from '../useInputHistory.ts'
 import { useDraft } from '../ThreadUI.tsx'
 import { Dialog, Badge, useUI } from '../ui.tsx'
 import { Text } from '../Chat.tsx'
@@ -32,6 +33,7 @@ function Composer({
   project,
   agent,
   session,
+  sent,
   blocked,
   after,
 }: {
@@ -39,12 +41,14 @@ function Composer({
   project: string
   agent: Peer['agents'][number]
   session?: string
+  sent?: () => string[]
   blocked: boolean
   after: (id: string) => void
 }) {
   const [local, change] = useState('')
   const draft = useDraft('remote/peer:' + peer.id + ':' + session)
   const [text, set] = session ? draft : ([local, change] as const)
+  const history = useInputHistory(sent ?? (() => []), set)
   const [error, warn] = useState('')
   const [busy, save] = useState(false)
   const job = useRef<{ key: string; id: string } | null>(null)
@@ -110,8 +114,13 @@ function Composer({
         maxLength={32000}
         value={text}
         disabled={busy}
-        onChange={(e) => set(e.target.value)}
+        onBlur={history.reset}
+        onChange={(e) => {
+          history.reset()
+          set(e.target.value)
+        }}
         onKeyDown={(e) => {
+          if (history.navigate(e)) return
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault()
             void submit()
@@ -447,6 +456,8 @@ export function PeerThread({
         )}
         {folder.access === 'execute' && current?.writable ? (
           <Composer
+            key={peer.id + ':' + session}
+            sent={() => rows.filter((row) => row.role === 'user' && !row.live).map((row) => row.text)}
             peer={peer}
             project={project}
             session={session}

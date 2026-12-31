@@ -119,12 +119,14 @@ export type WarmSession = { id: string; steering?: boolean; image?: boolean }
 export type Adapter = {
   args: string[]
   start(warm?: WarmSession): void
+  dispose?(): void
   reusable?(): WarmSession | undefined
   receive(frame: Frame): void
   // Some clients need the input pipe left open until the active prompt returns.
   interrupt(): 'await-prompt' | void
 }
 export type Channel = Output & {
+  openCodeData?: string
   commandResult?(id: string, since: number): void
   watchCompact?(id: string, receive: (rejected: boolean, at: number) => void): void
   write(frame: Frame): void

@@ -602,7 +602,10 @@ export class Runtime {
       ...page,
       reviewDraft: this.store.reviewDrafts.get(s.id),
       deadline: s.thinking ? this.runs.get(id)?.turn.remaining : undefined,
-      progress: s.thinking && s.agent === 'claude' ? this.runs.get(id)?.turn.progress : undefined,
+      progress:
+        s.thinking && (s.agent === 'claude' || this.runs.get(id)?.turn.progress.background)
+          ? this.runs.get(id)?.turn.progress
+          : undefined,
       compaction,
       usage: s.thinking ? this.runs.get(id)?.turn.usage : s.usage,
       session: this.summary(s, queue && { queuedCount: queue.items.length, queuePaused: !!queue.paused }),
@@ -840,7 +843,7 @@ export class Runtime {
       )
     const run = this.runs.get(s.id)?.turn
     if (a.op === 'taskTail') {
-      ensure(!source && !s.dispatchTurn && s.agent === 'claude', '仅限本机开发会话查看后台输出', 403)
+      ensure(!source && !s.dispatchTurn && !isAcpPlugin(s.agent), '仅限本机开发会话查看后台输出', 403)
       authorize()
       this.checkProject(s.directory)
       ensure(run && s.thinking, '后台任务已结束', 409)

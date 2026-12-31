@@ -38,6 +38,7 @@ import { CopyButton, Dialog, time, useUI } from './ui.tsx'
 import type { Modal } from './ui.tsx'
 import { FileIcon, Text } from './Chat.tsx'
 import { AgentIcon } from './Inbox.tsx'
+import { useInputHistory } from './useInputHistory.ts'
 import { ThreadBar, SyncStatus, useDraft, UserText } from './ThreadUI.tsx'
 import type { PanelProps } from './ThreadUI.tsx'
 import { ExecutionSteps, activityRows } from './ExecutionSteps.tsx'
@@ -416,6 +417,7 @@ function Composer({
   invoke,
   show,
   draftState,
+  messages,
   reviewDraft,
   queue,
   usage,
@@ -425,6 +427,7 @@ function Composer({
   s: RemoteSession
   show: ShowTool
   reviewDraft?: RemoteDetail['reviewDraft']
+  messages: RemoteDetail['messages']
   draftState: ReturnType<typeof useDraft>
 }) {
   const { data, notify, remote } = useUI()
@@ -456,6 +459,16 @@ function Composer({
   const ref = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const pictures = useAttachments(s.id, !!data.runtime, area, write, busy)
+  const history = useInputHistory(
+    () =>
+      [
+        ...messages.filter((m) => m.role === 'user' && !m.scheduled && !m.scheduleReceipt && !m.live),
+        ...(queue?.items ?? []),
+      ]
+        .filter((m) => !m.source && !m.imageIds?.length && !m.text.includes('\n\n📎 '))
+        .map((m) => m.text),
+    write,
+  )
   const [pictureTopic, sharePictures] = useState<string>()
   useEffect(() => sharePictures(undefined), [pictures.files])
   const levels = remoteEfforts(s.agent, catalog, s.model)
@@ -657,8 +670,13 @@ function Composer({
           value={draft}
           maxLength={32000}
           readOnly={busy || pictures.sending}
-          onChange={(e) => write(e.target.value)}
+          onBlur={history.reset}
+          onChange={(e) => {
+            history.reset()
+            write(e.target.value)
+          }}
           onKeyDown={(e) => {
+            if (!reviewDraft && !pictures.has && !documents.length && history.navigate(e)) return
             if (
               e.key === 'Enter' &&
               !e.shiftKey &&
@@ -1476,6 +1494,7 @@ export default function RemoteThread({
                 queue={d.queue}
                 show={show}
                 reviewDraft={d.reviewDraft}
+                messages={d.messages}
                 draftState={draftState}
                 {...ready}
               />

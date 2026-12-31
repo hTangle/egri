@@ -4,6 +4,7 @@ import { steerRpc } from './steering.ts'
 import { codexQuestion } from './questions.ts'
 import { imageUrl } from '../vision.ts'
 import { CodexMeter } from './usage.ts'
+import { CodexJobs } from './codex-background.ts'
 import { toolText } from './steps.ts'
 import { obj, str, rpc } from './protocol.ts'
 import type { Factory, Frame } from './protocol.ts'
@@ -53,6 +54,7 @@ export const codex: Factory = (prompt, ch) => {
       3,
     )
   }
+  const jobs = new CodexJobs(ch)
   const files = new Map<string, unknown>()
   const active = (p: Frame) => !!thread && p.threadId === thread && !!turn && p.turnId === turn
   function request(id: unknown, method: string, p: Frame) {
@@ -94,7 +96,10 @@ export const codex: Factory = (prompt, ch) => {
     if (method === 'item/permissions/requestApproval') return reply(id, { permissions: {}, scope: 'turn' })
     const command = method === 'item/commandExecution/requestApproval'
     if (!command && method !== 'item/fileChange/requestApproval') return unsupported(id)
-    const respond = (allow: boolean) => reply(id, { decision: allow ? 'accept' : 'decline' })
+    const respond = (allow: boolean) => {
+      if (command && !allow && active(p)) jobs.remove(str(p.itemId))
+      reply(id, { decision: allow ? 'accept' : 'decline' })
+    }
     if (
       readOnly ||
       !active(p) ||
@@ -139,6 +144,7 @@ export const codex: Factory = (prompt, ch) => {
           ]
         : []),
     ],
+    dispose: () => jobs.dispose(),
     reusable: () => (thread && turn ? { id: thread } : undefined),
     start(warm) {
       if (warm) {
@@ -155,7 +161,7 @@ export const codex: Factory = (prompt, ch) => {
       if (turn) send('turn/interrupt', { threadId: thread, turnId: turn }, 4)
     },
     receive(row) {
-      if (steer.receive(row)) return
+      if (steer.receive(row) || jobs.response(row, thread)) return
       const method = str(row.method),
         p = obj(row.params),
         r = obj(row.result)
@@ -222,17 +228,17 @@ export const codex: Factory = (prompt, ch) => {
           )
         })
       }
-      if (!thread || p.threadId !== thread) return
+      if (!thread || p.threadId !== thread) return jobs.child(method, p)
       const t = obj(p.turn)
       if (method === 'turn/started' && !turn) turn = str(t.id)
       if (method === 'turn/completed' && turn && t.id === turn) {
-        if (t.status === 'completed') return ch.done()
+        if (t.status === 'completed') return jobs.drain()
         const diagnostic = str(obj(t.error).message)
         if (/model.{0,150}(not supported|unavailable|not found)|invalid_model/i.test(diagnostic))
-          return ch.done('Codex 当前账号不支持所选模型，请在会话里切换模型。')
+          return jobs.drain('Codex 当前账号不支持所选模型，请在会话里切换模型。')
         if (/usage limit|quota|rate limit|\b429\b/i.test(diagnostic))
-          return ch.done('Codex 已达到使用额度或请求频率限制，请核对账号状态。')
-        return ch.done('Codex 任务未正常完成')
+          return jobs.drain('Codex 已达到使用额度或请求频率限制，请核对账号状态。')
+        return jobs.drain('Codex 任务未正常完成')
       }
       if (method === 'serverRequest/resolved') return ch.withdraw(String(p.requestId))
       if (!active(p)) return
@@ -244,6 +250,11 @@ export const codex: Factory = (prompt, ch) => {
       const item = obj(p.item)
       const key = str(item.id) || str(p.itemId)
       if (!key) return
+
+      if (method === 'item/started' && (item.type === 'agentMessage' || item.type === 'reasoning'))
+        jobs.promote()
+      if (method === 'item/commandExecution/outputDelta') jobs.command(key)?.append(str(p.delta))
+      if (method === 'item/completed' && item.type === 'collabAgentToolCall') jobs.collab(thread, item)
       if (
         (method === 'item/reasoning/summaryTextDelta' ||
           method === 'item/reasoning/textDelta' ||
@@ -271,13 +282,15 @@ export const codex: Factory = (prompt, ch) => {
         const meta = { status, durationMs: item.durationMs } as const
         switch (item.type) {
           case 'commandExecution':
+            if (!completed) jobs.start(key)
             ch.step(key, {
               ...meta,
               name: 'Bash',
               input: { command: item.command, cwd: item.cwd },
-              output: item.aggregatedOutput,
+              output: item.aggregatedOutput ?? jobs.command(key)?.output,
               exitCode: item.exitCode,
             })
+            if (completed) jobs.remove(key)
             break
           case 'fileChange':
             ch.step(key, { ...meta, name: '文件变更', input: item.changes })

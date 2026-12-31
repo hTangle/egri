@@ -106,7 +106,7 @@ async function invokeCli(
     prompt.privateTask &&
     prompt.permission === 'read-only' &&
     (prompt.agent !== 'codex' || prompt.reviewMrs || prompt.reviewWork)
-  let env =
+  let env: NodeJS.ProcessEnv =
     prompt.privateTask && prompt.agent === 'claude'
       ? await privateClaudeEnv(shell, projected || prompt.deviceTask ? prompt.model : undefined)
       : shell
@@ -151,6 +151,7 @@ async function invokeCli(
         : adapters[prompt.agent]
       const adapter = factory(input, {
         ...out,
+        openCodeData: env.XDG_DATA_HOME,
         write,
         done,
         commandResult:
@@ -180,6 +181,7 @@ async function invokeCli(
       function done(error?: string) {
         if (ended) return
         ended = true
+        adapter.dispose?.()
         reading.abort()
         unwatch?.()
         clearTimeout(cancelling)

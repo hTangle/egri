@@ -100,7 +100,15 @@ A direct conversation can continue in memory only when the selected history matc
 
 Group requests never inherit a used conversation. An empty standby is scoped to the bot, group, topic and sender. It accepts its first user message only after current access checks. Unused standbys expire under the same idle policy.
 
-Egri tracks background work reported by Claude Code through native task events. The session sidebar lists active turns and puts background jobs first. Select a task to open its conversation. The details pane shows individual jobs, elapsed time and a safe tool caption when available. The task center also shows the live count. Only the owner can query aggregate activity. Detached programs outside the agent protocol are not inventoried.
+The session sidebar shows native background jobs, separate from ordinary tool calls. Select a job to open its conversation. The details pane shows elapsed time and a safe tool caption when available. The task center also shows the live count. Only the owner can query aggregate activity.
+
+- Claude Code supplies native task events and output on request.
+- Codex uses app-server command events. A command still open when the model resumes or ends its turn remains active until its terminal event. Direct child agents can also report status and public answer text. The output preview includes only data the CLI has streamed to Egri.
+- OpenCode v2 can finish the ACP prompt while a command continues. Egri observes the matching session and project in the local OpenCode job database read-only, then waits for the native continuation to become idle. This requires access to the same OpenCode data directory and a compatible job schema. Wrappers that redirect XDG_DATA_HOME privately can prevent detection.
+
+For local development sessions, open task details to request the latest available output. Codex and OpenCode command previews keep up to 8 KiB. The browser cannot supply a file path or CLI identifier. A page refresh reconnects to the running session. The CLI remains reserved until tracked work ends, so queued turns wait. Explicit cancellation, a CLI crash or a forced service restart can still end the job. Detached programs outside the agent protocol are not inventoried.
+
+Input history uses the current conversation's loaded text messages, including queued web inputs. It skips attachments and external messages. The arrow keys only start browsing from an empty input, and restoring text never sends it.
 
 ### Private configuration file
 
