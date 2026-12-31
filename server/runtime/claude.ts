@@ -289,6 +289,9 @@ export const claude: Factory = (prompt, ch) => {
       }
       if (
         held &&
+        !row.parent_tool_use_id &&
+        !row.parent_agent_id &&
+        !row.isSidechain &&
         ((row.type === 'system' && row.subtype === 'init') ||
           row.type === 'assistant' ||
           row.type === 'stream_event' ||
@@ -408,6 +411,8 @@ export const claude: Factory = (prompt, ch) => {
         const parts = obj(row.message).content
         if (Array.isArray(parts))
           for (const part of parts.map(obj)) {
+            if (child && row.type === 'assistant' && part.type === 'text')
+              background.answer(str(row.parent_tool_use_id), str(part.text))
             if (part.type === 'tool_use' && row.type === 'assistant') {
               if (!str(part.id) || str(part.id).length > 512) uncertain = true
               if (!child) {

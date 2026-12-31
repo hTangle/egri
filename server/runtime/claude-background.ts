@@ -1,11 +1,12 @@
 import { obj, str, type Channel, type Frame, type NativeTask } from './protocol.ts'
-import { taskCaption, taskText } from './steps.ts'
+import { OutputTail, taskCaption, taskText } from './steps.ts'
 import type { ActiveWork, TaskTail } from '../../shared.ts'
 
 type Live = {
   run: string
   parent?: string
   job: NativeTask
+  text?: OutputTail
 }
 function kind(type: unknown): ActiveWork['kind'] {
   switch (type) {
@@ -45,6 +46,14 @@ export class BackgroundTasks {
   }
   get size() {
     return this.live.size
+  }
+  answer(call: string, text: string) {
+    if (!call || !text) return
+    for (const { job, text: buffer } of this.live.values()) {
+      if (job.call !== call || !buffer) continue
+      buffer.append((buffer.output ? '\n' : '') + text)
+      return
+    }
   }
   private read(id: string, entry: Live) {
     if (this.live.get(id) !== entry) return Promise.resolve(undefined)
@@ -114,11 +123,16 @@ export class BackgroundTasks {
     if (task.tool_use_id) job.call = str(task.tool_use_id)
     if (task.description !== undefined) job.title = taskCaption(task.description)
     if (task.parent_task_id !== undefined || !task.subtype) entry.parent = str(task.parent_task_id)
+    if (job.kind === '子任务' && !entry.text) {
+      const text = (entry.text = new OutputTail())
+      job.read = async () => (this.live.get(id) === entry ? text.preview() : undefined)
+    }
     if (job.kind === '命令' || job.kind === '监控') job.read ??= () => this.read(id, entry)
   }
   private end(id: string, status: 'completed' | 'failed' | 'interrupted' | 'unknown') {
     const key = this.step.get(id)
-    if (key) this.ch.step('background:' + key, { status })
+    if (key)
+      this.ch.step('background:' + key, { status, output: this.live.get(id)?.text?.preview().output })
     this.live.delete(id)
     for (const pending of this.reading.values()) if (pending.id === id) pending.finish()
     if (status !== 'unknown') this.step.delete(id)

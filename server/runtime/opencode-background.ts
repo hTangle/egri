@@ -15,7 +15,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { str, obj, type Channel, type NativeTask } from './protocol.ts'
 import { taskText } from './steps.ts'
 
-type Entry = { task: NativeTask; notification: string; project: string }
+type Entry = { task: NativeTask; notification: string; project: string; child?: string }
 
 // Never open a location supplied by a tool or the model. Only a shell registered
 // by this exact native session can be resolved inside OpenCode's own store.
@@ -49,6 +49,7 @@ function shellTail(root: string, project: string, id: string) {
 export class OpenCodeJobs {
   private root = ''
   private db?: DatabaseSync
+  private inbox = false
   private watcher?: FSWatcher
   private retry?: NodeJS.Timeout
   private scheduled?: NodeJS.Timeout
@@ -73,6 +74,9 @@ export class OpenCodeJobs {
       if (realpathSync(file) !== file) throw Error('unexpected database path')
       this.db = new DatabaseSync(file, { readOnly: true })
       this.db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF')
+      this.inbox = !!this.db
+        .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='session_inbox'")
+        .get()
     }
     return this.db
   }
@@ -111,6 +115,7 @@ export class OpenCodeJobs {
       FROM session_v2 s JOIN session_message m ON m.session_id=s.id
       JOIN session_part p ON p.session_id=s.id AND p.message_id=m.id
       WHERE s.id=? AND s.parent_id=? AND s.directory=? AND m.type='assistant' AND p.type='text'
+      AND length(json_extract(p.data,'$.text'))>0
       ORDER BY m.seq DESC,p.ordinal DESC LIMIT 1`,
       )
       .get(child, this.session, this.directory)
@@ -118,7 +123,7 @@ export class OpenCodeJobs {
     const bytes = Number(row?.bytes ?? 0)
     return { bytes, truncated: bytes > Buffer.byteLength(body), output: taskText(body) }
   }
-  private discover(id?: string, call?: string) {
+  private discover(id?: string, call?: string, child = false) {
     const db = this.database()
     const rows = db
       .prepare(
@@ -133,6 +138,8 @@ export class OpenCodeJobs {
         notification = str(row.notification_id),
         kind = str(row.kind)
       if (!key || !notification || this.settled.has(key)) continue
+      const childID = kind === 'subagent' ? str(row.child_session_id) : undefined
+      if (call && (child ? !childID || childID !== id : kind !== 'shell')) continue
       const existing = this.jobs.get(key)
       if (existing && (!call || existing.task.call)) continue
       const project = str(row.project_id)
@@ -147,10 +154,9 @@ export class OpenCodeJobs {
       if (kind === 'shell' && call && /^sh_[\w-]{1,140}$/.test(key))
         task.read = async () =>
           this.jobs.get(key)?.task === task ? shellTail(this.root, project, key) : undefined
-      if (kind === 'subagent' && str(row.child_session_id))
-        task.read = async () =>
-          this.jobs.get(key)?.task === task ? this.childTail(str(row.child_session_id)) : undefined
-      this.jobs.set(key, { task, notification, project })
+      if (childID)
+        task.read = async () => (this.jobs.get(key)?.task === task ? this.childTail(childID) : undefined)
+      this.jobs.set(key, { task, notification, project, child: childID })
       added = true
     }
     if (added) {
@@ -158,10 +164,10 @@ export class OpenCodeJobs {
       this.listen()
     }
   }
-  launch(id: string, call: string) {
-    if (!call || !/^sh_[\w-]{1,140}$/.test(id)) return false
+  launch(id: string, call: string, child = false) {
+    if (!call || !(child ? /^ses_[\w-]{1,140}$/ : /^sh_[\w-]{1,140}$/).test(id)) return false
     try {
-      this.discover(id, call)
+      this.discover(id, call, child)
       return this.jobs.get(id)?.task.call === call
     } catch {
       return false
@@ -190,17 +196,19 @@ export class OpenCodeJobs {
       for (const [id, entry] of this.jobs) {
         const row = db
           .prepare(
-            `SELECT seq, data FROM session_message
-          WHERE session_id=? AND id=? AND type='synthetic'`,
+            // One consistent snapshot. Between exit and the next model turn
+            // the job is gone, the *previous* idle is still set and the result
+            // exists only in the native session inbox.
+            `SELECT s.time_idle,m.seq,m.data,
+              EXISTS(SELECT 1 FROM job WHERE session_id=s.id AND id=$id) AS live,
+              ${this.inbox ? 'EXISTS(SELECT 1 FROM session_inbox WHERE session_id=s.id AND id=$note)' : '0'} AS queued
+            FROM session_v2 s LEFT JOIN session_message m
+              ON m.session_id=s.id AND m.id=$note AND m.type='synthetic'
+            WHERE s.id=$session AND s.directory=$directory`,
           )
-          .get(this.session, entry.notification)
-        if (!row) {
-          // Cancellation or a cleared notification can remove the job without
-          // a synthetic message. Never infer success from disappearance.
-          const exists = db.prepare('SELECT 1 FROM job WHERE session_id=? AND id=?').get(this.session, id)
-          if (exists) continue
-          const session = db.prepare('SELECT time_idle FROM session_v2 WHERE id=?').get(this.session)
-          if (session && !session.time_idle) continue
+          .get({ $id: id, $note: entry.notification, $session: this.session, $directory: this.directory })
+        if (!row?.data) {
+          if (row && (row.live || row.queued || !row.time_idle)) continue
           if (entry.task.call) this.ch.step(entry.task.call, { status: 'unknown' })
           this.jobs.delete(id)
           this.settled.add(id)
@@ -209,10 +217,13 @@ export class OpenCodeJobs {
         }
         const data = obj(JSON.parse(str(row.data)))
         const meta = obj(data.metadata)
-        if (meta.jobID && meta.jobID !== id) continue
+        if ((meta.jobID && meta.jobID !== id) || (entry.child && meta.childID !== entry.child))
+          throw Error('inconsistent job notification')
         this.lastResult = Math.max(this.lastResult, Number(row.seq))
         if (entry.task.call) {
-          const output = shellTail(this.root, entry.project, id)?.output ?? str(data.text)
+          const output = entry.child
+            ? this.childTail(entry.child)?.output
+            : (shellTail(this.root, entry.project, id)?.output ?? str(data.text))
           this.ch.step(entry.task.call, {
             status: meta.state === 'completed' && (!meta.exit || meta.exit === 0) ? 'completed' : 'failed',
             output,

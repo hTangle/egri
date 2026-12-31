@@ -36,7 +36,7 @@ Choose the agent, model, reasoning effort, and permissions for each session. Ava
 ### Follow and guide a running task
 
 - **Live output.** Read responses as they stream in. Expand individual steps to see tool inputs, command output, elapsed time, and approval decisions.
-- **Background tasks.** The sidebar lists background jobs reported by Claude Code, Codex and OpenCode. Select a job to return to the conversation or open its details for the latest available output. Reading output does not call a model. Egri keeps the CLI alive after the main reply and pauses the inactivity timer while tracked work continues.
+- **Background tasks.** The sidebar lists native background jobs from Claude Code, Codex and OpenCode, with separate status and output for parallel child agents. Select a job to return to the conversation or open its details for the latest available output. Reading output does not call a model. Egri keeps the CLI alive after the main reply and pauses the inactivity timer while tracked work continues.
 - **Input history.** Press ↑ in an empty composer to recall the last message you sent in this conversation. Use ↑ and ↓ to browse earlier and later entries. Going past the newest entry clears the field. Edit the text before sending.
 - **Follow-up instructions.** Queue a message for the next turn or steer the current turn when the agent supports it. You can interrupt an individual turn at any time.
 - **Change inspection.** Browse files, inspect Git diffs, open an interactive terminal, and reference file paths in the conversation. Session details collect links to related merge requests.

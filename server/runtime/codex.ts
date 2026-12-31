@@ -100,12 +100,13 @@ export const codex: Factory = (prompt, ch) => {
       if (command && !allow && active(p)) jobs.remove(str(p.itemId))
       reply(id, { decision: allow ? 'accept' : 'decline' })
     }
-    if (
-      readOnly ||
-      !active(p) ||
-      (Array.isArray(p.availableDecisions) && !p.availableDecisions.includes('accept'))
-    )
+    if (readOnly || (Array.isArray(p.availableDecisions) && !p.availableDecisions.includes('accept')))
       return respond(false)
+    const child =
+      command && !prompt.privateTask && p.cwd === prompt.directory && !active(p)
+        ? jobs.approval(p, String(id))
+        : undefined
+    if (!active(p) && !child) return respond(false)
     const changes = files.get(str(p.itemId))
     if (command ? !str(p.command) : !Array.isArray(changes) || !changes.length) return respond(false)
     const args = command
@@ -122,8 +123,8 @@ export const codex: Factory = (prompt, ch) => {
       command ? 'Bash' : '文件变更',
       args,
       respond,
-      str(p.itemId),
-      str(p.reason) ? { reason: 'argument' } : undefined,
+      child?.call ?? str(p.itemId),
+      child ? { child: true, parent: child.parent } : str(p.reason) ? { reason: 'argument' } : undefined,
     )
   }
   return {

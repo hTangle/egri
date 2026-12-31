@@ -14,7 +14,7 @@ export async function deviceModel(
   agent: DeviceAgent,
   maxCalls = 14,
   timeoutMs = 50000,
-  inspect?: (body: string) => void,
+  inspect?: (body: string) => void | Promise<void>,
 ) {
   assert.equal(process.env.EGRI_R15_LIVE, 'deepseek-1214')
   const base = 'http://127.0.0.1:3425'
@@ -56,8 +56,8 @@ export async function deviceModel(
         res.writeHead(429).end()
         return
       }
-      inspect?.(body)
       const n = calls
+      await inspect?.(body)
       if (body.includes('SETTLE-POLICY-V1')) firstPolicyCall ??= n
       const start = Date.now()
       const r = await fetch(base + (agent === 'claude' ? req.url : endpoint), {

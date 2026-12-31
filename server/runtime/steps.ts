@@ -65,6 +65,25 @@ export function taskText(value: string) {
   return preview(value, 8192) ?? ''
 }
 
+// A task retains a bounded tail of public output. Keep this off the session
+// index, where titles, progress and opaque task handles are sufficient.
+export class OutputTail {
+  private bytes = 0
+  private tail: Buffer = Buffer.alloc(0)
+  append(delta: string) {
+    if (!delta) return
+    const data = Buffer.from(delta)
+    this.bytes += data.length
+    this.tail = Buffer.from(Buffer.concat([this.tail, data.subarray(-8192)]).subarray(-8192))
+  }
+  get output() {
+    return this.tail.toString()
+  }
+  preview() {
+    return { bytes: this.bytes, truncated: this.bytes > this.tail.length, output: taskText(this.output) }
+  }
+}
+
 export function toolText(value: unknown) {
   if (typeof value === 'string') return value
   if (!Array.isArray(value)) return
@@ -113,13 +132,13 @@ export class Steps {
       this.active.delete(key)
       return
     }
-    if (this.active.has(key)) return
     const shell = ['Bash', 'PowerShell'].includes(step.name)
-    const agent = ['Task', 'Agent'].includes(step.name)
+    const agent = ['Task', 'Agent', 'subagent'].includes(step.name)
     if (!shell && !agent) return
     // Do not promote raw commands, paths, full prompts or notification bodies to the session list.
     const description = taskCaption(obj(patch.input).description)
     if (description && !this.protectedCalls.has(key)) this.captions.set(key, description)
+    if (this.active.has(key)) return
     this.active.set(key, {
       id: row.id,
       since: row.time,

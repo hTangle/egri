@@ -1352,3 +1352,57 @@ test('Claude 后台输出按需只读，校验任务、请求及生命周期，�
   )
   d.turn.close()
 })
+
+test('Claude keeps child replies separate after the parent result and never previews private frames', async (t) => {
+  const d = driver('claude', 'native')
+  t.after(() => {
+    d.dispose?.()
+    d.turn.close()
+  })
+  const system = (subtype: string, fields: Frame = {}) =>
+    d.receive({ type: 'system', subtype, session_id: 'native', ...fields })
+  system('init')
+  const tasks = ['a', 'b'].map((id) => ({
+    task_id: id,
+    run_id: 'run-' + id,
+    task_type: 'local_agent',
+    tool_use_id: 'call-' + id,
+  }))
+  system('background_tasks_changed', { tasks })
+  const [a, b] = d.turn.workNow.jobs
+  d.receive({ type: 'result', subtype: 'success', result: 'Started', usage: { output_tokens: 4 } })
+  const reply = (id: string, text: string, fields: Frame = {}) =>
+    d.receive({
+      type: 'assistant',
+      session_id: 'native',
+      parent_tool_use_id: 'call-' + id,
+      message: {
+        content: [
+          { type: 'thinking', thinking: 'hidden' },
+          { type: 'text', text },
+        ],
+      },
+      ...fields,
+    })
+  reply('a', 'stale', { isReplay: true })
+  reply('b', 'secret', { isMeta: true })
+  reply('c', 'orphan')
+  reply('a', 'first')
+  reply('b', 'second')
+  assert.equal((await d.turn.taskTail(a.id)).output, 'first')
+  assert.equal((await d.turn.taskTail(b.id)).output, 'second')
+  system('background_tasks_changed', { tasks: tasks.slice(1) })
+  system('task_notification', { ...tasks[0], summary: 'hidden', status: 'completed' })
+  assert.equal(d.turn.progress.background, 1)
+  assert.equal(d.ends.length, 0)
+  await assert.rejects(d.turn.taskTail(a.id))
+  reply('b', 'finished')
+  assert.equal((await d.turn.taskTail(b.id)).output, 'second\nfinished')
+  system('task_notification', { ...tasks[1], summary: 'hidden', status: 'completed' })
+  const completed = d.saved.filter((row) => row.step?.status === 'completed')
+  assert.deepEqual(
+    completed.map((row) => row.step?.output),
+    ['first', 'second\nfinished'],
+  )
+  assert.doesNotMatch(JSON.stringify(d.saved), /hidden|stale|secret|orphan/)
+})

@@ -305,9 +305,15 @@ export function acp(
         const background =
           update.status === 'completed' &&
           metadata.status === 'running' &&
-          jobs?.launch(str(metadata.shellID), str(update.toolCallId))
+          jobs?.launch(
+            str(metadata.shellID ?? metadata.sessionID),
+            str(update.toolCallId),
+            metadata.shellID === undefined,
+          )
         if (
+          !background &&
           metadata.shellID === undefined &&
+          metadata.sessionID === undefined &&
           update.status === 'completed' &&
           (metadata.status === 'running' || metadata.childSessionID || metadata.jobID)
         )

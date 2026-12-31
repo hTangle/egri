@@ -403,6 +403,7 @@ export class Turn {
     const approval = expired ? '审批超时，已拒绝' : allow ? '已允许一次' : '已拒绝'
     this.output.step(p.callId || id, {
       name: p.view.tool,
+      child: p.view.scope?.child,
       input: expired ? undefined : JSON.parse(p.view.args),
       status: allow ? (p.callId ? 'running' : 'unknown') : 'denied',
       approval,
