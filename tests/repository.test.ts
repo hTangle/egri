@@ -2,9 +2,18 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
-import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync, mkdirSync, linkSync } from 'node:fs'
+import {
+  mkdtempSync,
+  realpathSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+  mkdirSync,
+  linkSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { inspectFiles } from '../server/runtime/repository.ts'
+import { childRepositories, inspectFiles } from '../server/runtime/repository.ts'
 import { Store, secret } from '../server/store.ts'
 import { Runtime } from '../server/runtime/manager.ts'
 
@@ -143,4 +152,66 @@ test('Git workspace isolates same-name diffs, tolerates empty parent and damaged
   }
   execFileSync('git', ['init', '-q', '-b', 'parent'], { cwd: dir })
   assert.equal((await read(query)).repositories?.[0].branch, 'parent')
+})
+
+test('Git view includes local linked worktrees without adding sharing roots or following foreign pointers', async (t) => {
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'egri-trees-')))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  const dir = join(parent, 'project')
+  const cwd = join(dir, 'main')
+  mkdirSync(cwd, { recursive: true })
+  const git = (...args: string[]) =>
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.invalid',
+        '-c',
+        'core.hooksPath=/dev/null',
+        '-c',
+        'commit.gpgsign=false',
+        ...args,
+      ],
+      { cwd },
+    )
+  git('init', '-q', '-b', 'main')
+  git('commit', '--allow-empty', '-qm', 'base')
+  const child = join(dir, 'other')
+  git('worktree', 'add', '-q', '-b', 'topic', child)
+  writeFileSync(join(child, 'new.md'), 'inside\n')
+  git('-C', child, 'add', 'new.md')
+  const list = { kind: 'git' as const, path: '.' }
+  const diff = { kind: 'diff' as const, path: 'new.md', repository: 'other', staged: true }
+  assert.deepEqual(await childRepositories(dir), [cwd])
+  const marker = join(child, '.git')
+  const original = readFileSync(marker, 'utf8')
+  const admin = original.trim().slice('gitdir: '.length)
+  writeFileSync(marker, 'gitdir: ../main/.git/worktrees/other\n')
+  assert.deepEqual((await inspectFiles(dir, list)).repositories?.[1], {
+    name: 'other',
+    branch: 'topic',
+    changes: 1,
+  })
+  assert.match((await inspectFiles(dir, diff)).text!, /\+inside/)
+  writeFileSync(join(admin, 'gitdir'), join(dir, 'different', '.git'))
+  await assert.rejects(inspectFiles(dir, diff), { statusCode: 403 })
+  writeFileSync(join(admin, 'gitdir'), marker)
+  writeFileSync(join(admin, 'commondir'), parent)
+  await assert.rejects(inspectFiles(dir, diff), { statusCode: 403 })
+  writeFileSync(join(admin, 'commondir'), '../..')
+  const outside = join(parent, 'external')
+  mkdirSync(outside)
+  symlinkSync(cwd, join(dir, 'linked'))
+  for (const path of [
+    join(outside, '.git/worktrees/other'),
+    join(dir, 'linked/.git/worktrees/other'),
+    cwd,
+  ]) {
+    writeFileSync(marker, 'gitdir: ' + path + '\n')
+    await assert.rejects(inspectFiles(dir, diff), { statusCode: 403 })
+  }
+  writeFileSync(marker, original)
+  assert.equal((await inspectFiles(dir, list)).repositories?.length, 2)
 })

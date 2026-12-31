@@ -27,8 +27,30 @@ try {
   for (let i = 0; i < 28; i++) {
     const name = i === 0 ? 'api' : i === 1 ? 'web' : 'lib-' + i
     const cwd = join(directory, name)
-    mkdirSync(cwd)
-    execFileSync('git', ['init', '-q', '-b', 'branch-' + name], { cwd })
+    if (i === 1) {
+      const main = join(directory, 'api')
+      const git = (...args: string[]) =>
+        execFileSync(
+          'git',
+          [
+            '-c',
+            'user.name=Test',
+            '-c',
+            'user.email=dev@example.invalid',
+            '-c',
+            'core.hooksPath=/dev/null',
+            '-c',
+            'commit.gpgsign=false',
+            ...args,
+          ],
+          { cwd: main },
+        )
+      git('commit', '--allow-empty', '--only', '-qm', 'initial')
+      git('worktree', 'add', '-q', '-b', 'branch-web', cwd)
+    } else {
+      mkdirSync(cwd)
+      execFileSync('git', ['init', '-q', '-b', 'branch-' + name], { cwd })
+    }
     if (i > 1) continue
     const path = join(cwd, 'same.ts')
     writeFileSync(path, name + ' staged\n')

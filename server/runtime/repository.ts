@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { constants, lstatSync, realpathSync } from 'node:fs'
+import { constants, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { ensure, Problem } from '../hub.ts'
 import {
   pictureBytes,
@@ -222,31 +222,81 @@ export function directRepository(path: string) {
   }
 }
 
-export async function childRepositories(directory: string) {
+// A linked checkout may only point to an ordinary repository in this same workspace.
+// Verify Git's back-reference too. Never use this broader view for code sharing.
+function worktreePointer(file: string, prefix = '') {
+  const entry = lstatSync(file)
+  if (!entry.isFile() || entry.nlink !== 1 || entry.size > 8192) throw Error('Invalid Git pointer')
+  const line = readFileSync(file, 'utf8').replace(/\r?\n$/, '')
+  const path = line.slice(prefix.length)
+  // Git's relative pointers may start with "../". Don't normalize away a symlink before "..".
+  const relative = path.replace(/^(?:\.\.\/)+/, '')
+  if (
+    !line.startsWith(prefix) ||
+    !path ||
+    /[\r\n\0]/.test(path) ||
+    (relative !== '..' && relative.split('/').includes('..'))
+  )
+    throw Error('Invalid Git pointer')
+  return resolve(dirname(file), path)
+}
+
+function checkoutIdentity(dir: string) {
+  try {
+    if (!visiblePath(basename(dir))) return
+    const id = repositoryIdentity(dir)
+    const marker = join(dir, '.git')
+    if (lstatSync(marker).isDirectory()) return id
+    const admin = worktreePointer(marker, 'gitdir: ')
+    const main = dirname(dirname(dirname(admin)))
+    const root = dirname(dir)
+    const common = join(main, '.git')
+    if (
+      (main !== root && (dirname(main) !== root || !directRepository(main))) ||
+      dirname(admin) !== join(common, 'worktrees') ||
+      realpathSync(admin) !== admin ||
+      worktreePointer(join(admin, 'commondir')) !== common ||
+      worktreePointer(join(admin, 'gitdir')) !== marker
+    )
+      return
+    const stat = lstatSync(admin, { bigint: true })
+    return [id, repositoryIdentity(main), admin, stat.dev, stat.ino].join(':')
+  } catch {
+    return
+  }
+}
+
+async function childrenMatching(directory: string, eligible: (child: string) => unknown) {
   return (await readdir(directory, { withFileTypes: true }))
     .filter((d) => d.isDirectory())
     .map((d) => join(directory, d.name))
-    .filter(directRepository)
+    .filter(eligible)
     .sort()
+}
+
+export function childRepositories(directory: string) {
+  return childrenMatching(directory, directRepository)
 }
 
 function childTarget(directory: string, name: string) {
   ensure(visiblePath(name) && !name.includes('/'), '仅可查看项目内的普通文件', 403)
   const target = join(directory, name)
-  ensure(directRepository(target), '请注册并选择 Git 仓库根目录', 403)
+  ensure(checkoutIdentity(target), '请注册并选择 Git 仓库根目录', 403)
   return target
 }
 
-async function inRepository<T>(dir: string, read: () => Promise<T>) {
-  const identity = repositoryIdentity(dir)
+async function inRepository<T>(dir: string, child: boolean, read: () => Promise<T>) {
+  const identify = child ? checkoutIdentity : repositoryIdentity
+  const identity = identify(dir)
+  ensure(identity, '请注册并选择 Git 仓库根目录', 403)
   await gitRoot(dir)
   const result = await read()
-  ensure(identity === repositoryIdentity(dir), '差异已改变，请刷新', 409)
+  ensure(identity === identify(dir), '差异已改变，请刷新', 409)
   return result
 }
 
-async function repositoryStatus(dir: string) {
-  return inRepository(dir, async () => {
+async function repositoryStatus(dir: string, child = false) {
+  return inRepository(dir, child, async () => {
     const [head, index, working] = await Promise.all([
       gitRead(dir, ['rev-parse', '--abbrev-ref', 'HEAD']).catch(() =>
         gitRead(dir, ['symbolic-ref', '--short', 'HEAD']),
@@ -258,9 +308,9 @@ async function repositoryStatus(dir: string) {
   })
 }
 
-// Only inspect direct repositories. Never promote them to execution or sharing roots.
+// Only inspect direct repositories and their linked checkouts. Never promote them to execution or sharing roots.
 async function workspaceStatus(directory: string): Promise<RemoteFiles> {
-  const children = await childRepositories(directory)
+  const children = await childrenMatching(directory, checkoutIdentity)
   const marker = await lstat(join(directory, '.git')).catch(() => undefined)
   // Ignore an empty marker left by another tool. A damaged parent must not hide healthy children.
   const hasRoot =
@@ -284,7 +334,7 @@ async function workspaceStatus(directory: string): Promise<RemoteFiles> {
   const diffs: NonNullable<RemoteFiles['diffs']> = []
   for (let start = 0; start < dirs.length; start += 3) {
     const batch = dirs.slice(start, start + 3)
-    const results = await Promise.allSettled(batch.map(repositoryStatus))
+    const results = await Promise.allSettled(batch.map((dir) => repositoryStatus(dir, dir !== directory)))
     for (const [i, result] of results.entries()) {
       const name = batch[i] === directory ? '.' : basename(batch[i])
       if (result.status === 'rejected') {
@@ -315,7 +365,7 @@ export async function inspectFiles(directory: string, query: Query): Promise<Rem
     }
     if (kind === 'git') return await workspaceStatus(directory)
     const target = query.repository ? childTarget(directory, query.repository) : directory
-    return await inRepository(target, async () => {
+    return await inRepository(target, !!query.repository, async () => {
       ensure(visiblePath(path), '该路径不可预览', 403)
       ensure(
         (await stats(target, !!staged)).some((row) => row.path === path),
