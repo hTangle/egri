@@ -307,7 +307,7 @@ export function acp(
           metadata.status === 'running' &&
           jobs?.launch(str(metadata.shellID), str(update.toolCallId))
         if (
-          !background &&
+          metadata.shellID === undefined &&
           update.status === 'completed' &&
           (metadata.status === 'running' || metadata.childSessionID || metadata.jobID)
         )

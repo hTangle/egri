@@ -132,17 +132,19 @@ export class OpenCodeJobs {
       const key = str(row.id),
         notification = str(row.notification_id),
         kind = str(row.kind)
-      if (!key || !notification || this.jobs.has(key) || this.settled.has(key)) continue
+      if (!key || !notification || this.settled.has(key)) continue
+      const existing = this.jobs.get(key)
+      if (existing && (!call || existing.task.call)) continue
       const project = str(row.project_id)
       const task: NativeTask = {
-        id: crypto.randomUUID(),
+        id: existing?.task.id ?? crypto.randomUUID(),
         since: Number(row.time_created),
         background: true,
         call,
         kind: kind === 'shell' ? '命令' : kind === 'subagent' ? '子任务' : '任务',
         state: 'running',
       }
-      if (kind === 'shell' && /^sh_[\w-]{1,140}$/.test(key))
+      if (kind === 'shell' && call && /^sh_[\w-]{1,140}$/.test(key))
         task.read = async () =>
           this.jobs.get(key)?.task === task ? shellTail(this.root, project, key) : undefined
       if (kind === 'subagent' && str(row.child_session_id))
