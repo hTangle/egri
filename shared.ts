@@ -855,6 +855,11 @@ export type ActiveWork = {
   elapsedMs: number
 }
 export type RemoteSession = {
+  continuation?: {
+    trigger: 'restart' | 'exit'
+    state: 'checking' | 'running' | 'completed' | 'blocked'
+    completed: number
+  }
   named?: boolean
   workNow?: { elapsedMs: number; jobs: ActiveWork[] }
   plugin?: PluginInfo

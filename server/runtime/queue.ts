@@ -35,7 +35,7 @@ export const queueRequest = z.discriminatedUnion('action', [
   }),
 ])
 type State = FollowUpQueue & { id: string }
-type Check = () => void
+type Check = (() => void) & { ticket?: string }
 export type ForceRequest = Extract<z.infer<typeof queueRequest>, { action: 'force' }>
 export type SteerRequest = Extract<z.infer<typeof queueRequest>, { action: 'steer' }>
 export type Selection = { item: FollowUp; revision: string; check: Check; manual?: boolean }
@@ -198,7 +198,7 @@ export class FollowUps {
       ensure(authorize, '请重新确认排队消息', 409)
       authorize()
     }
-    return { item, revision: q.revision, check }
+    return { item, revision: q.revision, check: Object.assign(check, { ticket: authorize?.ticket }) }
   }
   // Called inside the same SQLite transaction as the new user message.
   consume(id: string, { item, revision, manual }: Selection) {

@@ -22,6 +22,7 @@ export function obj(value: unknown): Frame {
 }
 export const str = (value: unknown) => (typeof value === 'string' ? value : '')
 export type Prompt = {
+  continuation?: true
   plugin?: { name: string; args: string[]; profile?: 'pi' }
   deviceTask?: true
   privateTask?: true
@@ -76,6 +77,8 @@ export type SteerInput = Pick<Prompt, 'text' | 'images'> & { id: string }
 export type SteerResult = 'accepted' | 'rejected' | 'unknown'
 export type Steer = (input: SteerInput, settle: (result: SteerResult) => void) => 'await-replay' | void
 export type Output = {
+  processStarted?(pid: number): void
+  processExited?(): void
   pluginStatus?(status: Partial<PluginCapabilities>): void
   finalUsage?(values: TurnUsage): void
   commands?(names: string[]): void

@@ -32,7 +32,11 @@ export const codex: Factory = (prompt, ch) => {
     turn = ''
   const full = prompt.permission === 'full-access'
   const readOnly = prompt.permission === 'read-only'
-  const sandbox = full ? 'danger-full-access' : readOnly ? 'read-only' : 'workspace-write'
+  const sandbox = full
+    ? 'danger-full-access'
+    : readOnly || prompt.continuation
+      ? 'read-only'
+      : 'workspace-write'
   const approvalPolicy = full || readOnly ? 'never' : 'untrusted'
   const meter = new CodexMeter()
   const skill =
@@ -131,8 +135,10 @@ export const codex: Factory = (prompt, ch) => {
     args: [
       'app-server',
       ...(prompt.codexGateway ? gatewayArgs : []),
-      ...(prompt.reviewWork ? ['-c', 'features.multi_agent=false'] : []),
-      ...(prompt.privateTask && (readOnly || prompt.deviceTask) ? ['-c', 'mcp_servers={}'] : []),
+      ...(prompt.reviewWork || prompt.continuation ? ['-c', 'features.multi_agent=false'] : []),
+      ...(prompt.continuation || (prompt.privateTask && (readOnly || prompt.deviceTask))
+        ? ['-c', 'mcp_servers={}']
+        : []),
       ...(ch.question ? ['-c', 'features.default_mode_request_user_input=true'] : []),
       ...(prompt.mcp
         ? [
@@ -194,7 +200,8 @@ export const codex: Factory = (prompt, ch) => {
           return ch.done('Codex 线程或项目不匹配')
         const policy = str(obj(r.sandbox).type)
         if (
-          policy !== (full ? 'dangerFullAccess' : readOnly ? 'readOnly' : 'workspaceWrite') ||
+          policy !==
+            (full ? 'dangerFullAccess' : readOnly || prompt.continuation ? 'readOnly' : 'workspaceWrite') ||
           r.approvalPolicy !== approvalPolicy
         )
           return ch.done('Codex 未采用所选权限，已停止发送。请检查本机策略。')

@@ -110,7 +110,7 @@ async function invokeCli(
     prompt.privateTask && prompt.agent === 'claude'
       ? await privateClaudeEnv(shell, projected || prompt.deviceTask ? prompt.model : undefined)
       : shell
-  if (prompt.privateTask && prompt.agent === 'opencode') {
+  if ((prompt.privateTask || prompt.continuation) && prompt.agent === 'opencode') {
     try {
       env = await privateOpenCodeEnv(
         file,
@@ -120,6 +120,7 @@ async function invokeCli(
         signal,
         prompt.permission === 'read-only',
         prompt.deviceTask,
+        prompt.continuation,
       )
     } catch {
       return signal.aborted ? '任务已中断' : '无法核对 OpenCode 权限或模型网关，未发送任务。'
@@ -175,6 +176,7 @@ async function invokeCli(
         ? reviewProcess(file, adapter.args, prompt, env)
         : { file, args: adapter.args, env }
       const child = lease.child ?? lease.launch(cmd.file, cmd.args, prompt.directory, cmd.env)
+      if (child.pid) out.processStarted?.(child.pid)
       function write(body: object) {
         if (!ended && child.stdin.writable) child.stdin.write(JSON.stringify(body) + '\n')
       }
@@ -210,7 +212,10 @@ async function invokeCli(
       }
       signal.addEventListener('abort', abort, { once: true })
       const failed = () => done('无法读写原生 CLI，请检查安装、执行权限和连接')
-      const closed = () => done('原生 CLI 提前退出，请检查登录状态、配置及版本')
+      const closed = () => {
+        if (!ended && !signal.aborted) out.processExited?.()
+        done('原生 CLI 提前退出，请检查登录状态、配置及版本')
+      }
       child.on('error', failed)
       child.on('close', closed)
       child.stdin.on('error', failed)

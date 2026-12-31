@@ -271,7 +271,16 @@ export class TurnFiles {
     }
     return capture
   }
-  async settle(c: Capture, session: string, turn: string) {
+  matches(dir: string, session: string, turn: string) {
+    for (const row of this.db
+      .prepare('SELECT path,json FROM turn_files WHERE session=? AND turn=?')
+      .iterate(session, turn)) {
+      const pair = JSON.parse(String(row.json)) as Pair
+      if (pair.overlap || !equal(current(dir, String(row.path), pair.root), pair.after)) return false
+    }
+    return true
+  }
+  async settle(c: Capture, session: string, turn: string, continuing = false) {
     try {
       const a = c.before
       if (!a) return '本轮未能记录文件快照'
@@ -301,9 +310,32 @@ export class TurnFiles {
         }
         rows.push({ path, json })
       }
-      const put = this.db.prepare('INSERT INTO turn_files VALUES(?,?,?,?,?,?)')
+      // A continuation belongs to the same turn. Keep its original undo point and
+      // invalidate previous preview handles, including when the last edit undoes a change.
+      if (continuing) {
+        const previous = this.db.prepare(
+          'SELECT json FROM turn_files WHERE session=? AND turn=? AND path=?',
+        )
+        for (const row of rows) {
+          const prior = previous.get(session, turn, row.path)
+          if (!prior) continue
+          const first = JSON.parse(String(prior.json)) as Pair
+          const last = JSON.parse(row.json) as Pair
+          if (first.root !== last.root || !equal(first.after, last.before)) return '文件快照未完整保存'
+          row.json = equal(first.before, last.after)
+            ? ''
+            : JSON.stringify({ ...last, before: first.before, overlap: first.overlap || last.overlap })
+        }
+      }
+      const put = this.db.prepare('INSERT OR REPLACE INTO turn_files VALUES(?,?,?,?,?,?)')
       const now = Date.now()
-      for (const { path, json } of rows) put.run(session, turn, now, path, randomUUID(), json)
+      for (const { path, json } of rows) {
+        if (json) put.run(session, turn, now, path, randomUUID(), json)
+        else
+          this.db
+            .prepare('DELETE FROM turn_files WHERE session=? AND turn=? AND path=?')
+            .run(session, turn, path)
+      }
       if (rows.length) this.prune()
       return partial ? '本轮仅记录了部分文件，已跳过不可读、超限或敏感内容' : undefined
     } catch {

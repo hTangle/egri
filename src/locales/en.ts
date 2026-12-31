@@ -1,5 +1,18 @@
 // Chinese UI strings are the source keys. Never translate user or agent content.
 export const english: Readonly<Record<string, string>> = {
+  服务重启: 'Service restarted',
+  执行器异常退出: 'Agent exited unexpectedly',
+  正在核对原生会话与工作区: 'Checking the native session and workspace',
+  '已续接原任务，写操作需要重新审批': 'Resumed the original task. Writes require fresh approval.',
+  已续接并完成原任务: 'Resumed and completed the original task',
+  '自动续接已暂停，请核对现场': 'Automatic recovery paused. Check the workspace.',
+  '中断前已完成 {0} 步': '{0} steps completed before interruption',
+  '现场或授权无法确认，已暂停自动续接。请先核对执行步骤。':
+    'Could not verify workspace or authorization. Check the previous steps before continuing.',
+  '已拦截与完成记录重复的操作，未再次执行。请核对工作区。':
+    'Blocked a duplicate of a completed action. Check the workspace.',
+  '原生会话无法对应中断的任务，未自动续接。':
+    'The native conversation did not match the interrupted task. Recovery stopped.',
   访问密钥无效或账号已停用: 'Invalid access key or disabled account',
   '共 {0} 个仓库，{1} 个有变更': '{0} repositories · {1} changed',
   ' · 部分仓库无法读取': ' · Some repositories are unavailable',

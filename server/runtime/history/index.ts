@@ -167,6 +167,45 @@ export class History {
       .all(id)
     return rows.map((row) => JSON.parse(String(row.json)))
   }
+  async interrupted(target: Target, s: Session, turn: string, shutdown: boolean) {
+    const from = this.store.db
+      .prepare("SELECT seq,json FROM runtime_messages WHERE session=? AND json_extract(json,'$.id')=?")
+      .get(s.id, turn)
+    const native = await this.read(target, s.nativeId!)
+    // Only a shutdown initiated by this runtime can account for Claude's synthetic interruption line.
+    const end = native.lines.at(-1)
+    const interrupted =
+      shutdown &&
+      s.agent === 'claude' &&
+      end?.role === 'user' &&
+      end.text === '[Request interrupted by user]'
+    const lines = interrupted ? native.lines.slice(0, -1) : native.lines
+    const index = lines.findLastIndex((row) => row.role === 'user')
+    const user = lines[index]
+    ensure(
+      from &&
+        native.entry.id === s.nativeId &&
+        user &&
+        canonical(user.text) === canonical(JSON.parse(String(from.json)).text),
+      '原生会话无法对应中断的任务，未自动续接。',
+      409,
+    )
+    // A reply recorded only by the CLI may have completed the request while Egri was down.
+    const replies = this.store.db
+      .prepare(
+        "SELECT json_extract(json,'$.text') AS text FROM runtime_messages WHERE session=? AND seq>? AND json_extract(json,'$.role')='agent' ORDER BY seq",
+      )
+      .all(s.id, from.seq)
+    const saved = replies.map((r) => canonical(String(r.text))).join('')
+    ensure(
+      lines
+        .slice(index + 1)
+        .map((r) => canonical(r.text))
+        .join('') === saved,
+      '原生会话无法对应中断的任务，未自动续接。',
+      409,
+    )
+  }
   async check(target: Target, s: Session, guard: () => void) {
     const source = await this.read(target, s.nativeId!)
     guard()

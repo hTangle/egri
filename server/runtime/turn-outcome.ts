@@ -4,6 +4,9 @@ import type { TurnOutcome } from '../../shared.ts'
 
 export type Checkpoint = {
   turn: string
+  executing?: number
+  grant?: import('./continuation.ts').ResumeGrant
+  waiting?: 'restart' | 'exit'
   background?: number
   questions: number
   approvals: number

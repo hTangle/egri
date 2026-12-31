@@ -49,7 +49,18 @@ import { handoffDraft } from './handoff.ts'
 import { compareHistory, nativeBranch, turns } from './history/branch.ts'
 import { SessionLinks } from './session-links.ts'
 import { saveDocument } from './turn-files.ts'
-import { turnOutcome } from './turn-outcome.ts'
+import { turnOutcome, type Checkpoint } from './turn-outcome.ts'
+import {
+  continuationPrompt,
+  grant,
+  examine,
+  editReceipt,
+  verifyOwner,
+  duplicateAction,
+  duplicate,
+  unsafe,
+  type Continuation,
+} from './continuation.ts'
 import { interruptedCompact } from './compact-watch.ts'
 import { withCompactRecovery } from './compact-recovery.ts'
 import { answerRequest } from './questions.ts'
@@ -78,6 +89,8 @@ type PrivateTask = {
   ) => Pick<NonNullable<Prompt['reviewWork']>, 'snapshot' | 'inspect' | 'decisionInstruction'>
 }
 type Running = {
+  exited?: boolean
+  stopping?: boolean
   developmentGuard?: () => void
   id: string
   turn: Turn
@@ -87,6 +100,8 @@ type Running = {
   device?: string
 }
 type StartOptions = {
+  ticket?: string
+  resume?: Continuation
   development?: Development
   device?: string
   documents?: ReturnType<typeof readUploads>
@@ -325,6 +340,12 @@ export class Runtime {
           WHERE session=? AND json_extract(json,'$.step.status')='running'`,
           )
           .run(s.id)
+        if (s.checkpoint?.grant) {
+          s.checkpoint.waiting = 'restart'
+          this.sessions.put(s)
+          continue
+        }
+        if (s.continuation) s.continuation.state = 'blocked'
         this.save(s.id, message('error', '服务重启，上一轮已中断。请检查项目后再继续。'))
         if (s.checkpoint) {
           s.outcome = turnOutcome(store.db, s.id, s.checkpoint, true)
@@ -346,6 +367,57 @@ export class Runtime {
       },
       (task, check) => this.runSchedule(task, check),
     )
+  }
+  // Invoked once the runtime, project list and channel bindings are all installed.
+  resumeInterrupted() {
+    for (const s of this.sessions.all()) {
+      if (s.checkpoint?.waiting && !this.runs.has(s.id)) this.attemptResume(s, s.checkpoint)
+    }
+  }
+  private attemptResume(s: Session, point: Checkpoint) {
+    const trigger = point.waiting!
+    const turn = point.turn
+    try {
+      const file = this.access(s, () => {}).target.file
+      const check = () => {
+        const live = this.session(s.id)
+        ensure(this.access(live, () => {}).target.file === file, unsafe, 409)
+        verifyOwner(this.store, live, file, point)
+        ensure(
+          live.active &&
+            !live.archived &&
+            live.nativeId === s.nativeId &&
+            live.checkpoint?.turn === turn &&
+            !this.channels?.links(s.id).length &&
+            !this.store.reviewDrafts.get(s.id) &&
+            !this.queue.get(s.id)?.steering &&
+            !this.checking.has(s.id),
+          unsafe,
+          409,
+        )
+        for (const other of this.sessions.all())
+          if (other.id !== s.id && other.thinking && overlaps(other.directory, s.directory))
+            throw Error(unsafe)
+      }
+      check()
+      const resume = examine(this.store, s, point, trigger)
+      // Check before claiming the retry and again after async history and repository reads.
+      ensure(this.snapshots.matches(s.directory, s.id, turn), unsafe, 409)
+      resume.verifyEdits()
+      this.start(s, file, '', { guard: check, resume })
+    } catch {
+      const live = this.sessions.get(s.id)
+      if (live?.checkpoint?.turn !== turn || !live.checkpoint.waiting) return
+      this.store.transaction(() => {
+        this.queue.pause(s.id, '上一轮未正常完成')
+        live.outcome = turnOutcome(this.store.db, s.id, point, trigger === 'restart')
+        live.continuation = { trigger, state: 'blocked', completed: live.outcome.completed }
+        this.save(s.id, message('error', unsafe))
+        delete live.checkpoint
+        this.sessions.put({ ...live, thinking: false, pending: 0 })
+      })
+      this.refresh(s.id)
+    }
   }
   private async runSchedule(task: Schedule, check: () => void) {
     const id = task.session
@@ -743,7 +815,7 @@ export class Runtime {
   }
   request(
     input: unknown,
-    authorize: () => void = () => {},
+    authorize: (() => void) & { ticket?: string } = () => {},
     source?: Platform,
     accepted?: (queuedId?: string) => void,
     commitInbound?: () => void,
@@ -1366,6 +1438,7 @@ export class Runtime {
         return result
       }
       const options = {
+        ticket: authorize.ticket,
         documents,
         zone: a.zone,
         guard,
@@ -1786,6 +1859,7 @@ export class Runtime {
     )
     if (item.source) ensure(this.channels?.bound(id, item.source), '原私聊绑定已失效，请移除此消息', 403)
     this.start(live, target.file, item.text, {
+      ticket: check.ticket,
       source: item.source,
       accepted: () => this.channels?.startQueued(id, item.id),
       pictures: item.imageIds,
@@ -1809,6 +1883,8 @@ export class Runtime {
     text: string,
     {
       documents,
+      ticket,
+      resume,
       development,
       source,
       delegated,
@@ -1866,6 +1942,9 @@ export class Runtime {
     s.updated = Date.now()
     s.thinking = true
     s.compaction = undefined
+    s.continuation = resume
+      ? { trigger: resume.trigger, state: 'checking', completed: resume.completed }
+      : undefined
     s.outcome = undefined
     s.reviewMetrics = undefined
     s.dispatchTurn = delegated ? true : undefined
@@ -1882,19 +1961,40 @@ export class Runtime {
     // Keep the original channel authorization separate from the CLI's live mode.
     const planOnce =
       access === 'full-access' && !reviewRevision && !queuedWork?.length && manualPlan(s.agent, text)
-    const permission = planOnce ? 'plan' : access
+    const permission = resume ? 'default' : planOnce ? 'plan' : access
     const prompt = planOnce
       ? '请在计划模式下处理以下任务。\n' +
         (text.trimStart().slice('/plan'.length).trim() || '请等我提供具体任务。')
       : text
     this.store.ledger.authorize('dev')
     const question = message('user', text)
+    const job = question.id
+    if (resume) question.id = resume.point.turn
+    const eligible =
+      ticket &&
+      !source &&
+      !queuedWork?.length &&
+      !scheduled &&
+      !delegated &&
+      !development &&
+      !reviewRevision &&
+      !device &&
+      !documents &&
+      !pictures?.length &&
+      !s.imported &&
+      !s.plugin &&
+      !s.dispatchTurn &&
+      !this.channels?.links(s.id).length &&
+      !text.trimStart().startsWith('/') &&
+      !models.manualCompact &&
+      ['default', 'acceptEdits', 'full-access'].includes(permission)
     const capture =
       (this.options.snapshots ?? !this.options.run) &&
       !models.manualCompact &&
       !(delegated && permission === 'read-only')
     s.checkpoint = {
       turn: question.id,
+      grant: eligible && ticket ? grant(s, file, ticket, question.id) : undefined,
       approvals: 0,
       questions: 0,
       snapshot: capture,
@@ -1905,7 +2005,7 @@ export class Runtime {
       attention: () => this.refresh(id),
       timeouts: this.store.timeouts,
       compactModel: models.model,
-      stopOnDenial: delegated || !!development || !!device || s.plugin?.profile === 'pi',
+      stopOnDenial: !!resume || delegated || !!development || !!device || s.plugin?.profile === 'pi',
       journal: this.journal.forTurn(id, question.id, source ?? 'web'),
       approvalScope: {
         agent: s.agent,
@@ -1936,6 +2036,7 @@ export class Runtime {
         const owner = this.history.lookup(s, nativeId)
         if (owner && owner.id !== s.id) return run.abort('该原生会话已经关联其他工作台会话')
         s.nativeId = nativeId
+        if (s.checkpoint?.grant) s.checkpoint.grant.nativeId = nativeId
         this.sessions.put(s)
         this.events.emit(id)
       },
@@ -1945,7 +2046,7 @@ export class Runtime {
           const pending = run.approvals
           const questions = pending.filter((a) => a.questions).length
           const approvals = pending.length - questions
-          const background = run.progress.background
+          const { background, executing } = run.progress
           const status = run.compaction
           const key = status
             ? [status.state, status.retries, status.recovery?.resumed, status.model].join('/')
@@ -1954,6 +2055,7 @@ export class Runtime {
             point.questions !== questions ||
             point.approvals !== approvals ||
             point.background !== background ||
+            point.executing !== executing ||
             key !== compactKey
           ) {
             this.store.signalTasks()
@@ -1961,6 +2063,7 @@ export class Runtime {
             point.questions = questions
             point.approvals = approvals
             point.background = background
+            point.executing = executing
             s.compaction = status
             this.sessions.put(s)
           }
@@ -1969,6 +2072,8 @@ export class Runtime {
         if (delegated && !m) this.channels?.dispatches.refresh(id)
       },
       save: (m) => {
+        const resumeGrant = s.checkpoint?.grant
+        if (resumeGrant && editReceipt(s.directory, resumeGrant, m)) this.sessions.put(s)
         this.save(id, m, steps)
         development?.observe(m)
       },
@@ -1982,19 +2087,31 @@ export class Runtime {
       decision: (request, result) => this.channels?.finishApproval(id, request, result),
     })
     this.store.transaction(() => {
+      if (resume) {
+        ensure(!this.store.db.prepare('SELECT 1 FROM calls WHERE origin=?').get(question.id), unsafe, 409)
+        const claimed = this.store.db
+          .prepare(
+            "UPDATE calls SET reason='resume' WHERE session=? AND job=? AND state='interrupted' AND source='网页开发' AND reason IS NULL",
+          )
+          .run(id, question.id)
+        ensure(claimed.changes === 1, unsafe, 409)
+      }
       this.store.ledger.start({
         scope: 'dev',
-        job: question.id,
+        job,
+        ...(resume ? { origin: question.id, retry: 1 } : {}),
         session: id,
-        source: device
-          ? '跨设备'
-          : scheduled
-            ? '定时任务'
-            : delegated
-              ? '私聊派发'
-              : source
-                ? '飞书话题'
-                : '网页开发',
+        source: resume
+          ? '恢复续接'
+          : device
+            ? '跨设备'
+            : scheduled
+              ? '定时任务'
+              : delegated
+                ? '私聊派发'
+                : source
+                  ? '飞书话题'
+                  : '网页开发',
         agent: s.agent,
         model: models.model ?? '',
       })
@@ -2010,21 +2127,62 @@ export class Runtime {
       if (selection) this.queue.consume(id, selection)
       if (reviewRevision) this.store.reviewDrafts.delete(id)
       this.sessions.put(s)
-      this.save(id, {
-        ...question,
-        source,
-        imageIds: pictures,
-        imageTopic,
-        scheduled: scheduled ? true : undefined,
-      })
+      if (!resume)
+        this.save(id, {
+          ...question,
+          source,
+          imageIds: pictures,
+          imageTopic,
+          scheduled: scheduled ? true : undefined,
+        })
     })
     const running: Running = {
-      developmentGuard: development ? guard : undefined,
+      developmentGuard: development || resume ? guard : undefined,
       id: question.id,
       turn: run,
       permission,
       access,
       device,
+    }
+    if (s.checkpoint.grant) {
+      run.output.processStarted = (pid) => {
+        if (s.checkpoint?.grant && !run.stopped) {
+          s.checkpoint.grant.pid = pid
+          this.sessions.put(s)
+        }
+      }
+      run.output.processExited = () => {
+        running.exited = true
+      }
+      run.controller.signal.addEventListener(
+        'abort',
+        () => {
+          if (s.checkpoint?.grant) {
+            if (running.stopping) s.checkpoint.grant.shutdown = true
+            else s.checkpoint.grant.stopped = true
+            this.sessions.put(s)
+          }
+        },
+        { once: true },
+      )
+    }
+    if (resume) {
+      const ask = run.output.ask
+      run.output.ask = (key, name, input, reply, ...rest) => {
+        if (run.stopped) return
+        try {
+          guard?.()
+        } catch {
+          run.abort(unsafe)
+          return
+        }
+        if (duplicateAction(resume, name, input)) {
+          run.abort(duplicate)
+          return
+        }
+        ask(key, name, input, reply, ...rest)
+      }
+      run.output.steering = undefined
     }
     if (s.plugin) {
       run.output.pluginStatus = (patch) => {
@@ -2071,6 +2229,7 @@ export class Runtime {
     // Waiting for a prerequisite is not model inactivity. Each preceding turn has its own deadline.
     if (!reviewWork?.dependencies) run.startDeadline()
     const reuse =
+      !resume &&
       !development &&
       !s.plugin &&
       !device &&
@@ -2091,6 +2250,7 @@ export class Runtime {
           })
     const compactModel = s.compactModel
     const recover =
+      !resume &&
       s.agent === 'claude' &&
       compactModel !== models.model &&
       !scheduled &&
@@ -2153,6 +2313,8 @@ export class Runtime {
       schedule,
       check,
       development,
+      resume,
+      job,
     ).catch(() => {
       this.channels?.finishTurn(id, false)
       console.error('本机运行结果未能保存，请检查存储空间和数据库')
@@ -2177,6 +2339,8 @@ export class Runtime {
     schedule?: Prompt['schedule'],
     check?: () => void,
     development?: Development,
+    resume?: Continuation,
+    job = turnId,
   ) {
     let error: string | undefined
     let receivedTitle = false
@@ -2185,6 +2349,22 @@ export class Runtime {
       run.controller.signal.throwIfAborted()
       if (!models.reviewMrs) this.checkProject(s.directory)
       check?.()
+      if (resume) {
+        await this.history.interrupted(
+          { agent: s.agent, directory: s.directory, file },
+          s,
+          turnId,
+          !!resume.point.grant?.shutdown,
+        )
+        text = await continuationPrompt(s, resume)
+        ensure(this.snapshots.matches(s.directory, s.id, turnId), unsafe, 409)
+        resume.verifyEdits()
+        run.controller.signal.throwIfAborted()
+        check?.()
+        s.continuation!.state = 'running'
+        this.sessions.put(s)
+        this.refresh(s.id)
+      }
       const plugin = isAcpPlugin(s.agent)
         ? resolvePlugin(this.options.pluginDir, s.agent, s.plugin?.revision)
         : undefined
@@ -2212,7 +2392,8 @@ export class Runtime {
             ? { gatewayUsage: this.options.gatewayUsage }
             : {}),
           text,
-          ...(requestTitle ? { requestTitle: true } : {}),
+          ...(resume ? { continuation: true } : {}),
+          ...(requestTitle && !resume ? { requestTitle: true } : {}),
           ...(images ? { images } : {}),
           ...(schedule ? { schedule } : {}),
           ...models,
@@ -2232,7 +2413,15 @@ export class Runtime {
       error = cause instanceof Problem ? cause.message : '原生执行失败，请检查 CLI 和项目配置'
     }
     run.close()
-    if (snapshot) s.snapshotNote = await this.snapshots.settle(snapshot, s.id, turnId)
+    if (snapshot) s.snapshotNote = await this.snapshots.settle(snapshot, s.id, turnId, !!resume)
+    const active = this.runs.get(s.id)
+    const point = s.checkpoint
+    const waiting =
+      point?.grant &&
+      !point.grant.stopped &&
+      !run.denied &&
+      !run.timedOut &&
+      (active?.stopping ? 'restart' : active?.exited ? 'exit' : undefined)
     this.runs.delete(s.id)
     const failure =
       run.failure ||
@@ -2254,11 +2443,13 @@ export class Runtime {
           ),
           scheduleReceipt: true,
         })
-      if (failure) {
+      if (resume && s.continuation) s.continuation.state = failure || run.denied ? 'blocked' : 'completed'
+      if (failure && !waiting) {
         if (s.checkpoint) s.outcome = turnOutcome(this.store.db, s.id, s.checkpoint)
         this.save(s.id, message('error', failure))
       }
-      delete s.checkpoint
+      if (waiting && point) point.waiting = waiting
+      else delete s.checkpoint
       if (failure || run.denied || this.closing)
         this.queue.pause(
           s.id,
@@ -2268,14 +2459,14 @@ export class Runtime {
       const usage = run.usage
       const result = run.stoppedByDenial
         ? 'denied'
-        : this.closing || run.controller.signal.aborted
+        : waiting || this.closing || run.controller.signal.aborted
           ? 'interrupted'
           : failure
             ? 'failed'
             : run.denied
               ? 'denied'
               : 'done'
-      this.store.ledger.finish(turnId, result, usage, run.timedOut ? 'idle' : undefined)
+      this.store.ledger.finish(job, result, usage, run.timedOut ? 'idle' : undefined)
       if (scheduleId) this.schedules.finish(scheduleId, turnId, result)
       state = result
       if (!development) this.channels?.dispatches.complete(s.id, result)
@@ -2291,10 +2482,14 @@ export class Runtime {
         ...s,
         usage: usage ?? (prior ? { cumulative: prior } : undefined),
         compaction: run.compaction,
-        thinking: false,
+        thinking: !!waiting,
         updated: Date.now(),
       })
     })
+    if (waiting && point) {
+      if (!this.closing) this.attemptResume(this.session(s.id), point)
+      return
+    }
     this.channels?.finishTurn(s.id, !failure && !run.denied && !this.closing)
     if (development) {
       const web = development.hooks.web
@@ -2376,7 +2571,10 @@ export class Runtime {
   async shutdown() {
     this.closing = true
     const stopped = this.schedules.close()
-    for (const run of this.runs.values()) run.turn.abort('本机服务停止，任务已中断')
+    for (const run of this.runs.values()) {
+      run.stopping = !run.turn.stopped
+      run.turn.abort('本机服务停止，任务已中断')
+    }
     await Promise.allSettled([...this.tasks, stopped])
     await this.pool.close()
   }

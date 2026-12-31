@@ -1542,6 +1542,34 @@ export default function RemoteThread({
                 </strong>
               </button>
             )}
+            {s.continuation && (
+              <div
+                className="topic-scope recovery-notice"
+                role="status"
+                data-continuation={s.continuation.state}
+              >
+                <span>
+                  <strong>
+                    {s.continuation.trigger === 'restart' ? tr('服务重启') : tr('执行器异常退出')}
+                  </strong>
+                  {' · '}
+                  {s.continuation.state === 'checking'
+                    ? tr('正在核对原生会话与工作区')
+                    : s.continuation.state === 'running'
+                      ? tr('已续接原任务，写操作需要重新审批')
+                      : s.continuation.state === 'completed'
+                        ? tr('已续接并完成原任务')
+                        : tr('自动续接已暂停，请核对现场')}
+                  {' · '}
+                  {tr('中断前已完成 {0} 步', s.continuation.completed)}
+                </span>
+                {s.continuation.state !== 'blocked' && (
+                  <button className="link" onClick={() => show('git')}>
+                    {tr('核对变更')}
+                  </button>
+                )}
+              </div>
+            )}
             {d.missingReply && !s.thinking && (
               <div className="topic-scope recovery-notice" role="status">
                 <span>{tr('上一条消息没有收到 Claude 的回复。会话已保留，未自动重发。')}</span>

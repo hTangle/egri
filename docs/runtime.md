@@ -16,6 +16,15 @@ Expand a turn’s execution steps to inspect individual tools. The heading stays
 
 If the service restarts or an executor exits before reporting the end of its background jobs, Egri records how many were still outstanding. It pauses the queue and shows a warning in the conversation. Check task details and the files before resuming. The service cannot confirm the final state of a disconnected external process.
 
+## Recovering an interrupted coding turn
+
+For a local web coding request, Egri can resume the same native conversation once after a service restart or an unexpected CLI exit. Recovery uses the original agent and configured model, consumes the normal development budget, and appears under the original request in the conversation and task center.
+
+- The owner’s original login must remain valid. The project, agent, native conversation, settings and permissions must still match. Egri checks that the previous process group is gone, reads the native transcript, inspects the workspace and checks available file snapshots and editor receipts.
+- A safe checkpoint ends with confirmed tool results. Egri sends a continuation instruction referring to the saved conversation. It does not resubmit the original request. The recovered run uses restricted permissions even if the initial request used Full Access. Previous approval decisions cannot authorize new operations. Repeated command and edit requests matching saved receipts are blocked.
+- Manual stops, denied or pending requests, active background jobs, incomplete tool results, conflicting changes and a second interruption require inspection. Check the execution steps and file changes before giving a new instruction. Verify any external effects separately, especially if a command may have reached another service. Egri cannot guarantee exactly-once effects in external systems.
+- Recovery applies to eligible text turns in local Claude Code, Codex and OpenCode sessions started from the owner's web workspace. It excludes plan and review modes, slash commands, attachments, imported sessions, synchronized channels, agent handoffs, schedules, remote devices and plugins. Turns started before this feature was installed have no recovery grant.
+
 ## Following a task
 
 With coding dispatch enabled for the personal assistant, the workspace owner can ask for a fix or feature in a private web consultation. For example, “Fix the rounding error in the shop project. Check that a ten percent discount on 20 gives 18.” Name one registered, accessible project with a unique directory name in the current message. The assistant decides whether the request clearly asks for implementation. Only the owner's original request is passed as the goal. The agent starts with default tool permissions. A busy project, missing access, or ambiguous target prevents automatic launch.

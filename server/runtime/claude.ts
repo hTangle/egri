@@ -155,6 +155,15 @@ export const claude: Factory = (prompt, ch) => {
       'stream-json',
       '--verbose',
       '--include-partial-messages',
+      ...(prompt.continuation
+        ? [
+            '--strict-mcp-config',
+            '--tools',
+            'Read,Glob,Grep,Edit,Write,Bash,AskUserQuestion',
+            '--settings',
+            JSON.stringify({ permissions: { ask: ['Bash', 'Write', 'Edit'] } }),
+          ]
+        : []),
       ...(prompt.deviceTask
         ? [
             '--setting-sources',

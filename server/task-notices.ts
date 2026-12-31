@@ -229,7 +229,7 @@ function project(hub: Hub, runtime: Runtime, user: Member, pushSince?: number) {
       `
     SELECT session,job,state,ended,reason,source FROM calls WHERE scope='dev'
     AND source IN ('网页开发','跨设备','飞书话题') AND ended IS NOT NULL
-    AND (ended>=? OR reason='compact')`,
+    AND (ended>=? OR reason IN ('compact','resume'))`,
     )
     .all(since)) {
     const target = String(call.session),
@@ -237,7 +237,8 @@ function project(hub: Hub, runtime: Runtime, user: Member, pushSince?: number) {
     const s = sessions.get(target)
     if (!s || linked.has(job)) continue
     if (pushSince !== undefined && (call.source === '飞书话题' || !eligible(target))) continue
-    const result = call.reason === 'compact' ? turnUsage(store, target, job) : call
+    const result =
+      call.reason === 'compact' || call.reason === 'resume' ? turnUsage(store, target, job) : call
     if (!result.ended || result.state === 'running' || s.runningTurn === job) continue
     const done = result.state === 'done'
     add(

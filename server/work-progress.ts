@@ -116,31 +116,30 @@ export function turnUsage(store: Store, target: string, turn: string) {
     .get(target, turn)
   // A successful compression alone is not completion. Only a continuation
   // belonging to this exact turn may supersede its original failure.
-  const recovery =
-    row?.reason === 'compact'
-      ? store.db
-          .prepare(
-            "SELECT state,ended,source,reason FROM calls WHERE session=? AND origin=? AND source IN ('压缩恢复','恢复续接') ORDER BY started DESC,rowid DESC LIMIT 1",
-          )
-          .get(target, turn)
-      : undefined
+  const resumed = row?.reason === 'compact' || row?.reason === 'resume'
+  const recovery = resumed
+    ? store.db
+        .prepare(
+          "SELECT state,ended,source,reason FROM calls WHERE session=? AND origin=? AND source IN ('压缩恢复','恢复续接') ORDER BY started DESC,rowid DESC LIMIT 1",
+        )
+        .get(target, turn)
+    : undefined
   const final =
     recovery && (recovery.source === '恢复续接' || recovery.state === 'running') ? recovery : row
-  const totals =
-    row?.reason !== 'compact'
-      ? {
-          tokens: row?.tokens,
-          input: row?.input,
-          output: row?.output,
-          cached: row?.cached,
-          missing: row?.tokens == null,
-        }
-      : store.db
-          .prepare(
-            `SELECT sum(input+output) tokens, count(*)-count(input+output) missing,
+  const totals = !resumed
+    ? {
+        tokens: row?.tokens,
+        input: row?.input,
+        output: row?.output,
+        cached: row?.cached,
+        missing: row?.tokens == null,
+      }
+    : store.db
+        .prepare(
+          `SELECT sum(input+output) tokens, count(*)-count(input+output) missing,
  sum(input) input,sum(output) output,CASE WHEN count(cached)=count(*) THEN sum(cached) END cached FROM calls WHERE session=? AND (job=? OR origin=?)`,
-          )
-          .get(target, turn, turn)
+        )
+        .get(target, turn, turn)
   return {
     state: String(final?.state ?? 'interrupted'),
     issue:

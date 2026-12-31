@@ -60,6 +60,9 @@ export function registerRuntime(
     ensure(user?.enabled, '登录已过期，请重新确认队列', 401)
     ensure(nativeOwner(user), '仅限本机管理员', 403)
   }
+  app.addHook('onReady', async () => {
+    runtime.resumeInterrupted()
+  })
   registerTerminals(app, runtime, allowed, guardFor)
   if (devices) {
     deviceRoutes(app, devices.directory, allowed)
@@ -79,7 +82,8 @@ export function registerRuntime(
   }
   app.post('/api/runtime', async (req) => {
     allowed(req)
-    const result = await runtime.request(req.body, guardFor(hash(req.cookies.egri_native ?? '')))
+    const ticket = hash(req.cookies.egri_native ?? '')
+    const result = await runtime.request(req.body, Object.assign(guardFor(ticket), { ticket }))
     if (devices && (req.body as { op: string }).op === 'index') {
       allowed(req)
       return { ...result, peers: { ...devices.directory.view(), port: devices.port } }

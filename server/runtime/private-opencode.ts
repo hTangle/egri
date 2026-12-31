@@ -54,7 +54,13 @@ const layers = z.array(
 
 // OpenCode v2 normalizes legacy bash rules to shell. A final ask rule alone
 // would also weaken project denies, so append the original restrictions last.
-export function privateOpenCodeConfig(data: unknown, model?: string, review = false, device = false) {
+export function privateOpenCodeConfig(
+  data: unknown,
+  model?: string,
+  review = false,
+  device = false,
+  continuation = false,
+) {
   if (device && (!deviceModelId || review || model !== gatewayProvider + '/' + deviceModelId))
     throw Error('unexpected device model')
   const gateway = model?.startsWith(gatewayProvider + '/')
@@ -63,6 +69,9 @@ export function privateOpenCodeConfig(data: unknown, model?: string, review = fa
     resource: '*',
     effect: 'ask',
   }))
+  // Keep the usual explicit denies last. Restored sessions also need a new
+  // decision for tools supplied by local plugins or custom agents.
+  if (continuation) permissions.unshift({ action: '*', resource: '*', effect: 'ask' })
   let confirmed = false
   for (const layer of layers.parse(data)) {
     if (layer.type !== 'document') continue
@@ -160,6 +169,7 @@ export async function privateOpenCodeEnv(
   signal: AbortSignal,
   review = false,
   device = false,
+  continuation = false,
 ) {
   // Inline settings do not appear in debug config and cannot be merged safely.
   if (env.OPENCODE_CONFIG_CONTENT) throw Error('inline config')
@@ -175,7 +185,7 @@ export async function privateOpenCodeEnv(
       maxBuffer: 4 * 1024 * 1024,
     },
   )
-  const content = privateOpenCodeConfig(JSON.parse(stdout), model, review, device)
+  const content = privateOpenCodeConfig(JSON.parse(stdout), model, review, device, continuation)
   const next = { ...env, OPENCODE_CONFIG_CONTENT: content }
   if (review) {
     const raw = await run(file, ['debug', 'config', '--standalone'], {

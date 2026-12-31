@@ -81,6 +81,7 @@ Choose the agent, model, reasoning effort, and permissions for each session. Ava
 
 ### Follow and guide a running task
 
+- **[Task recovery](docs/runtime.md#recovering-an-interrupted-coding-turn).** After a restart or CLI exit, Egri checks the workspace and can continue a local coding turn once. Pending approvals and uncertain results pause recovery.
 - **Live output.** Read responses as they stream in. Expand individual steps to see tool inputs, command output, elapsed time, and approval decisions.
 - **Background tasks.** The conversation’s right-hand details panel lists its native background jobs from Claude Code, Codex and OpenCode. Select a job to check its status and latest available output, including separate results for parallel child agents. Reading output does not call a model. Egri keeps the CLI alive after the main reply and pauses the inactivity timer while tracked work continues.
 - **Input history.** Press ↑ in an empty composer to recall the last message you sent in this conversation. Use ↑ and ↓ to browse earlier and later entries. Going past the newest entry clears the field. Edit the text before sending.
