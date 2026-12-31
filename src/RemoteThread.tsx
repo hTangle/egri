@@ -260,7 +260,9 @@ function Sidebar({
           <X size={17} />
         </button>
       </div>
-      {!!s.workNow?.jobs.length && <SessionJobs session={s.id} jobs={s.workNow.jobs} />}
+      {!!s.workNow?.jobs.length && (
+        <SessionJobs key={'jobs/' + s.id} session={s.id} jobs={s.workNow.jobs} />
+      )}
       {!!d.mergeRequests?.length && <SessionMRs key={s.id} links={d.mergeRequests} />}
       {todos.length > 0 && (
         <section>

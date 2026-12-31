@@ -121,7 +121,7 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .u-kpis article {
-  padding: clamp(12px, 1.4vw, 22px);
+  padding: clamp(12px, 1.2vw, 18px);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -142,10 +142,9 @@
   font-weight: 500;
 }
 .u-kpis strong {
-  font-size: clamp(21px, 2.3vw, 32px);
-  line-height: 1.3;
-  letter-spacing: -0.6px;
-  font-weight: 620;
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 600;
 }
 .u-kpis article:first-child strong {
   color: var(--brand);

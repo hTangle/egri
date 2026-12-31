@@ -35,6 +35,7 @@ hub.create(owner, { bot: bot.id, title: '整理版本发布清单' })
 const office = hub.create(owner, { bot: bot.id, title: '不展示的群消息' })
 store.sessions.put({ ...office, inbox: 'feishu' })
 const historyDirs: string[] = []
+const finishJobs: (() => void)[] = []
 const runtime = new Runtime(store, {
   ...localProjects(store, realpathSync('.'), state, [one, two, empty], true, async () => extra),
   files: { claude: 'fake', codex: 'fake' },
@@ -49,8 +50,33 @@ const runtime = new Runtime(store, {
       },
     },
   },
-  run: async () => {
-    throw Error('unexpected execution')
+  run: async (_, prompt, out, signal) => {
+    assert.equal(prompt.text, '后台任务布局检查')
+    out.native(crypto.randomUUID())
+    const titles = prompt.directory === two ? ['校验文档引用', '生成配置说明'] : ['检查组件布局']
+    const jobs = titles.map((title, i) => ({
+      id: crypto.randomUUID(),
+      title,
+      background: true,
+      kind: '子任务' as const,
+      since: Date.now(),
+      state: i ? ('pending' as const) : ('running' as const),
+      read: async () => ({
+        output: title + '的输出',
+        bytes: Buffer.byteLength(title + '的输出'),
+        truncated: false,
+      }),
+    }))
+    out.background!(jobs.length, jobs)
+    out.phase!('background')
+    return new Promise((resolve) => {
+      signal.addEventListener('abort', () => resolve('cancelled'), { once: true })
+      finishJobs.push(() => {
+        out.background!(0)
+        out.finish('reply', '检查完成')
+        resolve(undefined)
+      })
+    })
   },
 })
 const titles = [
@@ -315,12 +341,50 @@ try {
   await page.reload()
   await notes.hover()
   await btn('项目操作 · notes').waitFor()
+  for (const id of [ids[0], ids[8]]) {
+    await runtime.request({ op: 'send', id, text: '后台任务布局检查' })
+  }
+  await page.goto(url + '/#remote/' + ids[0])
+  await page.reload()
+  const jobs = page.locator('.overview [aria-label="后台任务"]')
+  const items = jobs.locator('button.running-item')
+  await items.nth(1).waitFor()
+  assert.equal(await items.count(), 2)
+  assert.match(await items.first().innerText(), /运行中/)
+  assert.match(await items.nth(1).innerText(), /等待中/)
+  assert.doesNotMatch(await list.innerText(), /后台任务|校验文档引用|检查组件布局/)
+  await shot('session-jobs')
+  await items.first().click()
+  await btn('查看最新输出').click()
+  await dialog.getByText('校验文档引用的输出', { exact: true }).waitFor()
+  await btn('关闭').click()
+  await row(titles[8]).click()
+  await jobs.getByText('检查组件布局').waitFor()
+  assert.equal(await items.count(), 1)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await jobs.waitFor({ state: 'hidden' })
+  await page.getByTitle('会话详情').click()
+  await items.first().waitFor()
+  assert.ok(await items.first().evaluate((n) => n.scrollWidth <= n.clientWidth + 1))
+  await shot('session-jobs-mobile')
+  await items.first().click()
+  await btn('查看最新输出').click()
+  await dialog.getByText('检查组件布局的输出', { exact: true }).waitFor()
+  await btn('关闭').click()
+  for (const finish of finishJobs) finish()
+  await jobs.waitFor({ state: 'detached' })
+  assert.equal(await links.count(), 5)
+  assert.equal(runtime.activeCounts().background, 0)
+  console.log(
+    'PASS background jobs only in selected session details, distinct outputs on desktop and mobile',
+  )
   assert.deepEqual(errors, [])
   console.log(
     '侧栏通过双栏导航、项目删除与恢复、项目与置顶拖动、批量折叠、最近筛选、平台来信隔离、新建、原生历史、快捷搜索、草稿、重命名、归档恢复、刷新和窄屏检查。',
   )
 } finally {
   await browser.close()
+  await runtime.shutdown()
   app.server.closeAllConnections()
   await app.close()
   store.db.close()

@@ -100,7 +100,7 @@ A direct conversation can continue in memory only when the selected history matc
 
 Group requests never inherit a used conversation. An empty standby is scoped to the bot, group, topic and sender. It accepts its first user message only after current access checks. Unused standbys expire under the same idle policy.
 
-The session sidebar shows native background jobs, separate from ordinary tool calls. Select a job to open its conversation. The details pane shows elapsed time and a safe tool caption when available. The task center also shows the live count. Only the owner can query aggregate activity.
+Open the conversation details on the right to see that session’s native background jobs, separate from ordinary tool calls. Each row shows elapsed time and a safe tool caption when available. Select a row to view its details and available output. The task center also shows the live count. Only the owner can query aggregate activity.
 
 Parallel child agents appear individually. A child that has not emitted public text yet can have an empty preview. Opening a preview never starts a model call. Egri keeps child replies separate from the main answer and records the available result on the corresponding execution step. Previews exclude reasoning and raw child prompts.
 

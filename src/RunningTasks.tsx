@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Activity, ChevronDown, ChevronRight, SquareTerminal, Workflow, Layers, Info } from 'lucide-react'
-import { remoteAgents, type TaskTail, type ActiveWork } from '../shared.ts'
+import { Activity, SquareTerminal, Workflow, Layers, Info } from 'lucide-react'
+import type { TaskTail, ActiveWork } from '../shared.ts'
 import { Dialog, useUI } from './ui.tsx'
 import { errorMessage, nativeRequest } from './remote.ts'
-import type { Entry } from './sessions.ts'
 
 function Elapsed({ ms }: { ms: number }) {
   const [seconds, tick] = useState(Math.floor(ms / 1000))
@@ -105,85 +104,6 @@ function TaskDetails({
   )
 }
 
-export function RunningTasks({
-  rows,
-  active,
-  pick,
-}: {
-  rows: Entry[]
-  active: string
-  pick: (row: Entry) => void
-}) {
-  const [folded, fold] = useState(false)
-  const [selected, select] = useState<string>()
-  // The native task inventory already represents the agent's live set. A
-  // thinking turn, an approval, and ordinary foreground steps are not jobs.
-  const items = rows.flatMap((row) =>
-    row.archived
-      ? []
-      : (row.workNow?.jobs ?? []).filter((job) => job.background).map((job) => ({ row, job })),
-  )
-  if (!items.length) return null
-  items.sort((a, b) => b.job.elapsedMs - a.job.elapsedMs)
-  const current = items.find((item) => item.job.id === selected)
-  return (
-    <section className="side-running" aria-label="后台任务">
-      <button className="running-heading" onClick={() => fold(!folded)} aria-expanded={!folded}>
-        {folded ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-        后台任务 <span>{items.length}</span>
-      </button>
-      {!folded && (
-        <div className="running-list">
-          {items.map(({ row, job }) => {
-            const title = job.title || typeName(job)
-            const agent = row.agent && (row.pluginName || remoteAgents[row.agent])
-            const context = [agent, row.title].filter(Boolean).join(' · ')
-            return (
-              <div key={row.key + '/' + job.id} className="job-line">
-                <button
-                  className="running-item"
-                  title={title + ' · ' + context}
-                  aria-current={row.key === active ? 'true' : undefined}
-                  onClick={() => pick(row)}
-                >
-                  <JobIcon job={job} />
-                  <span>
-                    <strong>{title}</strong>
-                    <small>{context}</small>
-                    <span className="job-status">
-                      <small>
-                        {job.kind} · {stateName(job)}
-                      </small>
-                      <Elapsed ms={job.elapsedMs} />
-                    </span>
-                  </span>
-                </button>
-                <button
-                  className="icon"
-                  aria-label={'查看任务详情 · ' + title}
-                  title="查看任务详情"
-                  onClick={() => select(job.id)}
-                >
-                  <Info size={15} />
-                </button>
-              </div>
-            )
-          })}
-        </div>
-      )}
-      {current && (
-        <TaskDetails
-          key={current.job.id}
-          job={current.job}
-          session={current.row.id}
-          parent={current.row.workNow?.jobs.find((j) => j.id === current.job.parent)}
-          close={() => select(undefined)}
-        />
-      )}
-    </section>
-  )
-}
-
 export function SessionJobs({ session, jobs }: { session: string; jobs: ActiveWork[] }) {
   const [selected, select] = useState<string>()
   const current = jobs.find((j) => j.id === selected && j.background)
@@ -207,6 +127,8 @@ export function SessionJobs({ session, jobs }: { session: string; jobs: ActiveWo
                   <Tag
                     key={job.id}
                     className="running-item"
+                    aria-haspopup={background ? 'dialog' : undefined}
+                    title={background ? '查看任务详情' : undefined}
                     onClick={background ? () => select(job.id) : undefined}
                   >
                     <JobIcon job={job} />
@@ -218,7 +140,10 @@ export function SessionJobs({ session, jobs }: { session: string; jobs: ActiveWo
                       {parent && <small>上级任务 · {parent.title || typeName(parent)}</small>}
                       {progress(job) && <small>{progress(job)}</small>}
                     </span>
-                    <Elapsed ms={job.elapsedMs} />
+                    <span className="job-meta">
+                      <Elapsed ms={job.elapsedMs} />
+                      {background && <Info size={14} aria-hidden="true" />}
+                    </span>
                   </Tag>
                 )
               })}

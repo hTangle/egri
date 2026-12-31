@@ -82,15 +82,29 @@ try {
   assert.equal((await p.locator('.u-heat-grid button').count()) >= 365, true)
   assert.equal(await p.locator('.u-hit button').count(), 24)
   assert.equal(await p.locator('.u-details tbody tr').count(), 2)
-  const fits = async () =>
+  const fits = async () => {
+    const numbers = await p.locator('.u-kpis strong').evaluateAll((nodes) =>
+      nodes.map((n) => {
+        const style = getComputedStyle(n)
+        return [
+          style.fontFamily === getComputedStyle(document.body).fontFamily,
+          style.fontSize,
+          style.fontWeight,
+        ]
+      }),
+    )
+    assert.deepEqual(numbers, Array(5).fill([true, '18px', '600']))
     assert.deepEqual(
       await p
-        .locator('.usage-page,.u-wrap,.usage-page .scroll,.u-header,.u-tools,.u-kpis,.u-charts')
+        .locator(
+          '.usage-page,.u-wrap,.usage-page .scroll,.u-header,.u-tools,.u-kpis,.u-kpis article,.u-charts',
+        )
         .evaluateAll((nodes) =>
           nodes.filter((n) => n.scrollWidth > n.clientWidth + 2).map((n) => n.className),
         ),
       [],
     )
+  }
   await fits()
   await p.mouse.move(10, 15)
   if (process.env.EGRI_UI_PREVIEW)

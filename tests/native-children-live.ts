@@ -164,11 +164,12 @@ try {
       assert.equal(active.length, 2)
       assert.ok(active.every((j) => j.kind === '子任务' && j.readable && j.state === 'running'))
       assert.equal(new Set(active.map((j) => j.id)).size, 2)
-      const buttons = page.locator('.side-running .job-line button[aria-label^="查看任务详情"]')
+      const buttons = page.locator('.overview [aria-label="后台任务"] button.running-item')
       await buttons.nth(1).waitFor()
       await page.reload()
       await buttons.nth(1).waitFor()
       assert.equal(await buttons.count(), 2)
+      assert.equal(await page.locator('.inbox [aria-label="后台任务"]').count(), 0)
       const seen = new Set<string>()
       const before = calls
       async function read(index: number) {
