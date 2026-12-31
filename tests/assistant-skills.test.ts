@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
-import { assistantReads } from '../server/assistant-reads.ts'
+import { assistantReads, readInstructionsFor } from '../server/assistant-reads.ts'
 import { assistantEnv, stageSkills } from '../server/assistant-skills.ts'
 import { installActions, skillPermission } from '../server/assistant-skill-control.ts'
 import { command } from '../server/runner.ts'
@@ -121,8 +121,12 @@ test('技能脚本会读取原目录，拒绝写入，定时任务仅通过已�
     home,
     skills,
   )
+  let scheduleCalls = 0
   const actions = await installActions(reads, {
-    call: (args) => ({ text: JSON.stringify(args) }),
+    call: (args) => {
+      scheduleCalls++
+      return { text: JSON.stringify(args) }
+    },
     receipt: () => undefined,
   })
   const grant = async (r: unknown) => {
@@ -130,7 +134,15 @@ test('技能脚本会读取原目录，拒绝写入，定时任务仅通过已�
     assert.ok('updatedInput' in reply)
     return reply.updatedInput.args
   }
+  const catalog = readFileSync(join(skills.directory, 'skills/egri_schedule/SKILL.md'), 'utf8')
+  assert.doesNotMatch(catalog, /"properties"|\$schema/)
+  assert.match(catalog, /help/)
+  const details = await grant(call('egri_schedule', 'help'))
+  assert.match(details, /"properties"/)
+  assert.match(details, /"extraTimes"/)
+  assert.equal(scheduleCalls, 0)
   assert.equal(await grant(call('egri_schedule', '{"action":"list"}')), '{"action":"list"}')
+  assert.equal(scheduleCalls, 1)
   if (
     process.platform === 'darwin' ||
     (process.platform === 'linux' &&
@@ -238,6 +250,16 @@ test('分项关闭工具时不发布技能、目录或被禁用的调用入口',
       mode === 'bash' ? ['readonly_bash'] : mode === 'environment' ? ['environment_status'] : [],
     )
     assert.equal(reads.allowSchedules, false)
+    assert.equal((await skillPermission(reads, actions, call('egri_schedule', 'help'))).behavior, 'deny')
+    const help = await skillPermission(reads, actions, call('environment_status', 'help'))
+    if (mode === 'environment') {
+      assert.match(readInstructionsFor(permissions, access.question), /local:environment_status/)
+      assert.doesNotMatch(readInstructionsFor(permissions, 'check a report'), /local:environment_status/)
+      assert.ok('updatedInput' in help)
+      assert.match(help.updatedInput.args, /"selector"/)
+      assert.match(help.updatedInput.args, /"view"/)
+      assert.ok(!help.updatedInput.args.includes('00112233445566778899aabb'))
+    } else assert.equal(help.behavior, 'deny')
     assert.equal(
       (await skillPermission(reads, actions, call('report'))).behavior,
       mode === 'skills' ? 'allow' : 'deny',

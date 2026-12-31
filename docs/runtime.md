@@ -32,6 +32,10 @@ Native coding sessions, scheduled coding tasks and reviews have no fixed maximum
 
 ## Assistant permissions
 
+Egri lists the personal assistant’s permitted actions with short argument hints. Task dispatch uses the project and agent choices in the current request. For schedules and environment queries, the assistant can pass `help` as the action’s arguments to read its full schema without running the action. This can take another tool turn. Normal calls go directly to the existing validators. Detailed environment guidance requires a unique environment ID in the current message.
+
+Claude Code manages its own tool definitions and loads skill bodies when invoked. Egri does not intercept provider traffic. Token totals include cached input across model requests. Compare the assistant and development stages separately when the number of tool calls or verification stages changes.
+
 Open the personal assistant’s capabilities and permissions panel to check effective tool availability. The owner can configure read-only shell access, local skills, scheduling, dispatch and context limits. Shell access requires a working isolation backend. A local skill can describe an action even when execution is unavailable. The environment tool also requires an [operator plugin](integrations.md) and an explicit environment identifier in the current request.
 
 Source searches use approved commits. If an explicitly requested branch cannot be verified, Egri asks you to check the selection. Searches can follow exact HTTP paths and symbols across authorized repositories. A bounded in-memory index stores file metadata for up to 32 repositories and 60,000 files in total. Small updates use Git tree differences. Large changes and missing base commits rebuild the index. Each search reapplies exclusions and reads source from the selected commit.

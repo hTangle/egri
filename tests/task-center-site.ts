@@ -17,6 +17,7 @@ import { personalAssistant } from '../server/assistant.ts'
 import { Runtime } from '../server/runtime/manager.ts'
 import { FeishuOutbox } from '../server/feishu-outbox.ts'
 import { appFor } from '../server/app.ts'
+import { settlementFixture } from './settlement-fixture.ts'
 import { deviceModel } from './device-model.ts'
 import assert from 'node:assert/strict'
 
@@ -30,11 +31,14 @@ let gateway: Awaited<ReturnType<typeof deviceModel>> | undefined
 const store = new Store(':memory:', token)
 try {
   mkdirSync(dir)
-  writeFileSync(join(dir, 'rate.json'), '{"rate":8}\n')
+  const complex = process.argv.includes('--complex')
+  if (complex) assert.ok(live && automatic)
+  const verify = complex ? settlementFixture(dir) : undefined
+  if (!complex) writeFileSync(join(dir, 'rate.json'), '{"rate":8}\n')
   const checker = 'import json\nassert json.load(open("rate.json"))["rate"] == 0.08\nprint("RATE-OK")\n'
-  writeFileSync(join(dir, 'check.py'), checker)
+  if (!complex) writeFileSync(join(dir, 'check.py'), checker)
   if (live) {
-    gateway = await deviceModel(root, 'claude', 16, 75000)
+    gateway = await deviceModel(root, 'claude', complex ? 24 : 16, 75000)
     symlinkSync(gateway.cli, join(root, 'claude'))
     process.env.PATH = root + ':/usr/bin:/bin'
     process.env.HOME = join(root, 'isolated')
@@ -66,7 +70,10 @@ try {
     skills: [],
     prompt: '',
   })
-  const s = hub.create(store.accounts.get('admin')!, { bot: bot.id, title: '税率咨询' })
+  const s = hub.create(store.accounts.get('admin')!, {
+    bot: bot.id,
+    title: complex ? '结算报表' : '税率咨询',
+  })
   const another = hub.create(store.accounts.get('admin')!, { bot: bot.id, title: '继续跟进' })
   const runtime = new Runtime(store, {
     roots: [dir],
@@ -140,8 +147,13 @@ try {
     })
     process.stdin.pause()
     if (done) {
-      assert.equal(JSON.parse(readFileSync(join(dir, 'rate.json'), 'utf8')).rate, 0.08)
-      assert.equal(readFileSync(join(dir, 'check.py'), 'utf8'), checker)
+      if (verify) {
+        verify()
+        gateway!.assertPolicyLoadedOnDemand()
+      } else {
+        assert.equal(JSON.parse(readFileSync(join(dir, 'rate.json'), 'utf8')).rate, 0.08)
+        assert.equal(readFileSync(join(dir, 'check.py'), 'utf8'), checker)
+      }
       assert.equal(store.work.all().length, 1)
       const work = store.work.all()[0]
       assert.ok(work.closed && work.verification === 'passed' && work.reply)
@@ -166,6 +178,7 @@ try {
             "SELECT json_extract(json,'$.step.name') as name,json_extract(json,'$.step.status') as status FROM runtime_messages WHERE session=? AND json_extract(json,'$.step.name') is not null ORDER BY seq",
           )
           .all(work.target)
+        if (complex) assert.ok(steps.some((s) => s.name === 'Skill' && s.status === 'completed'))
         console.log('Verified steps', steps.map((s) => s.name + ':' + s.status).join(' '))
       }
       console.log(

@@ -26,6 +26,7 @@ export async function deviceModel(dir: string, agent: DeviceAgent, maxCalls = 14
   const token = secret()
   let calls = 0,
     invalid = 0
+  let firstPolicyCall: number | undefined
   const gateway = createServer(async (req, res) => {
     try {
       if (
@@ -49,6 +50,9 @@ export async function deviceModel(dir: string, agent: DeviceAgent, maxCalls = 14
         res.writeHead(429).end()
         return
       }
+      const n = calls
+      if (body.includes('SETTLE-POLICY-V1')) firstPolicyCall ??= n
+      const start = Date.now()
       const r = await fetch(base + (agent === 'claude' ? req.url : endpoint), {
         method: 'POST',
         headers: {
@@ -61,10 +65,25 @@ export async function deviceModel(dir: string, agent: DeviceAgent, maxCalls = 14
         redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs),
       })
-      console.log(agent, 'model call', calls, endpoint, 'stream', !!request.stream, 'status', r.status)
       res.writeHead(r.status, { 'content-type': r.headers.get('content-type') || 'application/json' })
       if (r.body) for await (const b of r.body) res.write(b)
       res.end()
+      console.log(
+        agent,
+        'model call',
+        n,
+        endpoint,
+        'stream',
+        !!request.stream,
+        'status',
+        r.status,
+        'ms',
+        Date.now() - start,
+        'schema',
+        JSON.stringify(request.tools ?? []).length,
+        'policy',
+        body.includes('SETTLE-POLICY-V1'),
+      )
     } catch {
       res.destroy()
     }
@@ -119,6 +138,10 @@ export async function deviceModel(dir: string, agent: DeviceAgent, maxCalls = 14
       cli,
       endpoint: 'http://127.0.0.1:' + address.port + prefix,
       testToken: token,
+      assertPolicyLoadedOnDemand() {
+        // First request dispatches, second initializes the development agent.
+        assert.ok(firstPolicyCall && firstPolicyCall > 2)
+      },
       assertUsed(expected?: number) {
         assert.ok(calls > 0 && calls <= maxCalls && invalid === 0, '真实任务必须经过限定模型的隔离网关')
         if (expected !== undefined) assert.equal(calls, expected)

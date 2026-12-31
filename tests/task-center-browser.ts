@@ -8,7 +8,9 @@ import assert from 'node:assert/strict'
 import type { TaskRow } from '../server/task-center.ts'
 
 const automatic = process.argv.includes('--automatic')
+const complex = process.argv.includes('--complex')
 const remote = process.env.EGRI_TASK_HOST
+if (complex) assert.ok(automatic && remote, 'Complex fixture requires an isolated live task site')
 const dir = process.env.EGRI_TASK_STAGE
 const port = Number(process.env.EGRI_TEST_PORT || 0)
 if (remote) {
@@ -41,7 +43,8 @@ const child = remote
         ' && PATH="$HOME/.nvm/versions/node/v24.23.0/bin:$HOME/.local/bin:/usr/bin:/bin" EGRI_TEST_PORT=' +
         port +
         ' EGRI_R15_LIVE=deepseek-1214 node tests/task-center-site.ts --live' +
-        (automatic ? ' --automatic' : ''),
+        (automatic ? ' --automatic' : '') +
+        (complex ? ' --complex' : ''),
     ])
   : spawn(process.execPath, ['tests/task-center-site.ts', ...(automatic ? ['--automatic'] : [])])
 const closed = once(child, 'close')
@@ -85,8 +88,11 @@ try {
   await btn('登录').click()
   if (automatic) {
     assert.ok(directory)
+    const start = Date.now()
     await send(
-      '请帮我修复 example 项目的税率配置，8% 被算成了 800%。只改 rate.json，把 rate 修正为小数 0.08。改完用 python3 check.py 验证，告诉我结果。',
+      complex
+        ? '请帮我在 example 项目实现 SQLite 商户结算报表。请先调用 settlement-policy 技能获取业务规则。修改 detail.sql 输出 id,merchant,currency,net,fee,payout，再新建 summary.sql 从 detail 视图按商户币种汇总，输出 merchant,currency,n,net,fee,payout。每个文件只写一条 SELECT，可用 CTE。表结构在 verify 里，只修改这两个 SQL 文件。验证脚本已有执行权限，终端只运行原样的 ./verify 验证，告诉我测试结果。'
+        : '请帮我修复 example 项目的税率配置，8% 被算成了 800%。只改 rate.json，把 rate 修正为小数 0.08。改完用 python3 check.py 验证，告诉我结果。',
     )
     const end = Date.now() + 155000
     let approved = 0,
@@ -106,19 +112,37 @@ try {
         const raw = (await card.locator('.command-block pre').innerText()).trim()
         const args = raw.startsWith('{') ? JSON.parse(raw) : { command: raw }
         assert.ok(
-          ++approved <= 3 &&
-            ((tool === 'Bash' &&
-              args.command === 'python3 check.py' &&
-              Object.keys(args).every((k) => ['command', 'description', 'timeout'].includes(k))) ||
-              ([directory + '/rate.json', 'rate.json'].includes(args.file_path) &&
-                ((tool === 'Edit' && args.new_string.includes('0.08') && args.new_string.length < 64) ||
-                  (tool === 'Write' &&
-                    Object.keys(args).every((k) => ['file_path', 'content'].includes(k)) &&
-                    /^\s*\{\s*"rate"\s*:\s*0\.08\s*\}\s*$/.test(args.content))))),
+          complex
+            ? ++approved <= 8 &&
+                ((tool === 'Skill' && args.skill === 'settlement-policy' && !args.args) ||
+                  (tool === 'Bash' &&
+                    args.command === './verify' &&
+                    Object.keys(args).every((k) => ['command', 'description', 'timeout'].includes(k))) ||
+                  (['Edit', 'Write'].includes(tool) &&
+                    ['detail.sql', 'summary.sql'].some(
+                      (file) => args.file_path === file || args.file_path === directory + '/' + file,
+                    )))
+            : ++approved <= 3 &&
+                ((tool === 'Bash' &&
+                  args.command === 'python3 check.py' &&
+                  Object.keys(args).every((k) => ['command', 'description', 'timeout'].includes(k))) ||
+                  ([directory + '/rate.json', 'rate.json'].includes(args.file_path) &&
+                    ((tool === 'Edit' && args.new_string.includes('0.08') && args.new_string.length < 64) ||
+                      (tool === 'Write' &&
+                        Object.keys(args).every((k) => ['file_path', 'content'].includes(k)) &&
+                        /^\s*\{\s*"rate"\s*:\s*0\.08\s*\}\s*$/.test(args.content))))),
           'unrecognized permission ' + tool,
         )
         await btn('允许一次').click()
-        await card.waitFor({ state: 'hidden', timeout: 5000 })
+        // Parallel file edits can replace the approval without hiding the card.
+        await page.waitForFunction(
+          (before) => {
+            const el = document.querySelector('.review-card .command-block pre')
+            return !el || (el as HTMLElement).innerText.trim() !== before
+          },
+          raw,
+          { timeout: 5000 },
+        )
       }
       if (w?.phase === 'blocked' || Date.now() > end || (!w && Date.now() > end - 110000)) {
         console.log('Automatic stopped', w?.phase, w?.issue)
@@ -130,8 +154,9 @@ try {
     await page.reload()
     await page.locator('.task-response').waitFor()
     const response = await page.locator('.task-response').innerText()
-    assert.match(response, /8%|0\.08|RATE-OK/)
+    assert.match(response, complex ? /SETTLE-OK|验证通过|测试通过|结算/ : /8%|0\.08|RATE-OK/)
     assert.doesNotMatch(response, /egri-check|egriTask|\/tmp\//)
+    console.log('Verified browser elapsed ms', Date.now() - start)
     if (remote) assert.ok(approved)
     else {
       await page.locator('.task-followup article > button').first().click()
