@@ -411,7 +411,7 @@ for (const memory of [false, true]) {
         const message = memory ? data : data.at(-1)
         assert.equal(memory ? message.question : message.content, '请跟进任务')
         if (memory) {
-          assert.deepEqual(message.tasks, [{ ref: 1, title, readOnly: false }])
+          assert.deepEqual(message.tasks, [{ ref: 1, title }])
           assert.deepEqual(message.pausedRefs, index ? [1] : [])
           assert.deepEqual(message.doneRefs, [])
         } else {

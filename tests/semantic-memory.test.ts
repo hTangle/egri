@@ -1069,7 +1069,15 @@ test('首项暂停时保留完整的待办目录和历史前缀', () => {
   const parsed = JSON.parse(after)
   assert.deepEqual(parsed.doneRefs, [2])
   assert.deepEqual(parsed.pausedRefs, [1])
+  assert.deepEqual(parsed.tasks[0], { ref: 1, title: '单据核对' })
   assert.deepEqual(parsed.tasks[1], { ref: 2, title: '归档', readOnly: true })
+  assert.equal(tracked[0].readOnly, false)
+  const changed = memoryPrompt(
+    { ...input, records: [{ id: 'a', kind: 'project', source: 'manual', text: '新资料', updated: 1 }] },
+    { history, tracked },
+  )
+  assert.ok(changed.startsWith(before.slice(0, before.indexOf('"records"'))))
+  assert.equal(JSON.parse(changed).records[0].text, '新资料')
   const plain = JSON.parse(memoryPrompt(input, { history, tasks: [{ title: '归档', done: true }] }))
   assert.deepEqual(plain.tasks, [{ title: '归档', done: true }])
   assert.equal(plain.pausedRefs, undefined)

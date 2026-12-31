@@ -38,6 +38,10 @@ The personal assistant sends each task title once, separate from instructions an
 
 References are valid only for the current request. Egri answers status queries from live task records and checks permissions again before applying a change. Pausing follow-up does not interrupt a running job.
 
+While the owner is watching an active assistant conversation, the workspace uses the existing task event stream to refresh its view. Concurrent notifications share a pending refresh. Periodic checks still work when the stream is unavailable. This does not start a new model request.
+
+Memory recall and input caching measure different things. The memory trace shows which saved records were selected and used. The cache counter reports input tokens reused by the provider. A shorter task list can reduce both the number of tokens sent and the number reused. Compare uncached input and total tokens as well as the percentage.
+
 Claude Code manages its own tool definitions and loads skill bodies when invoked. Egri does not intercept provider traffic. Token totals include cached input across model requests. Compare the assistant and development stages separately when the number of tool calls or verification stages changes. Cache hit rate is total cache reads divided by input tokens for requests that reported cache reads. A shorter run can have a lower rate if it skips a heavily cached follow-up. Compare uncached input (input minus cache reads), output and elapsed time as well.
 
 Open the personal assistant’s capabilities and permissions panel to check effective tool availability. The owner can configure read-only shell access, local skills, scheduling, dispatch and context limits. Shell access requires a working isolation backend. A local skill can describe an action even when execution is unavailable. The environment tool also requires an [operator plugin](integrations.md) and an explicit environment identifier in the current request.

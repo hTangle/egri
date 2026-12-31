@@ -7,6 +7,7 @@ import { Eye, EyeOff } from 'lucide-react'
 import { Inbox } from './Inbox.tsx'
 import { Navigation, Reveal, canNavigate } from './Navigation.tsx'
 import { useRemoteIndex } from './remote.ts'
+import { useTaskEvents } from './task-events.ts'
 import { fileRoute } from './project-links.ts'
 import type { Snapshot } from '../shared.ts'
 import { PanelBoundary, lazyPanel } from './PanelBoundary.tsx'
@@ -119,7 +120,17 @@ function Workspace() {
     clearTimeout(timeout.current)
     timeout.current = window.setTimeout(() => show(''), 3000)
   }
-  const refresh = useCallback(async (force = false) => {
+  const reading = useRef(false)
+  const dirty = useRef(false)
+  const refresh = useCallback(async function readState(force = false): Promise<void> {
+    // An event can arrive after the server took its snapshot. Replay one
+    // incremental read, without superseding a login or a session switch.
+    if (!force && reading.current) {
+      dirty.current = true
+      return
+    }
+    reading.current = true
+    dirty.current = false
     const ticket = ++generation.current
     try {
       const { data: state, build } = await request(
@@ -178,8 +189,18 @@ function Workspace() {
         remoteSelect('')
         setPage('chat')
       } else setOffline(true)
+    } finally {
+      if (ticket === generation.current) {
+        reading.current = false
+        if (dirty.current && navigator.onLine && !document.hidden && owner.current) void readState()
+      }
     }
   }, [])
+  useTaskEvents(() => {
+    if (page !== 'chat' || remoteId || login || document.hidden || !navigator.onLine) return
+    const active = data?.sessions.find((s) => s.id === selected.current)
+    if (active?.bot && active.status === 'running') void refresh()
+  })
   useEffect(() => {
     if (remoteId === 'auto' && remote.index) {
       const latest = remote.index.sessions.filter((s) => !s.archived).sort((a, b) => b.updated - a.updated)
@@ -193,12 +214,14 @@ function Workspace() {
     let stopped = false
     let timer: number
     async function poll() {
-      if (navigator.onLine && !document.hidden && !login) await refresh()
+      if (!reading.current && navigator.onLine && !document.hidden && !login) await refresh()
       if (!stopped) timer = window.setTimeout(poll, 1300)
     }
     timer = window.setTimeout(poll, 1400)
     function lost() {
       generation.current++
+      reading.current = false
+      dirty.current = false
       setOffline(true)
     }
     window.addEventListener('offline', lost)

@@ -7,9 +7,12 @@ const f = await topicFixture()
 const jobs: string[] = []
 f.hub.personalMemory = true
 let decision: unknown = { action: 'keep', used: [1] }
+let releaseAnswer!: () => void
+const firstAnswer = new Promise<void>((resolve) => (releaseAnswer = resolve))
 let usage: import('../shared.ts').TurnUsage = { input: 800, output: 12, cacheRead: 640, cacheWrite: 0 }
 f.hub.personal = async (job) => {
   jobs.push(job.prompt)
+  if (jobs.length === 1) await firstAnswer
   if (job.prompt.includes('分一下类')) return { answer: '{"egriPrivacy":"activity"}', usage }
   return { answer: decision ? JSON.stringify({ answer: '验证回复', memory: decision }) : 'invalid', usage }
 }
@@ -40,6 +43,7 @@ try {
     await page.locator('.composer textarea').fill(text)
     await button('发送').click()
   }
+  await page.clock.install()
   await page.goto(url)
   await page.getByLabel('个人访问密钥').fill(f.token)
   await button('登录').click()
@@ -72,7 +76,15 @@ try {
   await close()
   await page.setViewportSize({ width: 1280, height: 800 })
   await button('工作台试用').click()
+  // No polling tick can fire while the clock is paused. Only the running
+  // consultation's completion event can reveal the held answer.
+  await page.locator('.composer textarea').waitFor()
+  await page.clock.pauseAt(new Date(Date.now() + 2000))
   await send('你还记得事实 QA_TEST 吗')
+  await page.locator('.pending').getByRole('status').waitFor()
+  releaseAnswer()
+  await page.locator('.answer').getByText('验证回复', { exact: true }).waitFor()
+  await page.clock.resume()
   await page.getByText('输入 800 · 输出 12 · 缓存命中 80%').click()
   await page.getByText(/缓存读取 640 · 缓存写入 0/).waitFor()
   await button('参考了 1 条记忆').click()
@@ -262,6 +274,7 @@ try {
     '浏览器已验证人格、窄屏、记忆合并和撤销、关系与可见范围、经验转私聊技能、逐条采纳和保留原文、千条以上的分页检索、召回来源和管理员活动报告。未连接真实飞书。',
   )
 } finally {
+  releaseAnswer()
   await browser.close()
   await f.close()
 }

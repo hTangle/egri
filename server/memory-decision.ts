@@ -52,8 +52,10 @@ export function memoryPrompt(
   const tracked = conversation?.tracked
   // Keep titles and their grants together. Changing even the first task's
   // status must not invalidate the prefix shared by all the other tasks.
+  // Only recalled tasks need the explicit read-only marker. Authorization
+  // still uses the original server-side entries, never this projection.
   const tasks = tracked
-    ? tracked.map(({ ref, title, readOnly }) => ({ ref, title, readOnly }))
+    ? tracked.map(({ ref, title, readOnly }) => ({ ref, title, readOnly: readOnly || undefined }))
     : conversation?.tasks
   return JSON.stringify({
     manual,
