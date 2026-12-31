@@ -74,10 +74,21 @@ export function workProgress(store: Store, w: Work) {
   }
 }
 
+// Only link the exact originating owner question. Never infer a dispatch from timing.
+export function dispatchUsage(store: Store, w: Work) {
+  if (!w.automatic || !w.answer || !w.source || w.group) return
+  const call = store.db
+    .prepare(
+      "SELECT job FROM calls WHERE session=? AND origin=? AND scope=? AND source='网页咨询' ORDER BY rowid DESC LIMIT 1",
+    )
+    .get(w.source, w.answer, w.bot)
+  if (typeof call?.job === 'string') return turnUsage(store, w.source, call.job)
+}
+
 export function turnUsage(store: Store, target: string, turn: string) {
   const row = store.db
     .prepare(
-      `SELECT state,started,ended,reason,input+output tokens,cached FROM calls WHERE session=? AND job=?`,
+      `SELECT state,started,ended,reason,input,output,input+output tokens,cached FROM calls WHERE session=? AND job=?`,
     )
     .get(target, turn)
   // A successful compression alone is not completion. Only a continuation
@@ -94,11 +105,17 @@ export function turnUsage(store: Store, target: string, turn: string) {
     recovery && (recovery.source === '恢复续接' || recovery.state === 'running') ? recovery : row
   const totals =
     row?.reason !== 'compact'
-      ? { tokens: row?.tokens, cached: row?.cached, missing: row?.tokens == null }
+      ? {
+          tokens: row?.tokens,
+          input: row?.input,
+          output: row?.output,
+          cached: row?.cached,
+          missing: row?.tokens == null,
+        }
       : store.db
           .prepare(
             `SELECT sum(input+output) tokens, count(*)-count(input+output) missing,
- sum(cached) cached FROM calls WHERE session=? AND (job=? OR origin=?)`,
+ sum(input) input,sum(output) output,CASE WHEN count(cached)=count(*) THEN sum(cached) END cached FROM calls WHERE session=? AND (job=? OR origin=?)`,
           )
           .get(target, turn, turn)
   return {
@@ -116,6 +133,8 @@ export function turnUsage(store: Store, target: string, turn: string) {
     started: row ? Number(row.started) : undefined,
     ended: final?.ended ? Number(final.ended) : undefined,
     tokens: totals?.tokens == null ? undefined : Number(totals.tokens),
+    input: totals?.missing || totals?.input == null ? undefined : Number(totals.input),
+    output: totals?.missing || totals?.output == null ? undefined : Number(totals.output),
     partial: !!totals?.missing,
     cached: totals?.cached == null ? undefined : Number(totals.cached),
   }

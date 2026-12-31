@@ -210,6 +210,9 @@ test('压缩和恢复续接与原开发轮次合计，只压缩成功不能视�
   const p = workProgress(store, w)
   assert.equal(p.phase, 'verify')
   assert.equal(p.rounds[0].tokens, 56)
+  assert.equal(p.rounds[0].input, 48)
+  assert.equal(p.rounds[0].output, 8)
+  assert.equal(p.rounds[0].cached, undefined)
 })
 test('定时任务跟随已有管理入口暂停和取消，读取列表没有模型调用', async (t) => {
   const { store, target, runtime, get, close } = fixture()

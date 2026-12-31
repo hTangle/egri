@@ -194,7 +194,12 @@ export function webDevelopment(hub: Hub, initial: Conversation) {
           )
             return
           const now = Date.now()
-          if (!decision.passed || row.stage !== 'verify' || !trusted(source) || !available(store, row)) {
+          if (
+            !decision.passed ||
+            (row.stage !== 'verify' && !decision.verifiedInDevelopment) ||
+            !trusted(source) ||
+            !available(store, row)
+          ) {
             store.work.put({
               ...row,
               revision: key(),

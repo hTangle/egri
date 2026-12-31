@@ -1,10 +1,35 @@
 import { useState } from 'react'
 import { useUI } from './ui.tsx'
-import { stageNames, phaseLabels, type workProgress } from '../server/work-progress.ts'
+import { stageNames, phaseLabels, type workProgress, type turnUsage } from '../server/work-progress.ts'
 import type { Work } from '../server/work.ts'
+
+type Meter = ReturnType<typeof turnUsage>
+function Usage({ row }: { row: Meter }) {
+  const { input, output, cached, tokens, partial } = row
+  if (tokens == null) return <>用量未上报</>
+  const hit =
+    input && cached != null && cached <= input ? ((100 * cached) / input).toFixed(2) + '%' : undefined
+  return (
+    <>
+      {tokens.toLocaleString()} tokens{partial ? '（部分）' : ''}
+      {input != null && output != null && (
+        <span style={{ display: 'block' }}>
+          输入 {input.toLocaleString()} · 输出 {output.toLocaleString()}
+          {hit && cached != null && (
+            <>
+              {' '}
+              · 缓存命中 {cached.toLocaleString()}（{hit}）
+            </>
+          )}
+        </span>
+      )}
+    </>
+  )
+}
 
 export type Progress = ReturnType<typeof workProgress> & {
   stage: 'develop' | 'verify'
+  dispatchUsage?: Meter
   verification?: Work['verification']
   previous?: (NonNullable<Work['previous']>[number] & { result?: string })[]
 }
@@ -96,13 +121,24 @@ export function WorkSteps({
         </div>
       )}
       <small>{w.paused && !w.closed ? '仅暂停跟踪，不影响执行或审批。' : w.step}</small>
+      {w.dispatchUsage && (
+        <div>
+          <b>个人助手派发</b>{' '}
+          <small>
+            <Usage row={w.dispatchUsage} />
+          </small>
+        </div>
+      )}
       {w.rounds.map((r, i) => {
         const previous = w.previous?.[i]
         const verdict = previous ? previous.verification : w.verification
         return (
           <div key={r.turn}>
             <b>
-              {i + 1} · {stageNames[r.stage]}
+              {i + 1} ·{' '}
+              {r.stage === 'develop' && w.automatic && verdict === 'passed'
+                ? '开发及验证'
+                : stageNames[r.stage]}
             </b>{' '}
             ·{' '}
             {verdict
@@ -119,9 +155,7 @@ export function WorkSteps({
             <small>
               {' '}
               {r.ended && r.started ? Math.ceil((r.ended - r.started) / 1000) + ' 秒 · ' : ''}
-              {r.tokens == null
-                ? '用量未上报'
-                : r.tokens.toLocaleString() + ' tokens' + (r.partial ? '（部分）' : '')}
+              <Usage row={r} />
             </small>
             {previous && (
               <details>

@@ -226,3 +226,73 @@ for (const mode of [
     if (mode === 'decision') assert.equal(f.work().blocker, '请选择计费精度')
   })
 }
+
+test('原需求指定的验证在修改完成后实测通过，不再调模型重复跑一次', async (t) => {
+  let calls = 0
+  const f = setup(
+    t,
+    async (_, p, out) => {
+      calls++
+      out.step('e', { name: 'Edit', input: { file_path: 'shop.ts' }, status: 'completed' })
+      check(out, true)
+    },
+    goal + '，最后执行 npm test 验证。',
+  )
+  await until(() => !!f.work()?.closed)
+  assert.equal(calls, 1)
+  assert.equal(f.work().stage, 'develop')
+  assert.equal(f.work().verification, 'passed')
+  assert.equal(f.work().previous?.length, 0)
+  assert.equal((await f.feed())[0].response, '已修复，实测 18 元')
+})
+for (const mode of [
+  'before',
+  'parallel',
+  'modified',
+  'unstated',
+  'incomplete',
+  'background',
+  'overlap',
+  'failure',
+  'extra',
+  'child',
+] as const) {
+  test('验证证据不能直接复用 ' + mode + ' 时保留独立复验', async (t) => {
+    let calls = 0
+    const f = setup(
+      t,
+      async (_, p, out) => {
+        calls++
+        if (calls === 1) {
+          if (mode === 'parallel') out.step('e', { name: 'Edit', status: 'running' })
+          if (mode === 'parallel' || mode === 'before')
+            out.step('s', {
+              name: 'Bash',
+              input: { command: 'npm test' },
+              status: mode === 'before' ? 'completed' : 'running',
+            })
+          if (mode === 'overlap')
+            out.step('prior', { name: 'Bash', input: { command: 'npm run generate' }, status: 'running' })
+          out.step('e', { name: 'Edit', status: 'completed' })
+          out.step('s', {
+            name: 'Bash',
+            input: { command: 'npm test', run_in_background: mode === 'background' },
+            status: mode === 'failure' ? 'failed' : 'completed',
+            child: mode === 'child',
+          })
+          if (mode === 'overlap') out.step('prior', { name: 'Bash', status: 'completed' })
+          if (mode === 'modified') out.step('later', { name: 'Write', status: 'completed' })
+          if (mode === 'extra')
+            out.step('other', { name: 'Bash', input: { command: 'npm run generate' }, status: 'completed' })
+          out.finish('one', '已执行\n<egri-check>{"result":"passed","tests":["npm test"]}</egri-check>')
+        } else check(out, true)
+      },
+      goal +
+        (mode === 'unstated' ? '' : mode === 'incomplete' ? '，执行 npm test --all' : '，执行 npm test'),
+    )
+    await until(() => !!f.work()?.closed)
+    assert.equal(calls, 2)
+    assert.equal(f.work().stage, 'verify')
+    assert.equal((await f.feed())[0].response, '已修复，实测 18 元')
+  })
+}

@@ -43,7 +43,7 @@ const child = remote
         ' EGRI_R15_LIVE=deepseek-1214 node tests/task-center-site.ts --live' +
         (automatic ? ' --automatic' : ''),
     ])
-  : spawn(process.execPath, ['tests/task-center-site.ts'])
+  : spawn(process.execPath, ['tests/task-center-site.ts', ...(automatic ? ['--automatic'] : [])])
 const closed = once(child, 'close')
 child.stderr.on('data', (data) => process.stderr.write(data))
 const lines = createInterface({ input: child.stdout })
@@ -84,7 +84,7 @@ try {
   await page.getByLabel('个人访问密钥').fill(token)
   await btn('登录').click()
   if (automatic) {
-    assert.ok(remote && directory)
+    assert.ok(directory)
     await send(
       '请帮我修复 example 项目的税率配置，8% 被算成了 800%。只改 rate.json，把 rate 修正为小数 0.08。改完用 python3 check.py 验证，告诉我结果。',
     )
@@ -110,10 +110,11 @@ try {
             ((tool === 'Bash' &&
               args.command === 'python3 check.py' &&
               Object.keys(args).every((k) => ['command', 'description', 'timeout'].includes(k))) ||
-              (tool === 'Edit' &&
-                [directory + '/rate.json', 'rate.json'].includes(args.file_path) &&
-                args.new_string.includes('0.08') &&
-                args.new_string.length < 64)),
+              ([directory + '/rate.json', 'rate.json'].includes(args.file_path) &&
+                ((tool === 'Edit' && args.new_string.includes('0.08') && args.new_string.length < 64) ||
+                  (tool === 'Write' &&
+                    Object.keys(args).every((k) => ['file_path', 'content'].includes(k)) &&
+                    /^\s*\{\s*"rate"\s*:\s*0\.08\s*\}\s*$/.test(args.content))))),
           'unrecognized permission ' + tool,
         )
         await btn('允许一次').click()
@@ -131,7 +132,18 @@ try {
     const response = await page.locator('.task-response').innerText()
     assert.match(response, /8%|0\.08|RATE-OK/)
     assert.doesNotMatch(response, /egri-check|egriTask|\/tmp\//)
-    assert.ok(approved)
+    if (remote) assert.ok(approved)
+    else {
+      await page.locator('.task-followup article > button').first().click()
+      const details = page.locator('.work-steps')
+      await details.getByText('个人助手派发', { exact: true }).waitFor()
+      assert.match(await details.innerText(), /输入 50 · 输出 25 · 缓存命中 20（40\.00%）/)
+      assert.match(await details.innerText(), /开发及验证/)
+      assert.match(await details.innerText(), /输入 100 · 输出 6 · 缓存命中 75（75\.00%）/)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await details.waitFor()
+      assert.ok(await details.evaluate((e) => e.scrollWidth <= e.clientWidth + 1))
+    }
     console.log('Verified automatic handoff, verification and original reply; tool approvals', approved)
   } else {
     if (!remote) {

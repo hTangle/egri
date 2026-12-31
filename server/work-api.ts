@@ -11,7 +11,7 @@ import { shareableText, credential } from './runtime/steps.ts'
 import { chatCompletion } from './chat-completion.ts'
 import { registerTaskNotices } from './task-notices.ts'
 import { listTasks } from './task-center.ts'
-import { workProgress } from './work-progress.ts'
+import { dispatchUsage, workProgress } from './work-progress.ts'
 import { z } from 'zod'
 
 const id = z.string().min(1).max(64)
@@ -221,6 +221,7 @@ export function registerWorkApi(
             ...(detail
               ? {
                   ...progress,
+                  dispatchUsage: dispatchUsage(store, w),
                   acceptance: s?.tasks?.find((t) => t.id === w.task)?.acceptance,
                   canReturn:
                     privateWeb(s) &&

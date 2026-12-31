@@ -1923,7 +1923,10 @@ export class Runtime {
         this.events.emit(id, m)
         if (delegated && !m) this.channels?.dispatches.refresh(id)
       },
-      save: (m) => this.save(id, m, steps),
+      save: (m) => {
+        this.save(id, m, steps)
+        development?.observe(m)
+      },
       loadStep: (rowId) => {
         const row = this.store.db
           .prepare('SELECT json FROM runtime_messages WHERE session=? AND seq=?')
@@ -2279,8 +2282,7 @@ export class Runtime {
             ensure(!overlaps(s.directory, this.session(other).directory), '项目已被占用', 409)
           const evaluation = development.evaluate(this.store, s.id, turnId)
           if ('next' in evaluation) {
-            development.stage = evaluation.next
-            development.failed = evaluation.failed
+            development.advance(evaluation)
             const { target } = this.access(live, check)
             ensure(file === target.file, '执行器已变化', 409)
             const next = development.stage === 'verify' ? '验证本次开发结果' : '按失败的验证结果继续修复'

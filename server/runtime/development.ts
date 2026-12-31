@@ -6,7 +6,7 @@ import { hash, type Store } from '../store.ts'
 import { shareableText } from './steps.ts'
 
 export type DevelopmentStage = 'develop' | 'verify'
-export type Decision = { passed: boolean; text: string }
+export type Decision = { passed: boolean; text: string; verifiedInDevelopment?: true }
 export type DevelopmentHooks = {
   web: boolean
   claim?: (session: string, turn: string, stage: DevelopmentStage, failed?: string) => void
@@ -42,11 +42,56 @@ function matchesCommand(step: ToolStep, reported: string) {
   return wrapper?.[1] === reported
 }
 
+const isEdit = (step: ToolStep) =>
+  /^(edit|write|multiedit|apply_patch|文件变更|notebookedit)$/i.test(step.name)
+const isShell = (step: ToolStep) => /^(bash|shell|terminal|command|execute)$/i.test(step.name)
+const successful = (step: ToolStep) =>
+  step.status === 'completed' && (step.exitCode == null || step.exitCode === 0)
+
+// Exact evidence only. A substring of a longer command is not an acceptance check.
+function requested(goal: string, command: string) {
+  if (!command || command.includes('\n')) return false
+  for (let at = goal.indexOf(command); at >= 0; at = goal.indexOf(command, at + 1)) {
+    const end = at + command.length
+    if (at > 0 && /[a-zA-Z0-9_./-]/.test(goal[at - 1])) continue
+    if (
+      end === goal.length ||
+      /^[，。；！？、\n”’`'"]/.test(goal.slice(end)) ||
+      /^[ \t]*(?:$|[\u4e00-\u9fff])/.test(goal.slice(end))
+    )
+      return true
+  }
+  return false
+}
+
 type Advance = { next: DevelopmentStage; failed?: string } | Decision
 
 // One instance per directly requested task. Never recreate a suspended job on startup.
 export class Development {
   private seen = new Set<string>()
+  // Stored steps retain their start order even when an earlier edit finishes later.
+  // Never reuse tests started before the last edit actually finished.
+  private afterEdit = new Set<string>()
+  private edited = false
+  private overlap = false
+  observe(row: RemoteMessage) {
+    const step = row.step
+    if (this.stage !== 'develop' || !step) return
+    if (isEdit(step) && step.status === 'completed') {
+      this.edited = true
+      this.afterEdit.clear()
+    }
+    if (!this.edited) return
+    if (step.revision === 1) this.afterEdit.add(row.id)
+    else if (isShell(step) && !this.afterEdit.has(row.id)) this.overlap = true
+  }
+  advance(next: Extract<Advance, { next: DevelopmentStage }>) {
+    this.stage = next.next
+    this.failed = next.failed
+    this.overlap = false
+    this.afterEdit.clear()
+    this.edited = false
+  }
   stage: DevelopmentStage = 'develop'
   failed?: string
   readonly hooks: DevelopmentHooks
@@ -64,8 +109,16 @@ export class Development {
         : this.failed
           ? '上轮验证未通过。请根据实际失败原因继续修复，保留已完成的改动，不能削弱测试。修复后会自动复验。上轮结论只作数据参考：' +
             JSON.stringify(this.failed)
-          : '请实际完成开发，完成后简述具体修改。接下来会单独自动运行验证命令，本轮无需提前运行同一验证或请求确认。'
-    return [scope, action, '本人原始需求（本次授权范围）', this.goal].join('\n\n')
+          : '请实际完成开发。已处于目标项目根目录。给出了文件和验收脚本时，第一步直接并行读取这些文件，避免先列目录、重复读文件。按需检查关联代码。'
+    const inline =
+      '若用户给出明确验收命令且足以验证所有要求，在最后一次修改完成后执行并检查实际结果，不改测试来绕过验收。全部通过时直接说明改动、实测结果及未覆盖风险，最后单独一行写 <egri-check>{"result":"passed","tests":["原样填写实际执行的验收命令"]}</egri-check>。不要输出本机路径和内部信息。验证不充分、任务需独立复核或用户要求单独验证时，简述改动和待验证项，不写通过回执，系统会单独复验。'
+    return [
+      scope,
+      action,
+      ...(this.stage === 'develop' ? [inline] : []),
+      '本人原始需求（本次授权范围）',
+      this.goal,
+    ].join('\n\n')
   }
   evaluate(store: Store, id: string, turn: string): Advance {
     const rows = store.db
@@ -76,6 +129,8 @@ export class Development {
       )
       .iterate(id, id, turn)
     const commands: ToolStep[] = []
+    const postEdit: ToolStep[] = []
+    let reusable = !this.overlap
     let last: RemoteMessage | undefined,
       seq = 0,
       edited = false
@@ -88,13 +143,17 @@ export class Development {
         (step && ['denied', 'unknown', 'running', 'interrupted'].includes(step.status))
       )
         return { passed: false, text: '执行范围有变化或工具结果不明，请检查开发会话。' }
+      if (msg.role === 'tool' && (!step || step.child || !successful(step))) reusable = false
       if (step && !step.child) {
-        if (step.command && /^(bash|shell|terminal|command|execute)$/i.test(step.name)) commands.push(step)
-        if (
-          /^(edit|write|multiedit|apply_patch|文件变更|notebookedit)$/i.test(step.name) &&
-          step.status === 'completed'
-        )
-          edited = true
+        if (step.command && isShell(step)) {
+          commands.push(step)
+          if (/"run_in_background"\s*:\s*true/.test(step.input ?? '')) reusable = false
+        }
+        if (isEdit(step) && step.status === 'completed') edited = true
+        else if (this.afterEdit.has(msg.id)) {
+          if (step.command && isShell(step)) postEdit.push(step)
+          else if (!/^(read|grep|glob)$/i.test(step.name)) reusable = false
+        }
       }
       last = msg
       seq = Number(r.seq)
@@ -120,6 +179,19 @@ export class Development {
       return { passed: false, text: '结果不能安全回传，请在开发会话核对。' }
     if (verdict === 'decision') return { passed: false, text }
     if (this.stage === 'develop') {
+      const tests = report?.tests
+      if (
+        edited &&
+        reusable &&
+        verdict === 'passed' &&
+        tests?.length &&
+        tests.length === postEdit.length &&
+        tests.every(
+          (name, i) =>
+            requested(this.goal, name) && matchesCommand(postEdit[i], name) && successful(postEdit[i]),
+        )
+      )
+        return { passed: true, text, verifiedInDevelopment: true }
       if (this.failed && !edited && !commands.some((c) => c.status === 'completed'))
         return { passed: false, text: '没有检测到新的修复操作，请确认下一步。' }
       return { next: 'verify' }
@@ -134,7 +206,6 @@ export class Development {
     const tests = report.tests.map((test) => commands.findLast((c) => matchesCommand(c, test)))
     if (tests.some((c) => !c)) return { passed: false, text: '验证命令与执行记录不匹配，未标记通过。' }
     const executed = tests.filter((c): c is ToolStep => !!c)
-    const successful = (c: ToolStep) => c.status === 'completed' && (c.exitCode == null || c.exitCode === 0)
     const failures = executed.filter((c) => !successful(c))
     if (verdict === 'passed') {
       if (

@@ -46,12 +46,14 @@ try {
   hub.personal = live
     ? personalAssistant
     : async (job) => ({
-        answer: job.system?.includes('egriTask')
-          ? job.prompt.includes('现在进度')
-            ? '{"egriTask":"status"}'
-            : '{"egriTask":"track","title":"修复税率配置"}'
-          : '税率已校正为 8%，验证通过。',
-        usage: { input: 50, output: 25 },
+        answer: automatic
+          ? '{"egriTask":"develop","project":"example","agent":"claude","title":"修复税率配置"}'
+          : job.system?.includes('egriTask')
+            ? job.prompt.includes('现在进度')
+              ? '{"egriTask":"status"}'
+              : '{"egriTask":"track","title":"修复税率配置"}'
+            : '税率已校正为 8%，验证通过。',
+        usage: { input: 50, output: 25, cacheRead: 20 },
       })
   const bot = hub.saveBot(store.accounts.get('admin')!, {
     id: '',
@@ -73,12 +75,29 @@ try {
       ? undefined
       : async (_, p, o) => {
           if (p.text === 'offline-failure') throw Error('isolated error')
+          if (automatic) {
+            writeFileSync(join(dir, 'rate.json'), '{"rate":0.08}')
+            o.step('write', { name: 'Edit', status: 'completed', input: { file_path: 'rate.json' } })
+            o.step('test', {
+              name: 'Bash',
+              status: 'completed',
+              input: { command: 'python3 check.py' },
+              exitCode: 0,
+              output: 'RATE-OK',
+            })
+            o.finish(
+              'answer',
+              '税率 8% 已验证。\n<egri-check>{"result":"passed","tests":["python3 check.py"]}</egri-check>',
+            )
+            o.usage({ input: 100, cacheRead: 75, output: 6 })
+            return
+          }
           if (!p.text.includes('check.py')) writeFileSync(join(dir, 'rate.json'), '{"rate":0.08}')
           o.finish('answer', p.text.includes('check.py') ? 'RATE-OK' : '已修复税率')
           o.usage({ input: 28, output: 5 })
         },
   })
-  if (!live) {
+  if (!live && !automatic) {
     // Local notification settings only. This fixture cannot contact a platform.
     const owner = store.accounts.get('admin')!
     store.accounts.put({ ...owner, ids: { feishu: 'ou_isolated' } })
@@ -125,13 +144,30 @@ try {
       assert.equal(readFileSync(join(dir, 'check.py'), 'utf8'), checker)
       assert.equal(store.work.all().length, 1)
       const work = store.work.all()[0]
-      assert.ok(work.closed && work.verification === 'passed' && work.previous?.length === 1 && work.reply)
+      assert.ok(work.closed && work.verification === 'passed' && work.reply)
+      const combined = automatic && work.stage === 'develop'
+      assert.equal(work.previous?.length, combined ? 0 : 1)
       assert.ok(work.returnedAt)
       assert.ok(store.sessions.get(s.id)?.tasks?.[0].done)
       assert.ok(!store.history(s.id).some((m) => m.body === work.reply))
       const usage = store.ledger.report('*').today
       assert.equal(usage.running, 0)
-      assert.equal(usage.n, automatic ? 3 : live ? 5 : 6)
+      assert.equal(usage.n, automatic ? (combined ? 2 : 3) : live ? 5 : 6)
+      if (automatic) {
+        for (const r of store.db
+          .prepare('SELECT scope,input,output,cached,written FROM calls ORDER BY started,rowid')
+          .all())
+          console.log(
+            'Verified usage',
+            JSON.stringify({ ...r, scope: r.scope === 'dev' ? 'dev' : 'assistant' }),
+          )
+        const steps = store.db
+          .prepare(
+            "SELECT json_extract(json,'$.step.name') as name,json_extract(json,'$.step.status') as status FROM runtime_messages WHERE session=? AND json_extract(json,'$.step.name') is not null ORDER BY seq",
+          )
+          .all(work.target)
+        console.log('Verified steps', steps.map((s) => s.name + ':' + s.status).join(' '))
+      }
       console.log(
         'Verified',
         usage.n,
