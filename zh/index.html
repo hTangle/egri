@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Egri – Claude Code、Codex 和 OpenCode 的自托管编程工作台</title>
+    <meta
+      name="description"
+      content="用 Egri 在自己的电脑或服务器上运行 Claude Code、Codex 和 OpenCode。在浏览器里审查代码差异、跟踪后台任务，随时用手机或飞书审批命令。"
+    />
+    <meta name="theme-color" content="#e3faf5" />
+    <link rel="canonical" href="https://htangle.github.io/egri/zh/" />
+    <link rel="alternate" hreflang="en" href="https://htangle.github.io/egri/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://htangle.github.io/egri/zh/" />
+    <link rel="alternate" hreflang="x-default" href="https://htangle.github.io/egri/" />
+    <link rel="icon" href="../assets/egri.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../assets/app-192.png" />
+    <meta property="og:site_name" content="Egri" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:title" content="Egri – Claude Code、Codex 和 OpenCode 的自托管编程工作台" />
+    <meta
+      property="og:description"
+      content="用 Egri 在自己的电脑或服务器上运行 Claude Code、Codex 和 OpenCode。在浏览器里审查代码差异、跟踪后台任务，随时用手机或飞书审批命令。"
+    />
+    <meta property="og:url" content="https://htangle.github.io/egri/zh/" />
+    <meta property="og:image" content="https://htangle.github.io/egri/assets/egri-workspace-zh-CN.png" />
+    <meta property="og:image:alt" content="Egri 工作台中的 Codex 会话、Git 差异和回归测试审批请求" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="../assets/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="../assets/valley.webp" as="image" />
+    <link rel="stylesheet" href="../site.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "codeRepository": "https://github.com/hTangle/egri",
+        "programmingLanguage": "TypeScript",
+        "name": "Egri",
+        "url": "https://htangle.github.io/egri/zh/",
+        "description": "用 Egri 在自己的电脑或服务器上运行 Claude Code、Codex 和 OpenCode。在浏览器里审查代码差异、跟踪后台任务，随时用手机或飞书审批命令。",
+        "runtimePlatform": "Node.js 24+",
+        "image": "https://htangle.github.io/egri/assets/app-192.png",
+        "screenshot": "https://htangle.github.io/egri/assets/egri-workspace-zh-CN.png",
+        "sameAs": "https://github.com/hTangle/egri",
+        "license": "https://github.com/hTangle/egri/blob/main/LICENSE",
+        "inLanguage": "zh-CN"
+      }
+    </script>
+    <script src="../site.js" defer></script>
+  </head>
+  <body id="top">
+    <header>
+      <a class="brand" href="#top"><img src="../assets/egri.svg" alt="" width="36" height="36" />Egri</a>
+      <nav id="nav" aria-label="主导航">
+        <a href="#workspace">工作台</a>
+        <a href="#mobile">移动端</a>
+        <a href="#start">快速开始</a>
+        <a href="https://github.com/hTangle/egri/blob/main/README.zh-CN.md#文档"
+          >文档<svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.85"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6 18 18 6M7 6h11v11" /></svg
+        ></a>
+      </nav>
+      <div class="utilities">
+        <a class="language" lang="en" hreflang="en" href="../"
+          ><svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.85"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z" /></svg
+          >English</a
+        >
+        <a class="source" href="https://github.com/hTangle/egri" aria-label="Egri on GitHub"
+          ><svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.85"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              fill="currentColor"
+              stroke="none"
+              d="M12 .8a11.5 11.5 0 0 0-3.63 22.41c.58.1.79-.25.79-.56v-2.18c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.74.4-1.25.73-1.54-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.19-1.49 3.15-1.18 3.15-1.18.64 1.59.24 2.76.12 3.05a4.45 4.45 0 0 1 1.19 3.09c0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.19c0 .31.21.67.79.56A11.5 11.5 0 0 0 12 .8Z"
+            /></svg
+        ></a>
+        <button id="toggle" aria-expanded="false" aria-controls="nav" aria-label="导航菜单">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.85"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 8h18M3 16h18" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="landscape"></div>
+        <h1>你的编程智能体，<br /><em>随时随地。</em></h1>
+        <p>
+          用 Egri 在自己的机器上运行 Claude Code、Codex 和 OpenCode。
+          <br />用浏览器查看代码改动，在手机上审批命令。
+        </p>
+        <div class="actions">
+          <a class="button main" href="#start"
+            >快速开始<svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.85"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 12h16m-7-7 7 7-7 7" /></svg
+          ></a>
+          <a class="button light" href="https://github.com/hTangle/egri"
+            ><svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.85"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                fill="currentColor"
+                stroke="none"
+                d="M12 .8a11.5 11.5 0 0 0-3.63 22.41c.58.1.79-.25.79-.56v-2.18c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.74.4-1.25.73-1.54-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.19-1.49 3.15-1.18 3.15-1.18.64 1.59.24 2.76.12 3.05a4.45 4.45 0 0 1 1.19 3.09c0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.19c0 .31.21.67.79.56A11.5 11.5 0 0 0 12 .8Z"
+              /></svg
+            >查看 GitHub</a
+          >
+        </div>
+      </section>
+
+      <section id="workspace" class="wrap" aria-label="桌面工作台">
+        <figure>
+          <a href="../assets/egri-workspace-zh-CN.png" aria-label="放大工作台截图" class="preview">
+            <span class="bar"
+              ><i></i><span>localhost:43277</span
+              ><svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.85"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" /></svg
+            ></span>
+            <img
+              src="../assets/egri-workspace-zh-CN.png"
+              width="2070"
+              height="1293"
+              alt="Egri 工作台中的 Codex 会话、Git 差异和回归测试审批请求"
+              fetchpriority="high"
+            />
+          </a>
+        </figure>
+        <div class="columns">
+          <article>
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.85"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="2" y="4" width="20" height="13" rx="2" />
+              <path d="M12 17v4m-4 0h8" />
+            </svg>
+            <h2>每个会话独立选择智能体</h2>
+            <p>
+              在同一个项目里使用 Claude Code、Codex 或 OpenCode。也可以导入命令行会话，接着之前的讨论往下做。
+            </p>
+          </article>
+          <article>
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.85"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="6" cy="5" r="2" />
+              <circle cx="6" cy="19" r="2" />
+              <circle cx="18" cy="5" r="2" />
+              <path d="M6 7v10m12-10v1a5 5 0 0 1-5 5H6" />
+            </svg>
+            <h2>对照会话审查改动</h2>
+            <p>把补丁和最初的需求放在一起看，随时打开文件，或在内置终端运行命令。</p>
+          </article>
+          <article>
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.85"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l4 2" />
+            </svg>
+            <h2>让耗时任务在后台运行</h2>
+            <p>测试还在跑时，可以关掉标签页。只要主机在线、Egri 服务保持运行，回来就能接着看输出。</p>
+          </article>
+        </div>
+      </section>
+      <section id="mobile">
+        <div class="wrap mobile-inner">
+          <div>
+            <p class="kicker">移动端与飞书</p>
+            <h2>离开电脑，<wbr />也能跟进。</h2>
+            <p>把 Egri 部署到手机能访问的开发服务器上，用手机浏览器打开同一个工作台。</p>
+            <div class="options">
+              <details name="mobile-feature" open>
+                <summary>
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="4" y="2" width="16" height="20" rx="3" />
+                    <path d="m8 11 3 3 5-5" /></svg
+                  >审批命令
+                </summary>
+                <p>核对命令和工作目录，决定是否允许执行这一次测试。接入飞书后，也可以直接在私聊中回复。</p>
+                <a class="shot-link" href="../assets/egri-approval-mobile-zh-CN.png">查看截图</a>
+              </details>
+              <details name="mobile-feature">
+                <summary>
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1" /></svg
+                  >找到需要你处理的任务
+                </summary>
+                <p>区分正在执行和等待你回复的任务。点开某个任务，就能回到对应的会话。</p>
+                <a class="shot-link" href="../assets/egri-tasks-mobile-zh-CN.png">查看截图</a>
+              </details>
+              <details name="mobile-feature">
+                <summary>
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 20V9m7 11V3m7 17v-7" /></svg
+                  >比较 Token 用量
+                </summary>
+                <p>按智能体查看近 30 天的用量，区分缓存命中和新增输入，了解缓存命中率。</p>
+                <a class="shot-link" href="../assets/egri-usage-mobile-zh-CN.png">查看截图</a>
+              </details>
+            </div>
+            <a class="more" href="https://github.com/hTangle/egri/blob/main/LOCAL.md#从页面接入办公平台"
+              >接入飞书<svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.85"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 18 18 6M7 6h11v11" /></svg
+            ></a>
+          </div>
+          <div class="phone">
+            <img
+              src="../assets/egri-approval-mobile-zh-CN.png"
+              width="618"
+              height="1328"
+              alt="审批命令"
+              loading="lazy"
+            />
+            <img
+              src="../assets/egri-tasks-mobile-zh-CN.png"
+              width="618"
+              height="1328"
+              alt="找到需要你处理的任务"
+              loading="lazy"
+              hidden
+            />
+            <img
+              src="../assets/egri-usage-mobile-zh-CN.png"
+              width="618"
+              height="1328"
+              alt="比较 Token 用量"
+              loading="lazy"
+              hidden
+            />
+          </div>
+        </div>
+      </section>
+      <section class="wrap setup" id="start">
+        <div>
+          <p class="kicker">快速开始</p>
+          <h2>在本地运行 Egri。</h2>
+          <p>
+            在 macOS 或 Linux 上安装 Node.js 24 或更高版本、npm 和
+            Git。要处理实际项目，请用同一系统账号安装并登录 Claude Code、Codex 或 OpenCode。
+          </p>
+          <a class="more" href="https://github.com/hTangle/egri/blob/main/docs/configuration.md"
+            >配置指南<svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.85"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 18 18 6M7 6h11v11" /></svg
+          ></a>
+        </div>
+        <div class="install">
+          <div class="commands">
+            <div>
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.85"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m4 6 6 6-6 6m9 0h7" /></svg
+              ><span>Terminal</span>
+              <button id="copy" hidden data-done="已复制" data-manual="请手动复制下方命令">
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.85"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="9" y="9" width="12" height="12" rx="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg
+                ><span aria-live="polite">复制</span>
+              </button>
+            </div>
+            <pre><code>git clone https://github.com/hTangle/egri.git
+cd egri
+npm ci --include=dev
+npm run egri</code></pre>
+          </div>
+          <p>
+            打开 <code>http://127.0.0.1:43277</code>，用 <code>~/.egri-native/.env</code> 中的
+            <code>ADMIN_KEY</code> 登录。
+          </p>
+          <details>
+            <summary>没有智能体账号？试试演示模式</summary>
+            <p>
+              把最后一条命令改成 <code>npm run build &amp;&amp; npm run demo</code>。打开
+              <code>http://127.0.0.1:3000</code> 体验示例项目。
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="#top"><img src="../assets/egri.svg" alt="" width="36" height="36" />Egri</a>
+      <a href="https://github.com/hTangle/egri">GitHub</a>
+      <a href="https://github.com/hTangle/egri/releases">版本发布</a>
+      <a href="https://github.com/hTangle/egri/blob/main/README.zh-CN.md#文档">文档</a>
+      <a href="https://github.com/hTangle/egri/blob/main/LICENSE">许可证</a>
+    </footer>
+    <dialog aria-label="界面截图">
+      <form method="dialog">
+        <button aria-label="关闭">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.85"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 6 12 12m0-12L6 18" />
+          </svg>
+        </button>
+      </form>
+    </dialog>
+  </body>
+</html>
