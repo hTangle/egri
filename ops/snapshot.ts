@@ -65,6 +65,21 @@ export const busy = (home: string) => inspect(home, (db) => blockers(db))
 const previewTable = `CREATE TABLE preview_shares(
         id TEXT PRIMARY KEY, digest TEXT NOT NULL UNIQUE, session TEXT NOT NULL, path TEXT NOT NULL,
         created INTEGER NOT NULL, expires INTEGER NOT NULL, bytes INTEGER NOT NULL, content TEXT NOT NULL)`
+// The audit log is append-only from the application's perspective. Old releases
+// leave it untouched. Approve exactly both tables and the retention trigger.
+const auditObjects = new Map([
+  [
+    'assistant_audit',
+    `CREATE TABLE assistant_audit(seq INTEGER PRIMARY KEY AUTOINCREMENT,time INTEGER NOT NULL,
+        scope TEXT NOT NULL,actor TEXT NOT NULL,tool TEXT NOT NULL,resource TEXT NOT NULL,decision TEXT NOT NULL)`,
+  ],
+  ['assistant_audit_key', 'CREATE TABLE assistant_audit_key(id INTEGER PRIMARY KEY, salt TEXT NOT NULL)'],
+  [
+    'assistant_audit_limit',
+    `CREATE TRIGGER assistant_audit_limit AFTER INSERT ON assistant_audit
+        BEGIN DELETE FROM assistant_audit WHERE seq <= NEW.seq - 10000; END`,
+  ],
+])
 const fingerprint = (rows: unknown[]) => createHash('sha256').update(JSON.stringify(rows)).digest('hex')
 export const schema = (home: string) =>
   inspect(home, (db) => {
@@ -74,9 +89,12 @@ export const schema = (home: string) =>
       )
       .all()
     rows.sort((a, b) => String(a.name).localeCompare(String(b.name), 'en'))
+    const withoutAudit = rows.filter((r) => auditObjects.get(String(r.name)) !== r.sql)
     const prior = rows.filter((r) => r.name !== 'preview_shares' || r.sql !== previewTable)
     return {
       full: fingerprint(rows),
+      beforeAudit:
+        withoutAudit.length === rows.length - auditObjects.size ? fingerprint(withoutAudit) : undefined,
       beforeSharing: prior.length === rows.length - 1 ? fingerprint(prior) : undefined,
     }
   })
@@ -87,7 +105,8 @@ export function compatibleSchema(
   action: 'deploy' | 'rollback',
 ) {
   if (from.full === to.full) return true
-  return action === 'deploy' ? from.full === to.beforeSharing : from.beforeSharing === to.full
+  const [older, newer] = action === 'deploy' ? [from, to] : [to, from]
+  return older.full === newer.beforeSharing || older.full === newer.beforeAudit
 }
 
 async function hashes(dir: string) {

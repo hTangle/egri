@@ -222,3 +222,26 @@ test('发布只接受完整匹配的独立分享表增量，其他字段、索�
   assert.ok(!compatibleSchema(schema(home), next, 'deploy'))
   assert.ok(!compatibleSchema(next, schema(home), 'rollback'))
 })
+
+test('audit migration checks both tables and the exact trigger in both directions', (t) => {
+  const home = temp(t)
+  const { db } = new Store(dbPath(home), secret())
+  t.after(() => db.close())
+  const next = schema(home)
+  db.exec('DROP TRIGGER assistant_audit_limit')
+  const partial = schema(home)
+  db.exec('CREATE TRIGGER assistant_audit_limit AFTER INSERT ON assistant_audit BEGIN SELECT 1; END')
+  const changed = schema(home)
+  db.exec('DROP TABLE assistant_audit; DROP TABLE assistant_audit_key')
+  const old = schema(home)
+  assert.ok(compatibleSchema(old, next, 'deploy'))
+  assert.ok(compatibleSchema(next, old, 'rollback'))
+  assert.ok(!compatibleSchema(next, old, 'deploy'))
+  assert.ok(!compatibleSchema(old, next, 'rollback'))
+  for (const bad of [partial, changed]) {
+    assert.ok(!compatibleSchema(old, bad, 'deploy'))
+    assert.ok(!compatibleSchema(bad, old, 'rollback'))
+  }
+  db.exec('CREATE INDEX unrelated ON received(time)')
+  assert.ok(!compatibleSchema(schema(home), next, 'deploy'))
+})
