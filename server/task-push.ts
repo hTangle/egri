@@ -50,12 +50,12 @@ function render(hub: Hub, item: Event) {
     item.kind !== 'failed' &&
     turnUsage(hub.store, item.target, item.turn).state === 'done'
   ) {
-    const answer = turnAnswer(hub.store, { target: item.target, turn: item.turn })
+    const answer = turnAnswer(hub.store, { target: item.target, turn: item.turn }, true)
     const flat = answer?.replace(/\s+/g, ' ').trim()
     if (flat && safeInput(flat) && shareableText('任务结果', flat)) {
       const excerpt = hideLocalPaths(flat, hub.personalRoots)
       lines.push('', '结果摘录\n' + excerpt.slice(0, 320) + (excerpt.length > 320 ? '…' : ''))
-    } else lines.push('', '请在工作台查看完整结果。')
+    } else lines.push('', '结果中有无法安全展示的内容，已隐藏。')
   }
   if (!item.progress && item.kind !== 'done') lines.push('', '请打开工作台的「任务提醒」处理。')
   return lines.join('\n')

@@ -5,7 +5,7 @@ import type { Platform, RemoteSession, Source } from '../../shared.ts'
 import type { ApprovalNotice } from '../feishu-approvals.ts'
 import type { TopicAddress, TopicPort } from '../platforms.ts'
 import { Records, type Store } from '../store.ts'
-import { credential } from './steps.ts'
+import { redactChat } from './chat-redaction.ts'
 
 export type TopicRole = 'user' | 'agent' | 'continuation'
 
@@ -147,22 +147,23 @@ export class Topics {
     pictures?: Array<() => { bytes: Buffer; check: () => void }>,
     cursor?: Cursor,
   ) {
-    const hidden = credential.test(text)
+    const body = redactChat(text)
+    const changed = body !== text
+    if (changed && approval) throw Error('审批内容必须完整显示')
     const { to, included } = await this.root(
       topic,
       port,
-      !hidden && role === 'user' ? text : undefined,
+      !changed && role === 'user' ? body : undefined,
       cursor,
     )
     if (included && !pictures?.length) return
-    const body = hidden ? '消息可能包含凭据，请在工作台查看。' : text
-    const rich = !hidden && role && port.markdown
+    const rich = role && port.markdown
     const parts = rich
       ? (cursor?.plan?.(() => rich(body)) ?? rich(body))
-      : (plainTopicText(body, hidden ? undefined : role).match(/[\s\S]{1,3000}/gu) ?? [])
+      : (plainTopicText(body, role).match(/[\s\S]{1,3000}/gu) ?? [])
     const label = role === 'user' ? '我' : topic.agent + (role === 'continuation' ? '（续）' : '')
     const messages = included ? [] : parts
-    const images = role === 'user' && !hidden ? (pictures ?? []) : []
+    const images = role === 'user' && !changed ? (pictures ?? []) : []
     for (let i = cursor?.part ?? 0; i < messages.length + images.length; i++) {
       const part = messages[i]
       const picture = images[i - messages.length]

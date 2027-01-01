@@ -691,3 +691,24 @@ test('启动卡展示配置有效期，保存新设置后不能用旧卡延长�
   t.mock.timers.tick(8 * 60000)
   assert.equal((await f.decide(0)).toast.type, 'warning')
 })
+
+test('私聊派发保留诊断正文，重复出现的认证值不进入待发队列', async (t) => {
+  const value = 'dummyLoginValue.12456'
+  const f = await setup(t, async (_file, _p, out) => {
+    f.status('connecting')
+    out.finish(
+      'final',
+      '排查结果：' + value + ' 已失效。\n\ninvalid auth token: ' + value + '\n\n建议刷新客户端。',
+    )
+    return undefined
+  })
+  f.submit('masked', request)
+  await until(() => f.cards.length === 1 && f.texts.length === 1)
+  await f.decide(0)
+  await until(() => !!f.hub.outbox?.pending().length)
+  assert.ok(!JSON.stringify(f.hub.outbox?.pending()).includes(value))
+  f.status('online')
+  await until(() => f.texts.length === 2)
+  assert.match(f.texts[1], /排查结果[\s\S]*已隐藏[\s\S]*建议刷新客户端/)
+  assert.ok(!f.texts[1].includes(value) && !f.texts[1].includes('工作台'))
+})

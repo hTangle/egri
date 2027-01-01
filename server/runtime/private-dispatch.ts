@@ -1,3 +1,4 @@
+import { redactChat } from './chat-redaction.ts'
 import type { Decision } from './development.ts'
 import { displayText, unconfirmedAction, unconfirmedReceipt } from '../reply-envelope.ts'
 import { privateOutput } from '../bot-privacy.ts'
@@ -817,25 +818,30 @@ export class PrivateDispatches {
         )
         .get(session)
       const status = step ? '执行结束' : 'Agent 回复 · 未收到工具执行记录'
+      // The original answer still decides eligibility for future analysis.
+      // Apply masking only to the outgoing copy, before Markdown clipping.
+      const display = answer && !hasToolMarkup(answer) ? redactChat(answer) : undefined
       summary =
-        answer && shareableText('答复', answer) && !hasToolMarkup(answer)
+        display && shareableText('答复', display)
           ? status +
             '\n\n' +
             markdownExcerpt(
-              hideLocalPaths(answer, this.hub.personalRoots),
+              hideLocalPaths(display, this.hub.personalRoots),
               2400,
-              '… 工作台 → 飞书消息记录 → 本次咨询 → 任务，查看完整结果。',
+              display === answer
+                ? '… 工作台 → 飞书消息记录 → 本次咨询 → 任务，查看完整结果。'
+                : '…（任务结果过长，已节选）',
             )
-          : status + '。结果为空或含敏感内容，请到工作台查看。'
+          : status + '。没有可安全发送的正文。'
     }
     if (decision) {
       summary =
         (decision.passed ? '已验证通过' : '需要处理') +
         '\n\n' +
         markdownExcerpt(
-          hideLocalPaths(decision.text, this.hub.personalRoots),
+          hideLocalPaths(redactChat(decision.text), this.hub.personalRoots),
           2400,
-          '… 请在工作台查看详情。',
+          '…（验证结果过长，已节选）',
         )
     }
     this.finish(row, result, summary)

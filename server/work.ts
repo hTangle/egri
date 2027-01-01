@@ -3,7 +3,7 @@ import type { Store } from './store.ts'
 import { key, hash } from './store.ts'
 import { ensure } from './hub.ts'
 import type { RemoteSession } from '../shared.ts'
-import { credential } from './runtime/steps.ts'
+import { redactChat } from './runtime/chat-redaction.ts'
 
 export type Work = {
   id: string
@@ -133,7 +133,7 @@ export function workAnswer(store: Store, w: Work) {
   if (!w.turn || workStatus(store, w).state !== 'done') return
   return turnAnswer(store, { target: w.target, turn: w.turn })
 }
-export function turnAnswer(store: Store, w: { target: string; turn: string }) {
+export function turnAnswer(store: Store, w: { target: string; turn: string }, hideLabels = false) {
   const first = store.db
     .prepare("SELECT seq FROM runtime_messages WHERE session=? AND json_extract(json,'$.id')=?")
     .get(w.target, w.turn)
@@ -146,5 +146,5 @@ export function turnAnswer(store: Store, w: { target: string; turn: string }) {
     )
     .get(w.target, first.seq, w.target, first.seq)
   if (typeof answer?.text !== 'string') return
-  return credential.test(answer.text) ? '可能含凭据，请在开发会话核对' : answer.text.slice(0, 12000)
+  return redactChat(answer.text, hideLabels).slice(0, 12000)
 }

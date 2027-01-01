@@ -609,7 +609,7 @@ test('任务私聊按范围投递，开发结果只摘录末次答复，不发�
   assert.match(reports.at(-1)!.text, /src\/foo.ts:12/)
   await runtime.request({ op: 'send', id: target, text: '密码不可共享' })
   await flush()
-  assert.match(reports.at(-1)!.text, /工作台查看完整结果/)
+  assert.match(reports.at(-1)!.text, /无法安全展示/)
   assert.ok(!JSON.stringify(reports).includes('密码不可共享'))
   assert.equal(calls(), 0)
   assert.equal(outbox.pending().length, 0)

@@ -18,7 +18,8 @@ import type {
 import type { ApprovalNotice, ApprovalResult } from '../feishu-approvals.ts'
 import { questionText, shareableQuestions, textAnswers } from '../feishu-questions.ts'
 import type { PendingPost, Cursor } from '../feishu-outbox.ts'
-import { credential, shareableApproval } from './steps.ts'
+import { shareableApproval } from './steps.ts'
+import { redactChat, hiddenContent } from './chat-redaction.ts'
 import { nativeOwner } from './http.ts'
 import { PrivateSchedules } from './private-schedules.ts'
 import { PrivateDispatches } from './private-dispatch.ts'
@@ -378,13 +379,34 @@ export class PrivateEgri {
   }
   private deliver(l: Active, text: string, options: DeliveryOptions = {}, saved?: PendingPost) {
     const { approval, role } = options
-    const turn = approval ? undefined : l.turn
     const outbox = this.hub.outbox
+    // Sanitize before the first durable checkpoint. Replays and the
+    // legacy direct link must see exactly the same display text.
+    if (!approval) {
+      const safe = redactChat(text)
+      if (safe !== text) {
+        text = safe
+        options = { role }
+        if (saved) {
+          // Never retry an older render plan containing unmasked bytes.
+          if (saved.part || saved.attemptedPart !== undefined) {
+            outbox?.finish(saved, 'unknown')
+            return
+          }
+          delete saved.parts
+          delete saved.imageTopic
+          delete saved.imageIds
+          saved.text = safe
+          outbox?.save(saved)
+        }
+      }
+    }
+    const turn = approval ? undefined : l.turn
     // Only incremental, owner-enabled messages are durable. Never replay
     // approvals, commands, status responses or a historical transcript.
     const job =
       saved ??
-      (l.topic && role && !approval && !credential.test(text)
+      (l.topic && role && !approval
         ? outbox?.enqueue({
             kind: 'topic',
             session: l.session,
@@ -493,8 +515,14 @@ export class PrivateEgri {
     if (prior !== undefined) {
       // A final frame may replace a draft. Never replay the pre-activation prefix via !history.
       l.prefixes?.delete(m.id)
-      if (m.text.startsWith(prior) && m.text.length > prior.length)
-        this.deliver(l, m.text.slice(prior.length), { role: 'continuation' })
+      if (m.text.startsWith(prior) && m.text.length > prior.length) {
+        // A credential can straddle activation. Never reveal the old prefix,
+        // or send the suffix as if it were an independent message.
+        const safe = redactChat(m.text)
+        const prefix = redactChat(prior)
+        const suffix = safe.startsWith(prefix) ? safe.slice(prefix.length) : ''
+        this.deliver(l, suffix || hiddenContent, { role: 'continuation' })
+      }
       return
     }
     if (l.topic && (m.role === 'user' || m.role === 'agent')) {
@@ -667,7 +695,13 @@ export class PrivateEgri {
       if (cmd === '!queue') {
         const own = q.items.flatMap((x, i) =>
           x.source === l.id
-            ? [String(i + 1) + '. ' + x.text.replace(/\s+/g, ' ').slice(0, 80) + '\n!cancel ' + x.id]
+            ? [
+                String(i + 1) +
+                  '. ' +
+                  redactChat(x.text).replace(/\s+/g, ' ').slice(0, 80) +
+                  '\n!cancel ' +
+                  x.id,
+              ]
             : [],
         )
         return [
@@ -711,7 +745,7 @@ export class PrivateEgri {
               (m.role === 'user' || m.role === 'agent'),
           )
           .slice(-8)
-          .map((m) => (m.role === 'user' ? '我' : '助手') + ' · ' + m.text.slice(0, 800))
+          .map((m) => (m.role === 'user' ? '我' : '助手') + ' · ' + redactChat(m.text).slice(0, 800))
           .join('\n\n') || '暂无已完成的消息'
       )
     }
