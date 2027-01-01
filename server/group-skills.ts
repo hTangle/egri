@@ -1,7 +1,6 @@
-import { safeContent, admissible } from './assistant-content.ts'
+import { safeContent, admissible, readSnapshot } from './assistant-content.ts'
 import { environmentPlugin } from './integration-plugins.ts'
-import { constants } from 'node:fs'
-import { mkdir, open, readdir, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, realpath, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 import { z } from 'zod'
@@ -22,20 +21,9 @@ export type GroupSkill = {
 // Read an immutable snapshot. Never hand Claude an installed directory, grant
 // arbitrary path access, or use user-supplied arguments as a filesystem path.
 async function markdown(file: string) {
-  if ((await realpath(file)) !== file) throw Error('invalid skill file')
-  const fd = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-  try {
-    const st = await fd.stat()
-    if (!st.isFile() || st.nlink !== 1 || st.size > 256000) throw Error('unsupported skill file')
-    const bytes = Buffer.alloc(st.size + 1)
-    const { bytesRead } = await fd.read(bytes)
-    if (bytesRead !== st.size || bytes.subarray(0, bytesRead).includes(0)) throw Error('invalid skill file')
-    const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, bytesRead))
-    if (!(await safeContent(redactText(content)))) throw Error('unsafe skill file')
-    return content
-  } finally {
-    await fd.close()
-  }
+  const content = await readSnapshot(file, 256000)
+  if (content === undefined || !(await safeContent(redactText(content)))) throw Error('unsafe skill file')
+  return content
 }
 
 // Neither raw front matter nor executable substitutions enter the plugin.

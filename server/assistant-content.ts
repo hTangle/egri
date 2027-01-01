@@ -1,7 +1,8 @@
 import { lintSource } from '@secretlint/core'
 import { presetRecommend } from '@secretlint/core/builtin/recommend'
 import { createHash } from 'node:crypto'
-import { lstatSync, realpathSync } from 'node:fs'
+import { lstat, open, realpath } from 'node:fs/promises'
+import { constants, lstatSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
@@ -65,5 +66,49 @@ export function admissible(directory: string, skill = false) {
     return true
   } catch {
     return false
+  }
+}
+
+export async function readSnapshot(path: string, maxFile = 1024 * 1024) {
+  const before = await lstat(path)
+  if (!before.isFile() || before.nlink !== 1 || before.size > maxFile || (await realpath(path)) !== path)
+    return
+  const fd = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW)
+  try {
+    const st = await fd.stat()
+    if (
+      !st.isFile() ||
+      st.dev !== before.dev ||
+      st.ino !== before.ino ||
+      st.size !== before.size ||
+      st.nlink !== 1 ||
+      (await realpath(path)) !== path
+    )
+      return
+    const bytes = Buffer.alloc(st.size + 1)
+    if ((await fd.read(bytes)).bytesRead !== st.size) return
+    const text = new TextDecoder('utf8', { fatal: true }).decode(bytes.subarray(0, st.size))
+    if (!text.includes('\0')) return text
+  } finally {
+    await fd.close()
+  }
+}
+
+// A sensitive older message must not permanently poison a conversation. Only
+// drop prior rows of known envelopes. Never rewrite the current instruction.
+export async function screenedPrompt(prompt: string) {
+  if (await safeContent(prompt)) return prompt
+  try {
+    const data = JSON.parse(prompt)
+    const array = Array.isArray(data)
+    if (array ? data.at(-1)?.role !== 'user' : typeof data?.question !== 'string') return
+    const history = array ? data.slice(0, -1) : data.history
+    if (!Array.isArray(history) || !history.length) return
+    const kept = []
+    for (const row of history) if (await safeContent(JSON.stringify(row))) kept.push(row)
+    const result = JSON.stringify(array ? [...kept, data.at(-1)] : { ...data, history: kept })
+    if (await safeContent(result)) return result
+  } catch {
+    // An unsafe plain prompt has no separate history to remove.
   }
 }

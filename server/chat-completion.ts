@@ -24,12 +24,18 @@ export async function chatCompletion(
   security?: Security,
 ): Promise<Result> {
   if (security) {
-    for (const text of [system, ...inputs.map((i) => i.content)]) {
+    for (const text of [system, inputs.at(-1)?.content ?? '']) {
       if (!(await safeContent(text))) {
         security.log('prompt', 'sensitive')
         return { error: '本轮资料可能含有凭据，未发送到模型。' }
       }
     }
+    const kept = []
+    for (const item of inputs.slice(0, -1)) {
+      if (await safeContent(item.content)) kept.push(item)
+      else security.log('prompt', 'filtered')
+    }
+    inputs = [...kept, ...inputs.slice(-1)]
     if (!security.valid()) throw Error('授权已变化')
   }
   const messages: object[] = [

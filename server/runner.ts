@@ -341,6 +341,10 @@ export async function execute(
   let retained = false
   try {
     if (signal.aborted || (reuse && !reuse.current())) return { error: '会话或授权已变化，请重新提问。' }
+    if (security && !security.valid()) {
+      security.log('prompt', 'revoked')
+      return { error: '授权已变化，请重新提问。' }
+    }
     reads?.check()
     if (group && !group.turn.valid()) throw Error('群技能授权已变化')
     const child = lease

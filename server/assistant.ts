@@ -1,5 +1,5 @@
 import type { Security } from './assistant-security.ts'
-import { safeContent } from './assistant-content.ts'
+import { safeContent, screenedPrompt } from './assistant-content.ts'
 import type { Consultation } from './assistant-process.ts'
 import type { TimeoutSettings } from '../timeouts.ts'
 import { createHmac, randomBytes } from 'node:crypto'
@@ -66,9 +66,14 @@ export const personalAssistant: Assistant = async (job, signal, progress = () =>
   )
   try {
     signal.throwIfAborted()
-    if (!(await safeContent(job.prompt)) || !(await safeContent(job.system ?? ''))) {
+    const prompt = await screenedPrompt(job.prompt)
+    if (prompt === undefined || !(await safeContent(job.system ?? ''))) {
       job.security?.log('prompt', 'sensitive')
       return { error: '本轮资料可能含有凭据，未发送到模型。请移除敏感信息后重试。' }
+    }
+    if (prompt !== job.prompt) {
+      job.security?.log('prompt', 'filtered')
+      job = { ...job, prompt, reuse: undefined }
     }
     if (job.security && !job.security.valid()) {
       job.security.log('prompt', 'revoked')

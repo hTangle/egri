@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, linkSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { safeContent } from '../server/assistant-content.ts'
+import { safeContent, screenedPrompt } from '../server/assistant-content.ts'
 import { withReadView } from '../server/assistant-view.ts'
 import { guardedCall, securityContext } from '../server/assistant-security.ts'
 import { personalAssistant } from '../server/assistant.ts'
@@ -15,6 +15,18 @@ test('offline scanning covers provider formats, assignments, nested JSON and nor
   assert.equal(await safeContent('export const total = a + b'), true)
   assert.equal(await safeContent(sample), false)
   assert.equal(await safeContent(JSON.stringify({ text: 'api_key = "fixture"' })), false)
+  const current = { role: 'user', content: 'Next question' }
+  const history = [
+    { role: 'user', content: sample },
+    { role: 'assistant', content: 'Public' },
+  ]
+  const json = JSON.stringify
+  assert.equal(await screenedPrompt(json([...history, current])), json([history[1], current]))
+  assert.equal(
+    await screenedPrompt(json({ history, question: current.content })),
+    json({ history: [history[1]], question: current.content }),
+  )
+  assert.equal(await screenedPrompt(json({ history, question: sample })), undefined)
   const result = await personalAssistant(
     { id: 'x', session: 's', agent: 'claude', prompt: sample },
     new AbortController().signal,

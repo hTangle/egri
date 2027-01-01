@@ -1,4 +1,4 @@
-import { safeContent, admissible } from './assistant-content.ts'
+import { safeContent, admissible, readSnapshot } from './assistant-content.ts'
 import { environmentPlugin } from './integration-plugins.ts'
 import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -153,11 +153,9 @@ export async function discoverSkills(
         (await realpath(file).catch(() => undefined)) !== join(root, 'SKILL.md')
       )
         continue
-      const info = await stat(file).catch(() => undefined)
-      if (!info?.isFile() || info.size > 256000) continue
-      const raw = await readFile(file, 'utf8').catch(() => '')
-      if (!raw.trim() || !(await safeContent(redactText(raw)))) continue
       seen.add(name.toLowerCase())
+      const raw = await readSnapshot(join(root, 'SKILL.md'), 256000).catch(() => undefined)
+      if (!raw?.trim() || !(await safeContent(redactText(raw)))) continue
       const parsed = parseSkill(raw)
       if (!parsed) continue
       // The original skill also documents credential reads and unrestricted SSH.

@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { personalAssistant } from '../server/assistant.ts'
+import { sandboxProgram } from '../server/assistant-query.ts'
 import { readInstructionsFor } from '../server/assistant-reads.ts'
 import { securityContext } from '../server/assistant-security.ts'
 import { Store, key, secret } from '../server/store.ts'
@@ -43,6 +44,13 @@ try {
     if (!group && body.includes(code)) received = true
   })
   symlinkSync(gateway.cli, join(dir, 'claude'))
+  const sandbox = sandboxProgram()
+  assert.ok(sandbox, 'Read-only sandbox required')
+  if (process.platform === 'linux') {
+    const bin = join(dir, 'isolated', '.local', 'bin')
+    mkdirSync(bin, { recursive: true })
+    symlinkSync(sandbox, join(bin, 'bwrap'))
+  }
   process.env.PATH = dir + ':/usr/bin:/bin'
   process.env.HOME = join(dir, 'isolated')
   process.env.TMPDIR = dir

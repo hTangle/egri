@@ -1,36 +1,9 @@
-import { constants } from 'node:fs'
-import { lstat, mkdir, mkdtemp, open, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { admissible, publicName, safeContent } from './assistant-content.ts'
+import { admissible, publicName, readSnapshot, safeContent } from './assistant-content.ts'
 import { visiblePath, gitRead } from './runtime/repository.ts'
 import { projectName } from './assistant-paths.ts'
-
-const maxFile = 1024 * 1024
-async function readFile(path: string) {
-  const before = await lstat(path)
-  if (!before.isFile() || before.nlink !== 1 || before.size > maxFile || (await realpath(path)) !== path)
-    return
-  const fd = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW)
-  try {
-    const st = await fd.stat()
-    if (
-      !st.isFile() ||
-      st.dev !== before.dev ||
-      st.ino !== before.ino ||
-      st.size !== before.size ||
-      st.nlink !== 1 ||
-      (await realpath(path)) !== path
-    )
-      return
-    const bytes = Buffer.alloc(st.size + 1)
-    if ((await fd.read(bytes)).bytesRead !== st.size) return
-    const text = new TextDecoder('utf8', { fatal: true }).decode(bytes.subarray(0, st.size))
-    if (await safeContent(text)) return text
-  } finally {
-    await fd.close()
-  }
-}
 
 // Only copies cross the sandbox boundary. Never bind a working tree, its Git
 // metadata or the installed skill, even when filtering or sandbox setup fails.
@@ -94,8 +67,8 @@ export async function withReadView(
               )
                 return
               if (++count > 100000) throw Error('view too large')
-              const body = await readFile(src).catch(() => undefined)
-              if (body === undefined) {
+              const body = await readSnapshot(src).catch(() => undefined)
+              if (body === undefined || !(await safeContent(body))) {
                 filtered = true
                 return
               }
