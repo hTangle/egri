@@ -1,3 +1,4 @@
+import { securityContext } from '../assistant-security.ts'
 import { z } from 'zod'
 import type { SharedRepository, Source } from '../../shared.ts'
 import { ensure, type Hub } from '../hub.ts'
@@ -285,13 +286,18 @@ export class CodeSharing {
   async answer(e: Source, live: () => boolean, onAnswer?: (thread: boolean) => void) {
     if (this.closed || !live()) return
     const context = this.context(e)
-    if (!context) return
+    const log = securityContext(this.hub.store.db, 'repository', e.sender, e.chat, live).log
+    if (!context) {
+      log('repository', 'scope')
+      return
+    }
     const choices: Choice[] = [...context.repositories]
     if (context.defaults) {
       choices.push(...(await inheritedRepositories(this.runtime, context.defaults)))
       if (!live() || this.closed || this.context(e, false)?.identity !== context.identity) return
     }
     const target = releaseRequest(e.text)
+    if (!choices.length) log('repository', 'scope')
     if (!choices.length)
       return target
         ? '当前对话没有获准查询对应仓库，未读取源码。请联系管理员在智能体权限中授权对应版本。'
@@ -302,7 +308,10 @@ export class CodeSharing {
       return '可查询的仓库 · ' + choices.map((r) => r.name).join('、') + '\n' + usage
     const name = input.split(/\s+/)[0]
     const repo = explicit && choices.find((r) => r.name.toLowerCase() === name.toLowerCase())
-    if (explicit && !repo) return unavailable
+    if (explicit && !repo) {
+      log('repository', 'scope')
+      return unavailable
+    }
     const query = repo ? input.slice(name.length).trim() : input
     if (!query || query.length > 4000 || e.imageKeys?.length) return usage + ' 请用 4000 字以内的文字提问。'
     if (!shareableText('提问', query)) return '请先移除疑似凭据。'
@@ -363,11 +372,21 @@ export class CodeSharing {
               : '仓库当前没有可读取的提交，请确认访问权限和本地版本。'
           resolved.push(item)
         }
+      if (!valid()) {
+        log('repository', 'revoked')
+        return
+      }
+      for (const r of resolved) log('repository', 'allowed', r.directory)
       const { sources, failed } = await evidence(resolved, query, signal, valid, {
         required: anchored,
+        filtered: (path) => log('repository', 'filtered', path),
         excluded: (context.access?.repositories ?? []).map((r) => r.directory),
       })
-      if (!valid()) return
+      if (!valid()) {
+        log('repository', 'revoked')
+        return
+      }
+      if (!sources.length) log('repository', 'unavailable')
       const warning = failed.length ? failed.join('、') + ' 版本不可用，请检查分支或仓库连接。' : ''
       if (!sources.length) return warning || '在可读代码中没有找到相关片段，请提供函数名或相对路径。'
       if (anchored && sources.length !== resolved.length)
@@ -391,6 +410,7 @@ export class CodeSharing {
               session: key(),
               agent: 'claude',
               group: e.group,
+              security: securityContext(this.hub.store.db, 'repository', e.sender, e.chat, valid),
               timeouts: this.hub.store.timeouts,
               botModel: bot.model,
               system: system + '\n' + skillProtocol,

@@ -1,3 +1,4 @@
+import { admissible } from '../assistant-content.ts'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { RepositoryInfo } from '../../shared.ts'
@@ -13,6 +14,7 @@ export { directRepository, childRepositories, repositoryIdentity } from '../runt
 // A registered root can itself be a repository. Only roots may list children.
 // Each child needs its own rule and never becomes a development root here.
 export function checkSharedProject(runtime: Runtime, directory: string): 'root' | 'child' {
+  ensure(admissible(directory), '此仓库不允许共享', 403)
   try {
     runtime.checkProject(directory)
     return 'root'

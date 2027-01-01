@@ -1,3 +1,4 @@
+import { securityContext } from './assistant-security.ts'
 import { privateConsultation } from './assistant-process.ts'
 import type { ProcessPool } from './runtime/process-pool.ts'
 import {
@@ -1554,6 +1555,31 @@ export class Hub {
         ? this.native?.dispatches.forTurn(s, question, event, readAccess.valid)
         : undefined
       const access = readAccess && { ...readAccess, dispatch: dispatch?.action, lookup: context.lookup }
+      const actor = event?.sender ?? s.replyOrigin?.sender ?? s.owner
+      const scope = s.scheduleId
+        ? 'scheduled'
+        : s.replyTo?.group
+          ? 'group'
+          : s.owner === 'admin' && (!s.replyTo || configKey || readAccess)
+            ? 'owner'
+            : 'member'
+      const snapshot = JSON.stringify(this.store.bots.get(bot.id))
+      const security = securityContext(this.store.db, scope, actor, s.id, () => {
+        const current = this.store.sessions.get(s.id)
+        const live = this.store.bots.get(bot.id)
+        return (
+          !controller.signal.aborted &&
+          !this.closing &&
+          current?.job === job &&
+          current.owner === s.owner &&
+          current.bot === bot.id &&
+          !current.archived &&
+          !!live?.enabled &&
+          snapshot === JSON.stringify(live) &&
+          (!configKey || configKey === configForTurn(this, s, bot, question, event)) &&
+          (!readAccess || readAccess.valid())
+        )
+      })
       const assistantTools: NonNullable<Job['assistantTools']> = []
       if (turn) assistantTools.push('egri_memory')
       if (tracking) assistantTools.push('egri_task')
@@ -1670,6 +1696,7 @@ export class Hub {
               ? await this.personal!(
                   {
                     ...request,
+                    security,
                     assistantTools,
                     onText: preview(turn.input.records.length ? 'count' : 'answer'),
                     schedule,
@@ -1696,6 +1723,7 @@ export class Hub {
                   background,
                   timeouts,
                   assistantTools,
+                  security,
                 )
           if (this.closing || controller.signal.aborted) return response
           if (dispatch?.attempted()) {
@@ -1744,6 +1772,7 @@ export class Hub {
               session: s.id,
               agent: 'claude',
               system,
+              security,
               assistantTools,
               schedule,
               cacheScope: cacheScope(this, s, 'answer'),
@@ -1772,6 +1801,7 @@ export class Hub {
               session: s.id,
               agent: 'claude',
               group: true,
+              security,
               assistantTools,
               idleOnly,
               timeouts,
@@ -1811,6 +1841,7 @@ export class Hub {
             background,
             timeouts,
             assistantTools,
+            security,
           ),
         )
         finish(result)

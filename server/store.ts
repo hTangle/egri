@@ -44,7 +44,7 @@ export type Account = Member & {
       activation: string
       since: number
       sent: Record<string, number>
-      last?: {at: number; state: string}
+      last?: { at: number; state: string }
     }
   }
 }
@@ -130,7 +130,7 @@ export class Records<T extends { id: string }> {
   }
   private decode(json: unknown): T {
     const row = JSON.parse(String(json))
-    return this.mapProvider ? this.mapProvider(row, false) as T : row
+    return this.mapProvider ? (this.mapProvider(row, false) as T) : row
   }
   all(): T[] {
     return this.db
@@ -278,6 +278,12 @@ export class Store {
     this.db = new DatabaseSync(file)
     this.db.exec(`
       PRAGMA journal_mode=WAL;
+      CREATE TABLE IF NOT EXISTS assistant_audit_key(id INTEGER PRIMARY KEY, salt TEXT NOT NULL);
+      INSERT OR IGNORE INTO assistant_audit_key VALUES(1, hex(randomblob(32)));
+      CREATE TABLE IF NOT EXISTS assistant_audit(seq INTEGER PRIMARY KEY AUTOINCREMENT,time INTEGER NOT NULL,
+        scope TEXT NOT NULL,actor TEXT NOT NULL,tool TEXT NOT NULL,resource TEXT NOT NULL,decision TEXT NOT NULL);
+      CREATE TRIGGER IF NOT EXISTS assistant_audit_limit AFTER INSERT ON assistant_audit
+        BEGIN DELETE FROM assistant_audit WHERE seq <= NEW.seq - 10000; END;
       CREATE TABLE IF NOT EXISTS messages(seq INTEGER PRIMARY KEY, session TEXT NOT NULL, json TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS history ON messages(session,seq);
       CREATE INDEX IF NOT EXISTS pending_platform_deliveries ON messages(session)

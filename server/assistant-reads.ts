@@ -13,6 +13,8 @@ import { environmentId, environmentTool } from './assistant-environment.ts'
 import { pagedAction } from './query-pages.ts'
 import type { Lookup } from './consultation-history.ts'
 import { projectName } from './assistant-paths.ts'
+import { admissible } from './assistant-content.ts'
+import { withReadView } from './assistant-view.ts'
 import { localQuery } from './assistant-query.ts'
 
 export function readInstructionsFor(tools: AssistantTools, question?: string) {
@@ -40,6 +42,7 @@ export function readInstructionsFor(tools: AssistantTools, question?: string) {
 export const readInstructions = readInstructionsFor(assistantToolDefaults)
 
 export type ReadAccess = {
+  security?: import('./assistant-security.ts').Security
   permissions?: AssistantTools
   limits?: AssistantLimits
   lookup?: Lookup
@@ -54,7 +57,7 @@ const query = z.strictObject({ command: z.string().trim().min(1).max(4000) })
 export function availableProjects(roots: string[]) {
   return roots.filter((p) => {
     try {
-      return realpathSync(p) === p && statSync(p).isDirectory()
+      return admissible(p) && statSync(p).isDirectory()
     } catch {
       return false
     }
@@ -73,7 +76,7 @@ export function assistantReads(access: ReadAccess, signal: AbortSignal, cwd: str
   }
   const roots = permissions.bash && !access.dispatchOnly ? availableProjects(access.roots) : []
   const mounts = [...new Set([...roots, ...skills.roots])]
-  // Pass real directories as positional arguments, never as shell source or model instructions.
+  // Only pass isolated views as positional arguments.
   const projects = roots.map((root) => ({
     name: projectName(root),
     directory: '$EGRI_PROJECT_' + (access.roots.indexOf(root) + 1),
@@ -97,19 +100,24 @@ export function assistantReads(access: ReadAccess, signal: AbortSignal, cwd: str
           limits.bashSeconds +
           ' 秒，最多返回 ' +
           limits.toolChars +
-          ' 字符。禁写、联网或远程登录。双引号引用目录变量，如 git -C "$EGRI_PROJECT_1" ls-files。项目名仅作展示：' +
+          ' 字符。禁写、联网或远程登录。双引号引用目录变量，如 find "$EGRI_PROJECT_1" -type f。目录为过滤后的文件快照，不含 .git、凭据和被排除的文件，不能据此断言原项目缺失文件。项目名仅作展示：' +
           JSON.stringify(projects.map(({ directory, name }) => [directory, name])),
         inputSchema: z.toJSONSchema(query, { target: 'draft-7' }),
       },
       async call(args) {
-        return localQuery(
-          prelude + query.parse(args).command,
-          mounts,
+        return withReadView(
+          [...roots, ...skills.roots].map((root, i) => ({
+            root,
+            variable: variables[i],
+            skill: i >= roots.length,
+          })),
+          query.parse(args).command,
           signal,
-          cwd,
-          [...roots, ...skills.roots],
-          false,
-          limits,
+          (views, command) => {
+            check()
+            return localQuery(prelude + command, views, signal, cwd, views, false, limits)
+          },
+          (root, filtered) => access.security?.log('project', filtered ? 'filtered' : 'allowed', root),
         )
       },
     },

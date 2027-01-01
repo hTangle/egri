@@ -1,3 +1,6 @@
+import { safeContent, publicName, admissible } from '../assistant-content.ts'
+import { dirname, join } from 'node:path'
+import { existsSync } from 'node:fs'
 import { codeLimits } from '../../shared.ts'
 import type { CodeCatalog, CodeScope } from '../../shared.ts'
 import { ensure } from '../hub.ts'
@@ -31,6 +34,7 @@ export async function tree(directory: string, commit: string, paths: string[] = 
     if (
       !objectID.test(oid) ||
       !visiblePath(path) ||
+      !publicName(path) ||
       path.length > 320 ||
       !sourceFile.test(path) ||
       /(?:\.min\.[jt]s|\.min\.css|\.generated\.\w+)$/i.test(path) ||
@@ -44,8 +48,15 @@ export async function tree(directory: string, commit: string, paths: string[] = 
 }
 
 export async function readDocument(directory: string, { path, oid }: Entry): Promise<Document> {
+  let parent = dirname(join(directory, path))
+  while (parent.startsWith(directory + '/') && !existsSync(parent)) parent = dirname(parent)
+  ensure(publicName(path) && admissible(directory) && admissible(parent), '此文件不允许共享', 403)
   const body = await gitRead(directory, ['cat-file', 'blob', oid], codeLimits.fileBytes)
-  ensure(!privateText.test(body), '文件可能含有凭据，请移除后再授权 · ' + path, 403)
+  ensure(
+    !privateText.test(body) && (await safeContent(body)),
+    '文件可能含有凭据，请移除后再授权 · ' + path,
+    403,
+  )
   const lines = body.replace(/\r\n?/g, '\n').split('\n')
   if (lines.at(-1) === '') lines.pop()
   ensure(

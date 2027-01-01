@@ -1,3 +1,4 @@
+import { safeContent } from '../assistant-content.ts'
 import { createHash } from 'node:crypto'
 import { mapChanges } from './review-map.ts'
 import { reviewLocations } from './review-evidence.ts'
@@ -64,6 +65,10 @@ async function sources(
     bytes += b.length
     if (bytes > 512 * 1024 * 1024 || ++count > 100000) throw Error('review too large')
     const text = redactText(b.toString())
+    if (!(await safeContent(text))) {
+      hidden++
+      return
+    }
     if (text.includes('[疑似凭据已隐藏]') || text.includes('结果含私钥')) redacted++
     digest.update(path).update('\0').update(text).update('\0')
     await write(dir, 'source/' + path, text)
@@ -165,7 +170,7 @@ export async function reviewFiles(
     const visible: string[] = []
     for (const section of raw.split(/(?=^diff --git )/m)) {
       const clean = redactText(section)
-      if (!clean.startsWith('diff --git ')) {
+      if (!clean.startsWith('diff --git ') || !(await safeContent(clean))) {
         if (section) withheld++
         continue
       }
@@ -209,7 +214,8 @@ export async function reviewFiles(
     ? ' 另有 ' + withheld + ' 个文件的差异整体隐藏，不得据此断言这些文件无改动。'
     : ''
   const log = await read.git('log', '-32', '--format=%h %cs %s', head, '--')
-  await write(dir, 'history.txt', redactText(log))
+  const history = redactText(log)
+  await write(dir, 'history.txt', (await safeContent(history)) ? history : '[hidden]')
   await write(
     dir,
     'INDEX.md',

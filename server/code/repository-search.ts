@@ -20,6 +20,7 @@ export async function repositorySearch(
   related?: { symbols: string[]; exclude: Set<string> },
   excluded: string[] = [],
   trees: Trees = new Map(),
+  filtered?: (path: string) => void,
 ) {
   const words =
     related?.symbols.map((s) => s.toLowerCase()) ??
@@ -101,9 +102,10 @@ export async function repositorySearch(
     const batch = await Promise.allSettled(
       selected.slice(i, i + 4).map((file) => readDocument(directory, file)),
     )
-    for (const r of batch) {
+    for (const [offset, r] of batch.entries()) {
       if (r.status === 'fulfilled' && shareableText(r.value.path, r.value.lines.join('\n')))
         docs.push(r.value)
+      else filtered?.(selected[i + offset].path)
     }
   }
   // A compound symbol supplied on its own is a lookup, not a request for
@@ -127,7 +129,7 @@ export async function evidence(
   query: string,
   signal: AbortSignal,
   valid: () => boolean,
-  options: { required?: boolean; excluded?: string[] } = {},
+  options: { required?: boolean; excluded?: string[]; filtered?: (path: string) => void } = {},
 ) {
   const trees: Trees = new Map()
   const found: Evidence[] = []
@@ -149,6 +151,7 @@ export async function evidence(
         undefined,
         options.excluded,
         trees,
+        options.filtered,
       )
       if (parts.length) found.push({ repo, parts })
     } catch {
@@ -214,6 +217,7 @@ export async function evidence(
             },
             options.excluded,
             trees,
+            options.filtered,
           )
           if (!more.length) continue
           frontier.push(...more.slice(0, 2))

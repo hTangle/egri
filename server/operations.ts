@@ -27,6 +27,16 @@ export function registerOperations(
     ensure(nativeOwner(account(req)), '仅工作台所有者可查看调用', 403)
   }
   const version = (s: string) => hash(JSON.stringify([s, ledger.budget(s)]))
+  app.get('/api/assistant/audit', async (req, reply) => {
+    owner(req)
+    reply.header('Cache-Control', 'no-store')
+    const { before } = z
+      .strictObject({ before: z.coerce.number().int().positive().optional() })
+      .parse(req.query)
+    return db
+      .prepare('SELECT * FROM assistant_audit WHERE seq < ? ORDER BY seq DESC LIMIT 100')
+      .all(before ?? Number.MAX_SAFE_INTEGER)
+  })
   app.get('/api/calls', async (req) => {
     owner(req)
     const a = z.object({ scope, model: query, source: query, session: query }).parse(req.query)

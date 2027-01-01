@@ -1,3 +1,4 @@
+import { securityContext } from './assistant-security.ts'
 import { assistantLimits, groupSummaryWindow } from '../shared.ts'
 import { persona } from './agent-memory.ts'
 import { hideLocalPaths } from './assistant-paths.ts'
@@ -233,6 +234,7 @@ export async function discuss({
           session: session ?? key(),
           agent: 'claude',
           group: true,
+          security: securityContext(hub.store.db, 'group', e.sender, e.chat, valid),
           assistantTools: [
             proactive ? 'egri_participate' : 'egri_reply',
             ...(canSave ? ['egri_topics' as const] : []),

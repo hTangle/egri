@@ -1,9 +1,10 @@
+import { safeContent, admissible } from './assistant-content.ts'
 import { environmentPlugin } from './integration-plugins.ts'
 import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'
 import { assistantActions, assistantToolDefaults, type AssistantTools } from '../shared.ts'
-import { displayQuery } from './assistant-query.ts'
+import { displayQuery, redactText } from './assistant-query.ts'
 
 export type SkillSet = {
   directory: string
@@ -146,6 +147,7 @@ export async function discoverSkills(
       const root = await realpath(join(dir, name)).catch(() => undefined)
       if (
         !root ||
+        !admissible(root, true) ||
         root === home ||
         dirname(root) === '/' ||
         (await realpath(file).catch(() => undefined)) !== join(root, 'SKILL.md')
@@ -154,7 +156,7 @@ export async function discoverSkills(
       const info = await stat(file).catch(() => undefined)
       if (!info?.isFile() || info.size > 256000) continue
       const raw = await readFile(file, 'utf8').catch(() => '')
-      if (!raw.trim()) continue
+      if (!raw.trim() || !(await safeContent(redactText(raw)))) continue
       seen.add(name.toLowerCase())
       const parsed = parseSkill(raw)
       if (!parsed) continue

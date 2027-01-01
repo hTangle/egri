@@ -481,6 +481,26 @@ test('已登记的 Git 仓库可单独授权一级子仓库，不递归发现或
   assert.equal(jobs.length, 1)
 })
 
+test('默认共享保留正常源码，凭据文件及本地排除的仓库不进入模型', async (t) => {
+  const { p, save, ask, jobs, store } = setup(t)
+  const marker = 'npm' + '_' + 'abcdeF012'.repeat(4)
+  p.put('other.ts', p.source(marker))
+  p.commit()
+  assert.equal((await save([], 'admin', '', true)).statusCode, 200)
+  await ask('账单项目 lookupInvoice 怎么实现？', group)
+  assert.equal(jobs.length, 1)
+  assert.match(jobs[0].prompt, /WORKTREE/)
+  assert.ok(!jobs[0].prompt.includes(marker))
+  p.put('.egri-private', '')
+  assert.doesNotMatch((await ask('我能查哪些仓库？', group)) ?? '', /账单项目/)
+  await ask('账单项目 lookupInvoice 怎么实现？', group)
+  assert.equal(jobs.length, 1)
+  const events = store.db.prepare('SELECT * FROM assistant_audit').all()
+  assert.ok(events.some((e) => e.decision === 'filtered'))
+  assert.ok(events.some((e) => e.decision === 'scope'))
+  assert.ok(!JSON.stringify(events).includes(p.directory))
+})
+
 test('默认开放只覆盖可问答的群和绑定成员，继承新增仓库，单仓拒绝、撤销和切换应用优先', async (t) => {
   const playground = codeProject()
   t.after(playground.dispose)

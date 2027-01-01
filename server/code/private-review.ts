@@ -1,3 +1,4 @@
+import { securityContext } from '../assistant-security.ts'
 import { assistantTools } from '../../shared.ts'
 import type { Bot, Channel, Message, Result, Source } from '../../shared.ts'
 import type { Hub } from '../hub.ts'
@@ -172,6 +173,7 @@ export async function reviewPrivate(
             agent: 'claude',
             botModel: bot.model,
             timeouts: hub.store.timeouts,
+            security: securityContext(hub.store.db, 'owner', s.owner, s.id, authorized),
             system: dispatch.instructions,
             prompt: JSON.stringify({ question: question.body, changes: reviews.map((r) => r.summary) }),
             readAccess: {
@@ -243,6 +245,7 @@ export async function reviewPrivate(
         {
           id: job,
           session: s.id,
+          security: securityContext(hub.store.db, 'owner', s.owner, s.id, authorized),
           mrReview: true,
           timeouts: hub.store.timeouts,
           onText,

@@ -136,6 +136,13 @@ test('仅本人能改预算和停止任务，旧请求不能覆盖设置或停�
   const cookies = { egri_native: store.ticket('admin') }
   const url = '/api/calls?scope=dev'
   const other = { egri_native: store.ticket('other') }
+  const audit = '/api/assistant/audit'
+  assert.equal((await app.inject({ url: audit })).statusCode, 401)
+  assert.equal((await app.inject({ url: audit, cookies: other })).statusCode, 403)
+  const response = await app.inject({ url: audit, cookies })
+  assert.equal(response.statusCode, 200)
+  assert.deepEqual(response.json(), [])
+  assert.match(response.headers['cache-control'] as string, /no-store/)
   assert.equal((await app.inject({ url, cookies: other })).statusCode, 403)
   const post = (payload: object, c = cookies) =>
     app.inject({ url: '/api/calls', cookies: c, method: 'POST', payload })

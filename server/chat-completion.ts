@@ -1,3 +1,5 @@
+import { permits, type Security } from './assistant-security.ts'
+import { safeContent } from './assistant-content.ts'
 import { timeoutDefaults } from '../timeouts.ts'
 import { turnActions } from './assistant-actions.ts'
 import { idleCompletion, type ToolCall } from './idle-completion.ts'
@@ -19,7 +21,17 @@ export async function chatCompletion(
   idleOnly = false,
   timeouts: Pick<typeof timeoutDefaults, 'requestSeconds' | 'teamIdleMinutes'> = timeoutDefaults,
   names?: AssistantAction[],
+  security?: Security,
 ): Promise<Result> {
+  if (security) {
+    for (const text of [system, ...inputs.map((i) => i.content)]) {
+      if (!(await safeContent(text))) {
+        security.log('prompt', 'sensitive')
+        return { error: '本轮资料可能含有凭据，未发送到模型。' }
+      }
+    }
+    if (!security.valid()) throw Error('授权已变化')
+  }
   const messages: object[] = [
     { role: 'system', content: system },
     ...inputs.map((item, i) =>
@@ -102,6 +114,11 @@ export async function chatCompletion(
     )
       throw Error('未授权的工具组合')
     const calls = toolCalls.map((call) => {
+      const op = call.function?.name
+      if (security && (!op || !permits(security.scope, op) || !schemas.some((s) => s.name === op))) {
+        security.log(op, 'scope')
+        throw Error('未知工具')
+      }
       const tool = turn.tools.find((t) => t.schema.name === call.function?.name)
       if (!scheduling && !tool) throw Error('未知工具')
       const arg = call.function.arguments
@@ -117,10 +134,20 @@ export async function chatCompletion(
     messages.push({ role: 'assistant', content: content ?? null, tool_calls: toolCalls })
     for (const { call, input, tool } of calls) {
       deadline.throwIfAborted()
+      if (security && !security.valid()) {
+        security.log(call.function.name, 'revoked')
+        throw Error('授权已变化')
+      }
       const text = tool
         ? await tool.call(input).catch(() => '参数无效，本次操作未执行。请直接回答问题。')
         : schedule!.call(input).text
-      messages.push({ role: 'tool', tool_call_id: call.id, content: text })
+      const safe = await safeContent(text)
+      if (security && !security.valid()) {
+        security.log(call.function.name, 'revoked')
+        throw Error('授权已变化')
+      }
+      security?.log(call.function.name, safe ? 'allowed' : 'sensitive')
+      messages.push({ role: 'tool', tool_call_id: call.id, content: safe ? text : '结果已隐藏。' })
     }
     if (turn.terminal()) return turn.finish({ usage: consumed })
     if (!scheduling && content?.trim()) return turn.finish({ answer: content, usage: consumed })

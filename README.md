@@ -115,6 +115,8 @@ Import Markdown and plain text into the knowledge base. Owners can publish, unpu
 
 Code access in group chats is read-only. Pin a repository to a commit or follow a local or remote branch. Sharing a local skill with a group makes its instructions and reference documents available without granting permission to run its scripts.
 
+When default repository access is enabled, put an empty `.egri-private` file at a repository root to exclude it locally. See [assistant isolation and access logs](docs/runtime.md#assistant-isolation-and-access-logs).
+
 ## Task center
 
 Track follow-ups, coding tasks, approvals, verification runs, and schedules in one place. Filter by status, source, or keyword, then open a task to return to its original conversation.

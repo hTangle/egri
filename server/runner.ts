@@ -1,3 +1,4 @@
+import { guardedCall, type Security } from './assistant-security.ts'
 import { assistantTag, keepProcess, type Consultation } from './assistant-process.ts'
 import { ProcessLease } from './runtime/process-pool.ts'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -288,6 +289,7 @@ export async function execute(
   access?: Reads | GroupAccess,
   onText?: (delta: string) => void,
   reuse?: Consultation & { retain: () => void },
+  security?: Security,
 ): Promise<Result> {
   const turn = turnActions(bot ? job.assistantTools : [])
   // A tool-only turn gets an empty plugin. It never opts into the owner's
@@ -489,10 +491,21 @@ export async function execute(
           onProgress()
         if (grants && actions && event.type === 'control_request') {
           const internal = actions.some((a) => 'local:' + a.schema.name === event.request?.input?.skill)
-          const reply =
-            group && !internal
-              ? groupSkillPermission(group.turn, event.request)
-              : await skillPermission(grants, actions, event.request)
+          const requested = event.request?.input?.skill
+          const skill =
+            typeof requested === 'string' && requested.startsWith('local:') ? requested.slice(6) : ''
+          const grantedSkill = group?.turn.skills.has(skill) || reads?.skills.names.has(skill)
+          const reply = await guardedCall(
+            bot === 'group' ? 'group' : 'owner',
+            security,
+            internal ? skill : grantedSkill ? 'skill' : 'unknown',
+            !internal && grantedSkill ? skill : undefined,
+            () => grants.check(),
+            async () =>
+              group && !internal
+                ? groupSkillPermission(group.turn, event.request)
+                : skillPermission(grants, actions, event.request),
+          )
           // The validated selection is terminal. The hub issues the card and
           // receipt; returning a Skill result would start another model round.
           // A rejected MR-only choice is terminal too. Returning the denial

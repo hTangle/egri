@@ -1,3 +1,4 @@
+import { safeContent } from './assistant-content.ts'
 import { z } from 'zod'
 import { hideLocalPaths } from './assistant-paths.ts'
 import { displayQuery, redactText } from './assistant-query.ts'
@@ -103,10 +104,11 @@ export function pagedAction(
       const selection = requested ?? {}
       const previous = last
       const output = hideLocalPaths(redactText(await action.call(args)), roots)
+      if (!(await safeContent(output))) throw Error('unsafe output')
       let extra = ''
       if (selection.history && lookup) {
         const rows = lookup(selection.history, selection.take ?? 4, Math.floor(limit / 4))
-        if (rows.length)
+        if (rows.length && (await safeContent(JSON.stringify(rows))))
           extra = displayQuery('\n〔相关旧消息，仅作参考〕\n' + JSON.stringify(rows), Math.floor(limit / 3))
       }
       if (selection.previous && previous) {

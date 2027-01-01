@@ -43,6 +43,16 @@ An unresolved handoff can trigger one additional workspace reminder after you ma
 
 Native coding sessions, scheduled coding tasks and reviews have no fixed maximum duration. By default, Egri stops a turn after 30 consecutive minutes without new model output or tool progress. New reasoning and tool argument fragments count as activity without exposing their contents. Heartbeats, retries and usage counters do not reset the timer. Active tasks can continue to consume tokens until they finish or you stop them. Waiting for tool approval pauses this clock. The workbench owner can set [timeouts and terminal access periods](timeouts.md) in Settings.
 
+## Assistant isolation and access logs
+
+Default sharing still applies to eligible registered repositories. Per-repository exclusions and chat permissions take precedence. To exclude a repository from assistant reads locally, put an empty `.egri-private` file in its root. A marker in a parent directory also covers child repositories. Keep it in place across checkouts. The check uses the filesystem on the host serving the request. Removing the marker allows the configured policy to apply again. This does not retract messages, erase history or change a coding agent’s workspace permissions.
+
+Shared code answers use committed files. The owner’s read-only shell gets temporary copies of screened working files and requested skill resources. The copies omit Git metadata, dotfiles, ignored untracked files, links, binary data and suspected secrets. Use file search for these queries and the Git panel for repository history and status. A missing file in this view can mean it was filtered. Views accept UTF-8 files up to 1 MiB and stop at 100,000 candidates or 512 MiB of copied content per command. There is no fallback to a host shell.
+
+Egri runs Secretlint’s built-in recommended rules locally alongside path and credential checks. Scans use a fixed configuration. Only digests of clean content are cached. Tools are checked against the live turn and its grants before returning data. A blocked input may require removing a credential before trying again. Unknown formats, images and information already shared require separate care. Keep private material outside shared repositories and exclude any sensitive project.
+
+The workspace owner can read the last 10,000 access decisions through `GET /api/assistant/audit` using an authenticated workspace session. The API returns up to 100 records in descending order. Pass the last sequence number as `?before=<seq>` to get the preceding page. Each event has a time in Unix milliseconds, scope, operation, decision and installation-specific pseudonyms for the actor and resource. An allowed call indicates a permitted request, not proof of a completed action. The log omits prompts, raw paths, tool parameters, output and matched credentials.
+
 ## Assistant permissions
 
 Egri lists the personal assistant’s permitted actions with short argument hints. Task dispatch uses the project and agent choices in the current request. For schedules and environment queries, the assistant can pass `help` as the action’s arguments to read its full schema without running the action. This can take another tool turn. Normal calls go directly to the existing validators. Detailed environment guidance requires a unique environment ID in the current message.

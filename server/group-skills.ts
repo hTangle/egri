@@ -1,3 +1,4 @@
+import { safeContent, admissible } from './assistant-content.ts'
 import { environmentPlugin } from './integration-plugins.ts'
 import { constants } from 'node:fs'
 import { mkdir, open, readdir, realpath, writeFile } from 'node:fs/promises'
@@ -29,7 +30,9 @@ async function markdown(file: string) {
     const bytes = Buffer.alloc(st.size + 1)
     const { bytesRead } = await fd.read(bytes)
     if (bytesRead !== st.size || bytes.subarray(0, bytesRead).includes(0)) throw Error('invalid skill file')
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, bytesRead))
+    const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, bytesRead))
+    if (!(await safeContent(redactText(content)))) throw Error('unsafe skill file')
+    return content
   } finally {
     await fd.close()
   }
@@ -92,7 +95,8 @@ export async function discoverGroupSkills(home: string, requested?: Set<string>)
       try {
         const root = await realpath(join(dir, name))
         // Shared installs can be symlinked into more than one provider.
-        if (!root.startsWith(home + '/') || basename(dirname(root)) !== 'skills') continue
+        if (!admissible(root, true) || !root.startsWith(home + '/') || basename(dirname(root)) !== 'skills')
+          continue
         if (!(await realpath(join(root, 'SKILL.md')).catch(() => undefined))) continue
         seen.add(lower)
         const skill = await snapshot(root, name, source)
