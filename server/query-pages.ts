@@ -1,3 +1,4 @@
+import { projectToolNames } from './project-tools.ts'
 import { safeContent } from './assistant-content.ts'
 import { z } from 'zod'
 import { hideLocalPaths } from './assistant-paths.ts'
@@ -120,7 +121,9 @@ export function pagedAction(
           })
       }
       const room = limit - extra.length
-      last = { text: output, width: pageWidth(room, selection.size) }
+      // Source scopes or file membership can change within a single turn.
+      if (!projectToolNames.includes(action.schema.name))
+        last = { text: output, width: pageWidth(room, selection.size) }
       return queryPages(output, question, room, selection) + extra
     },
   }

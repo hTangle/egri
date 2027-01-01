@@ -10,9 +10,13 @@ import { projectName } from './assistant-paths.ts'
 export class ReadViewCache {
   dir?: string
   scope?: string
-  busy = false
+  pending?: Promise<void>
   versions = new Map<string, string>()
   async close() {
+    await this.pending
+    await this.clear()
+  }
+  async clear() {
     const dir = this.dir
     this.dir = undefined
     this.versions.clear()
@@ -38,8 +42,11 @@ export async function withReadView(
   paths?: string[],
 ) {
   const state = cache ?? new ReadViewCache()
-  if (state.busy) throw Error('view in use')
-  state.busy = true
+  if (state.pending) throw Error('view in use')
+  let release!: () => void
+  state.pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
   let ok = false
   const next = new Map<string, string>()
   let bytes = 0,
@@ -50,7 +57,7 @@ export async function withReadView(
       ({ root, variable }) => command.includes(variable) || command.includes(root),
     )
     const scope = JSON.stringify([entries, selected, paths])
-    if (scope !== state.scope) await state.close()
+    if (scope !== state.scope) await state.clear()
     state.scope = scope
     const tmp = (state.dir ??= await realpath(await mkdtemp(join(tmpdir(), 'egri-view-'))))
     for (const [i, { root, skill }] of entries.entries()) {
@@ -69,9 +76,15 @@ export async function withReadView(
         const git = files.find((f) => f.name === '.git')
         if (git) {
           if (!git.isDirectory() && !git.isFile()) return
+          const scope =
+            !skill && paths && !paths.some((p) => relative === p || relative.startsWith(p + '/'))
+              ? paths
+                  .filter((p) => !relative || p.startsWith(relative + '/'))
+                  .map((p) => (relative ? p.slice(relative.length + 1) : p))
+              : []
           const listing = await gitRead(
             base,
-            ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+            ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...scope],
             12 * 1024 * 1024,
           )
           allowed = new Set()
@@ -166,9 +179,10 @@ export async function withReadView(
     )
   } finally {
     try {
-      if (!cache || !ok) await state.close()
+      if (!cache || !ok) await state.clear()
     } finally {
-      state.busy = false
+      state.pending = undefined
+      release()
     }
   }
 }

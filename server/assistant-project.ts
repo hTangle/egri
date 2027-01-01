@@ -12,6 +12,7 @@ import {
   excerpt,
   withRepository,
   workingText,
+  workingPaths,
   type Register,
   type Context,
 } from './assistant-project-source.ts'
@@ -20,7 +21,7 @@ import { gitTools } from './assistant-project-git.ts'
 import type { Security } from './assistant-security.ts'
 
 const selection = {
-  project: z.int().positive().optional(),
+  project: z.union([z.int().positive(), z.string().min(1).max(255)]).optional(),
   repository: relativeFile.refine((p) => !p.includes('/')).optional(),
 }
 export function projectTools(projects: Map<number, string>, signal: AbortSignal, security?: Security) {
@@ -33,10 +34,19 @@ export function projectTools(projects: Map<number, string>, signal: AbortSignal,
       schema: { name, description, inputSchema: z.toJSONSchema(input, { target: 'draft-7' }) },
       async call(raw) {
         const { project, repository, ...args } = z.object(selection).passthrough().parse(raw)
+        // Names map only to live, registered projects. Ambiguous labels need the numeric ID.
+        const matches =
+          typeof project === 'string'
+            ? [...projects.values()].filter((root) => projectName(root) === project)
+            : []
         const base =
-          project === undefined && projects.size === 1
-            ? [...projects.values()][0]
-            : projects.get(project ?? 0)
+          typeof project === 'string'
+            ? matches.length === 1
+              ? matches[0]
+              : undefined
+            : project === undefined && projects.size === 1
+              ? [...projects.values()][0]
+              : projects.get(project ?? 0)
         if (
           project === undefined &&
           !base &&
@@ -82,7 +92,7 @@ export function projectTools(projects: Map<number, string>, signal: AbortSignal,
   )
   register(
     'file_read',
-    '读取当前工作文件，必填 path，可选 start、end（从 1 起，含首尾）。',
+    '读取工作文件，如 {"project":1,"path":"src/main.ts"}。必填相对 path，可选 start、end（从 1 起，含首尾）。',
     { path: relativeFile, ...lines },
     (c, a) => files(c, a.path, { read: a }),
   )
@@ -151,45 +161,50 @@ async function files(
         c.filtered()
         return
       }
-      await withRepository(base, c.signal, async (r) => {
-        const paths = target ? [target] : []
-        const names = term
-          ? await r.matches(
-              '--no-textconv',
-              '--threads=2',
-              '--untracked',
-              '--exclude-standard',
-              '-I',
-              '-i',
-              '-F',
-              '-l',
-              '-z',
-              '-e',
-              op!.text!,
-              '--',
-              ...paths,
-            )
-          : await r.git('ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...paths)
-        const children = new Set<string>()
-        for (const p of names.split('\0')) {
-          if (truncated) break
-          if (!p) continue
-          c.signal.throwIfAborted()
-          if (!permitted(p)) {
-            c.filtered()
-            continue
-          }
-          if (op) {
-            if (!op.read || p === target) await inspect(join(prefix, p))
-          } else {
-            const name = p.slice(target ? target.length + 1 : 0).split('/')[0]
-            if (!name || children.has(name)) continue
-            children.add(name)
-            listEntry(join(base, target), name)
-          }
+      const paths = target ? [target] : []
+      let names: string[]
+      if (term) {
+        const result = await withRepository(base, c.signal, (r) =>
+          r.matches(
+            '--no-textconv',
+            '--threads=2',
+            '--untracked',
+            '--exclude-standard',
+            '-I',
+            '-i',
+            '-F',
+            '-l',
+            '-z',
+            '-e',
+            op!.text!,
+            '--',
+            ...paths,
+          ),
+        )
+        const matches = result.split('\0').filter(permitted)
+        if (!matches.length) return
+        const members = new Set(await workingPaths(base, result.length < 16000 ? matches : paths))
+        names = matches.filter((p) => members.has(p))
+      } else names = await workingPaths(base, paths)
+      const children = new Set<string>()
+      for (const p of names) {
+        if (truncated) break
+        if (!p) continue
+        c.signal.throwIfAborted()
+        if (!permitted(p)) {
+          c.filtered()
+          continue
         }
-        return ''
-      })
+        if (op) {
+          if (!op.read || p === target) await inspect(join(prefix, p))
+        } else {
+          const name = p.slice(target ? target.length + 1 : 0).split('/')[0]
+          if (!name || children.has(name)) continue
+          children.add(name)
+          listEntry(join(base, target), name)
+        }
+      }
+
       return
     }
     if (target) {

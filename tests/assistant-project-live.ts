@@ -47,6 +47,8 @@ try {
         '-c',
         'core.hooksPath=/dev/null',
         '-c',
+        'gc.auto=0',
+        '-c',
         'user.name=Fixture',
         '-c',
         'user.email=test@example.invalid',

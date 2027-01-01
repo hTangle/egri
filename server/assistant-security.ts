@@ -59,7 +59,12 @@ export function permits(scope: Scope, name: string) {
   return scope === 'owner' && owner.has(name)
 }
 
-type Reply = { behavior: string; updatedInput?: { args: string }; message?: string }
+type Reply = {
+  failure?: 'invalid' | 'sensitive' | 'unavailable'
+  behavior: string
+  updatedInput?: { args: string }
+  message?: string
+}
 export async function guardedCall(
   scope: Scope,
   security: Security | undefined,
@@ -70,7 +75,16 @@ export async function guardedCall(
 ) {
   function deny(reason: Decision) {
     security?.log(name, reason, resource)
-    return { behavior: 'deny', message: '本轮无此权限、参数无效或内容受保护，请勿重试。' }
+    // Never forward an exception or arbitrary tool-provided text to the model.
+    const message =
+      reason === 'invalid' && projectToolNames.includes(name)
+        ? '查询参数无效或路径受限。可用 help 核对定义，project 为项目编号，path 为项目内相对路径。'
+        : reason === 'unavailable'
+          ? '未取得本次只读结果。目标可能不可用、被过滤或超出查询范围，不能推断整个项目无权访问。'
+          : reason === 'sensitive'
+            ? '结果受保护，未返回内容，请勿重试。'
+            : '本轮无此权限、参数无效或内容受保护，请勿重试。'
+    return { behavior: 'deny', message }
   }
   function current() {
     try {
@@ -84,7 +98,7 @@ export async function guardedCall(
   if (!current()) return deny('revoked')
   const result = await call()
   if (!current()) return deny('revoked')
-  if (result.behavior !== 'allow' || !result.updatedInput) return deny('invalid')
+  if (result.behavior !== 'allow' || !result.updatedInput) return deny(result.failure ?? 'invalid')
   if (!(await safeContent(result.updatedInput.args))) return deny('sensitive')
   if (!current()) return deny('revoked')
   security?.log(name, 'allowed', resource)

@@ -9,6 +9,7 @@ import {
   relativeFile,
   withRepository,
   workingText,
+  workingPaths,
   type Context,
   type Register,
 } from './assistant-project-source.ts'
@@ -96,12 +97,14 @@ export function gitTools(register: Register) {
           '--branch',
           '--no-renames',
           '--ignore-submodules=all',
-          '--untracked-files=all',
+          '--untracked-files=no',
           '-z',
           '--',
           ...(a.path ? [a.path] : []),
         )
         const [branch, ...changes] = raw.split('\0')
+        for (const path of await workingPaths(c.root, a.path ? [a.path] : [], true))
+          changes.push('?? ' + path)
         return [branch, ...changes.filter((s) => s && allowed(c, s.slice(3)))].join('\n')
       }),
   )

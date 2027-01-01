@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { admissible, publicName, readSnapshot, safeContent } from './assistant-content.ts'
-import { directRepository, visiblePath } from './runtime/repository.ts'
+import { directRepository, gitRead, visiblePath } from './runtime/repository.ts'
 import { localView, reader } from './runtime/review-git.ts'
 export const permitted = (path: string) => visiblePath(path) && publicName(path)
 export const relativeFile = z.string().refine(permitted)
@@ -56,4 +56,23 @@ export async function workingText(root: string, path: string) {
   if (!permitted(path) || !admissible(parent)) return
   const body = await readSnapshot(join(root, path)).catch(() => undefined)
   if (body !== undefined && (await safeContent(body)) && admissible(parent)) return body
+}
+
+// Use the same fixed membership query as the sanitized Bash view, including
+// per-repository exclusions. User-configured filters never process file bytes.
+export async function workingPaths(root: string, paths: string[], untrackedOnly = false) {
+  const list = await gitRead(
+    root,
+    [
+      'ls-files',
+      '-z',
+      ...(untrackedOnly ? [] : ['--cached']),
+      '--others',
+      '--exclude-standard',
+      '--',
+      ...paths,
+    ],
+    32 * 1024 * 1024,
+  )
+  return list.split('\0').filter(Boolean)
 }

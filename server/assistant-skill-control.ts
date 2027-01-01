@@ -86,8 +86,16 @@ const request = z.object({
   }),
 })
 
-export async function skillPermission(reads: Reads, actions: SkillAction[], raw: unknown) {
-  const deny = { behavior: 'deny', message: '本轮没有此权限或参数无效，请勿重试。' }
+type SkillReply =
+  | { behavior: 'allow'; updatedInput: { skill: string; args: string } }
+  | { behavior: 'deny'; message: string; failure?: 'invalid' | 'sensitive' | 'unavailable' }
+
+export async function skillPermission(
+  reads: Reads,
+  actions: SkillAction[],
+  raw: unknown,
+): Promise<SkillReply> {
+  const deny = { behavior: 'deny', message: '本轮没有此权限或参数无效，请勿重试。' } as const
   try {
     reads.check()
     const { input } = request.parse(raw)
@@ -115,7 +123,20 @@ export async function skillPermission(reads: Reads, actions: SkillAction[], raw:
             ? {}
             : parseEnvelope(args)
       if (!value) return deny
-      args = await action.call(value)
+      try {
+        args = await action.call(value)
+      } catch (error) {
+        if (projectToolNames.includes(name) || name === 'readonly_bash') {
+          const failure =
+            error instanceof z.ZodError
+              ? ('invalid' as const)
+              : error instanceof Error && error.message === 'unsafe output'
+                ? ('sensitive' as const)
+                : ('unavailable' as const)
+          return { ...deny, failure }
+        }
+        return deny
+      }
     } else if (!reads.skills.names.has(name)) return deny
     reads.check()
     const limit =
