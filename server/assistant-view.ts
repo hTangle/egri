@@ -1,9 +1,30 @@
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readdir, realpath, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { admissible, publicName, readSnapshot, safeContent } from './assistant-content.ts'
 import { visiblePath, gitRead } from './runtime/repository.ts'
 import { projectName } from './assistant-paths.ts'
+
+// Private to one assistant turn, including when the CLI process is reused.
+// Only reuse an already screened copy while the file identity and scope match.
+export class ReadViewCache {
+  dir?: string
+  scope?: string
+  busy = false
+  versions = new Map<string, string>()
+  async close() {
+    const dir = this.dir
+    this.dir = undefined
+    this.versions.clear()
+    if (dir) await rm(dir, { recursive: true, force: true })
+  }
+}
+
+async function version(file: string) {
+  const st = await lstat(file, { bigint: true })
+  if (!st.isFile() || st.nlink !== 1n || st.size > 1048576n || (await realpath(file)) !== file) return
+  return [st.dev, st.ino, st.size, st.ctimeNs, st.mtimeNs].join(':')
+}
 
 // Only copies cross the sandbox boundary. Never bind a working tree, its Git
 // metadata or the installed skill, even when filtering or sandbox setup fails.
@@ -13,8 +34,14 @@ export async function withReadView(
   signal: AbortSignal,
   run: (views: string[], command: string) => Promise<string>,
   record?: (root: string, filtered: boolean) => void,
+  cache?: ReadViewCache,
+  paths?: string[],
 ) {
-  const tmp = await realpath(await mkdtemp(join(tmpdir(), 'egri-view-')))
+  const state = cache ?? new ReadViewCache()
+  if (state.busy) throw Error('view in use')
+  state.busy = true
+  let ok = false
+  const next = new Map<string, string>()
   let bytes = 0,
     count = 0
   try {
@@ -22,10 +49,14 @@ export async function withReadView(
     const selected = entries.map(
       ({ root, variable }) => command.includes(variable) || command.includes(root),
     )
+    const scope = JSON.stringify([entries, selected, paths])
+    if (scope !== state.scope) await state.close()
+    state.scope = scope
+    const tmp = (state.dir ??= await realpath(await mkdtemp(join(tmpdir(), 'egri-view-'))))
     for (const [i, { root, skill }] of entries.entries()) {
       signal.throwIfAborted()
       const view = join(tmp, String(i))
-      await mkdir(view)
+      await mkdir(view, { recursive: true })
       views.push(view)
       // Relative paths use the first root. Other roots are materialized on explicit reference.
       if (!selected[i] && (i || selected.some(Boolean))) continue
@@ -58,6 +89,12 @@ export async function withReadView(
           const batch = await Promise.allSettled(
             files.slice(j, j + 12).map(async (f) => {
               const path = join(relative, f.name)
+              if (
+                !skill &&
+                paths &&
+                !paths.some((p) => path === p || path.startsWith(p + '/') || p.startsWith(path + '/'))
+              )
+                return
               if (!visiblePath(path) || !publicName(path) || (allowed && !allowed.has(path))) return
               const src = join(root, path)
               if (f.isDirectory()) return src
@@ -67,16 +104,30 @@ export async function withReadView(
               )
                 return
               if (++count > 100000) throw Error('view too large')
-              const body = await readSnapshot(src).catch(() => undefined)
-              if (body === undefined || !(await safeContent(body))) {
+              const dest = join(view, path)
+              const stamp = await version(src).catch(() => undefined)
+              if (stamp && state.versions.get(dest) === stamp) {
+                bytes += Number(stamp.split(':')[2])
+                if (bytes > 512 * 1024 * 1024) throw Error('view too large')
+                next.set(dest, stamp)
+                return
+              }
+              const body = stamp && (await readSnapshot(src).catch(() => undefined))
+              if (
+                !stamp ||
+                body === undefined ||
+                !(await safeContent(body)) ||
+                stamp !== (await version(src))
+              ) {
                 filtered = true
                 return
               }
               bytes += Buffer.byteLength(body)
               if (bytes > 512 * 1024 * 1024) throw Error('view too large')
-              const dest = join(view, path)
+              if (state.versions.has(dest)) await unlink(dest)
               await mkdir(dirname(dest), { recursive: true })
               await writeFile(dest, body, { mode: 0o400, flag: 'wx' })
+              next.set(dest, stamp)
             }),
           )
           for (const item of batch) {
@@ -91,12 +142,33 @@ export async function withReadView(
       record?.(root, filtered)
       command = command.replaceAll(root, () => view)
     }
+    // Remove deletions, newly ignored files, private subtrees and replacements
+    // that failed the content check before exposing the view again.
+    const prune = new Set<string>()
+    for (const file of state.versions.keys())
+      if (!next.has(file)) {
+        await unlink(file)
+        for (let dir = dirname(file); !views.includes(dir) && dir.startsWith(tmp + '/'); dir = dirname(dir))
+          prune.add(dir)
+      }
+    for (const dir of [...prune].sort((a, b) => b.length - a.length)) {
+      await rmdir(dir).catch((error) => {
+        if (error.code !== 'ENOTEMPTY') throw error
+      })
+    }
+    state.versions = next
+    signal.throwIfAborted()
     const result = await run(views, command)
+    ok = true
     return result.replaceAll(
       new RegExp(tmp.replace(/[.*+?^$()|[\]\\]/g, '\\$&') + '/(\\d+)\\b', 'g'),
       (_, index) => (entries[index] ? projectName(entries[index].root) : '[project]'),
     )
   } finally {
-    await rm(tmp, { recursive: true, force: true })
+    try {
+      if (!cache || !ok) await state.close()
+    } finally {
+      state.busy = false
+    }
   }
 }

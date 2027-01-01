@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { execute } from './runner.ts'
 import { executionDeadline } from './execution-deadline.ts'
 import { failureNotices } from './reply-progress.ts'
+import { ReadViewCache } from './assistant-view.ts'
 import { stageSkills } from './assistant-skills.ts'
 import { stageGroupSkills, type GroupSkillTurn } from './group-skills.ts'
 import { assistantReads, type ReadAccess } from './assistant-reads.ts'
@@ -51,6 +52,7 @@ export function assistantSession(job: Parameters<Assistant>[0]) {
 // Only the authenticated owner's direct conversation can supply readAccess.
 export const personalAssistant: Assistant = async (job, signal, progress = () => {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'egri-assistant-'))
+  const views = new ReadViewCache()
   let retained = false
   const review = job.mrReview && !job.group
   const idleOnly = job.idleOnly && !review
@@ -92,7 +94,7 @@ export const personalAssistant: Assistant = async (job, signal, progress = () =>
         ? await stageGroupSkills(dir, job.nativeSkills)
         : job.readAccess && !review && !job.group
           ? assistantReads(
-              { ...job.readAccess, security: job.security },
+              { ...job.readAccess, security: job.security, views },
               active,
               dir,
               await stageSkills(dir, undefined, job.readAccess.dispatchOnly, job.readAccess.permissions),
@@ -130,6 +132,6 @@ export const personalAssistant: Assistant = async (job, signal, progress = () =>
   } finally {
     timeout.abort()
     deadline.stop()
-    if (!retained) await rm(dir, { recursive: true, force: true })
+    await Promise.all([views.close(), !retained && rm(dir, { recursive: true, force: true })])
   }
 }

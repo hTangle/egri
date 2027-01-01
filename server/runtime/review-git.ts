@@ -62,6 +62,16 @@ export async function localView(root: string, view: string) {
   const head = await lstat(join(git, 'HEAD'))
   if (!head.isFile() || head.size > 4096) throw Error('invalid Git HEAD')
   await copyFile(join(git, 'HEAD'), join(view, 'HEAD'))
+  const exclude = join(git, 'info', 'exclude')
+  const ignored = await lstat(exclude).catch((error) => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  if (ignored) {
+    if (!ignored.isFile() || (await lstat(join(git, 'info'))).isSymbolicLink())
+      throw Error('linked Git exclusions')
+    await mkdir(join(view, 'info'))
+    await symlink(exclude, join(view, 'info', 'exclude'))
+  }
   for (const name of ['index', 'refs', 'packed-refs', 'objects', 'shallow']) {
     const source = join(git, name)
     const info = await lstat(source).catch(() => undefined)
@@ -86,6 +96,7 @@ export function reader(view: string, root: string | undefined, signal: AbortSign
   const query = (cmd: string, args: string[]) =>
     localQuery(prelude + cmd, roots, signal, roots[0], [view, ...args], true)
   return {
+    matches: (...args: string[]) => query('g grep "$@" || test "$?" = 1', args),
     git: (...args: string[]) => query('g "$@"', args),
     async objects(ids: string[]) {
       const content = Buffer.from(
@@ -104,4 +115,4 @@ export function reader(view: string, root: string | undefined, signal: AbortSign
     },
   }
 }
-export type ReviewReader = ReturnType<typeof reader>
+export type ReviewReader = Pick<ReturnType<typeof reader>, 'git' | 'objects'>

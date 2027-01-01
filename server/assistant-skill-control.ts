@@ -1,3 +1,4 @@
+import { projectToolNames } from './project-tools.ts'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -24,7 +25,7 @@ export type SkillAction = {
 // tools and installed skills stay intact. Dispatch already has turn-specific
 // instructions (agent IDs, project numbers, parallel work and authority).
 function catalogEntry(schema: SkillAction['schema']) {
-  if (assistantActions.some((name) => name === schema.name))
+  if (projectToolNames.includes(schema.name) || assistantActions.some((name) => name === schema.name))
     return 'args 传 JSON 字符串。' + schema.description
   switch (schema.name) {
     case 'egri_dispatch':
@@ -93,7 +94,11 @@ export async function skillPermission(reads: Reads, actions: SkillAction[], raw:
     const name = input.skill.slice(6)
     const action = actions.find((a) => a.schema.name === name)
     let args = input.args ?? ''
-    if (action && (name === 'egri_schedule' || name === 'environment_status') && args.trim() === 'help') {
+    if (
+      action &&
+      (name === 'egri_schedule' || name === 'environment_status' || projectToolNames.includes(name)) &&
+      args.trim() === 'help'
+    ) {
       // The action must have been granted to this turn. Never query the
       // environment or mutate a schedule while resolving its argument schema.
       args =
@@ -106,13 +111,18 @@ export async function skillPermission(reads: Reads, actions: SkillAction[], raw:
       const value =
         name === 'readonly_bash' && !args.trimStart().startsWith('{')
           ? { command: args }
-          : parseEnvelope(args)
+          : !args.trim() && projectToolNames.includes(name)
+            ? {}
+            : parseEnvelope(args)
       if (!value) return deny
       args = await action.call(value)
     } else if (!reads.skills.names.has(name)) return deny
     reads.check()
     const limit =
-      action && (name === 'readonly_bash' || name === 'environment_status') ? reads.toolChars : undefined
+      action &&
+      (name === 'readonly_bash' || name === 'environment_status' || projectToolNames.includes(name))
+        ? reads.toolChars
+        : undefined
     return { behavior: 'allow', updatedInput: { skill: input.skill, args: inert(args, limit) } }
   } catch {
     return deny

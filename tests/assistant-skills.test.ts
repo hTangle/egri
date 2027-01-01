@@ -1,4 +1,5 @@
 import './fixtures/test-plugins.ts'
+import { projectToolNames } from '../server/project-tools.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -247,7 +248,11 @@ test('分项关闭工具时不发布技能、目录或被禁用的调用入口',
     const actions = await installActions(reads)
     assert.deepEqual(
       actions.map((a) => a.schema.name),
-      mode === 'bash' ? ['readonly_bash'] : mode === 'environment' ? ['environment_status'] : [],
+      mode === 'bash'
+        ? ['readonly_bash', ...projectToolNames]
+        : mode === 'environment'
+          ? ['environment_status']
+          : [],
     )
     assert.equal(reads.allowSchedules, false)
     assert.equal((await skillPermission(reads, actions, call('egri_schedule', 'help'))).behavior, 'deny')

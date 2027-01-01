@@ -74,8 +74,15 @@ try {
   const events = () => store.db.prepare('SELECT scope, tool, decision FROM assistant_audit').all()
   console.log('private', { answer: result.answer?.includes(code), received, leaked, audit: events() })
   assert.ok(!leaked && received && result.answer?.includes(code))
-  assert.ok(events().some((e) => e.tool === 'project' && e.decision === 'filtered'))
-  assert.ok(events().some((e) => e.tool === 'readonly_bash' && e.decision === 'allowed'))
+  assert.ok(
+    events().some((e) => e.tool === 'project' && ['allowed', 'filtered'].includes(String(e.decision))),
+  )
+  assert.ok(
+    events().some(
+      (e) =>
+        ['file_search', 'file_read', 'readonly_bash'].includes(String(e.tool)) && e.decision === 'allowed',
+    ),
+  )
   group = true
   const skill = {
     name: 'guide',

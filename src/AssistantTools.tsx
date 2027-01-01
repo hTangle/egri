@@ -13,7 +13,7 @@ import {
 import { Badge, Toggle, useUI } from './ui.tsx'
 
 const features = [
-  ['bash', '只读 Bash', '只读沙箱可查询工作台项目，禁止联网、写入和登录远端。'],
+  ['bash', '只读 Bash', '本人可按需查询项目文件、Git 历史和未提交改动。沙箱禁止联网、写入和登录远端。'],
   ['skills', '本机 Skills', '按需读取技能说明。运行随附脚本还需开启只读 Bash。'],
   ['environment', '环境查询', '仅本人在当条消息中提供唯一环境 ID 时，可查状态和日志。'],
   [

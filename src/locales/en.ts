@@ -1186,8 +1186,8 @@ export const english: Readonly<Record<string, string>> = {
   '本机技能只载入可调用的说明，单份源文件最多 256,000 字节，私聊技能说明最多保留 24,000 字符。群内仅能查看已授权的技能说明和参考文档，不能运行脚本。':
     'Only callable skill instructions load. Source files allow 256,000 bytes each. Private instructions allow 24,000 characters. Groups can read authorized references and instructions only. Scripts are blocked.',
   '只读 Bash': 'Read-only Bash',
-  '只读沙箱可查询工作台项目，禁止联网、写入和登录远端。':
-    'Sandboxed project queries. No network, writes or remote login.',
+  '本人可按需查询项目文件、Git 历史和未提交改动。沙箱禁止联网、写入和登录远端。':
+    'The owner can inspect files, Git history and uncommitted changes on demand. No network, writes or remote login in the sandbox.',
   '本机 Skills': 'Local skills',
   '按需读取技能说明。运行随附脚本还需开启只读 Bash。':
     'Read instructions on demand. Bundled scripts also need read-only Bash.',

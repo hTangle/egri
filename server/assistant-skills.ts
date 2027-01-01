@@ -1,3 +1,4 @@
+import { projectToolNames } from './project-tools.ts'
 import { safeContent, admissible, readSnapshot } from './assistant-content.ts'
 import { environmentPlugin } from './integration-plugins.ts'
 import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises'
@@ -102,6 +103,7 @@ export function inert(value: string, limit?: number) {
 export const reservedSkills = [
   ...assistantActions,
   'readonly_bash',
+  ...projectToolNames,
   'environment_status',
   'egri_schedule',
   'egri_dispatch',

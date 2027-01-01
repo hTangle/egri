@@ -1,3 +1,4 @@
+import { projectToolNames } from './project-tools.ts'
 import { createHmac } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { safeContent } from './assistant-content.ts'
@@ -12,6 +13,7 @@ const owner = new Set([
   'egri_schedule',
   'environment_status',
   'readonly_bash',
+  ...projectToolNames,
 ])
 const group = new Set(['egri_participate', 'egri_topics'])
 const operations = new Set([

@@ -1,3 +1,4 @@
+import { projectToolNames } from './project-tools.ts'
 import { lstatSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { createRequire } from 'node:module'
@@ -46,7 +47,13 @@ export const environmentPlugin = plugin('EGRI_ENVIRONMENT_PLUGIN', (value) =>
         .regex(/^[a-z][a-z0-9_-]{0,95}$/)
         .refine(
           (name) =>
-            !['readonly_bash', 'egri_schedule', 'egri_dispatch', 'environment_status'].includes(name),
+            ![
+              ...projectToolNames,
+              'readonly_bash',
+              'egri_schedule',
+              'egri_dispatch',
+              'environment_status',
+            ].includes(name),
         ),
       script: z.string().regex(/^[a-zA-Z0-9_-]{1,96}\.sh$/),
       allowNative: z.boolean().default(false),
