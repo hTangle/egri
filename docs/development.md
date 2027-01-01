@@ -12,6 +12,12 @@ The build runs TypeScript checks and bundles the web app. Unit tests use synthet
 
 Use `npm run demo` to inspect the UI with in-memory data, or follow [native setup](configuration.md). For frontend development, `npm run dev` starts Vite and proxies API calls to port 3000.
 
+## Build the portable workbench
+
+Run `npm run package` with `zip` installed. The output is `artifacts/egri-portable.zip` and its SHA-256 checksum. The archive contains the production UI, compiled native server, runtime helpers, launchers, license and npm manifests. It excludes local data, agent binaries and installed dependencies.
+
+Run `npm run test:package` with Chrome and `unzip` available to rebuild and test installation, browser login, restart and helper paths under an isolated home. Run once with an empty npm cache to check registry access. When changing the fallback Node.js version in `ops/portable/egri`, update all four SHA-256 values from the matching Node.js release and check both launcher paths.
+
 ## Adding an interface language
 
 Egri uses Simplified Chinese UI strings as message keys. The [English catalog](../src/locales/en.ts) lists the keys and provides fallback text. The sign-in screen and Settings use the same [language registry](../src/locales/index.ts).
@@ -38,7 +44,16 @@ In a component, call `tr('给 {0} 发送消息…', name)` on UI text. Keep numb
 
 Pull requests, updates to main and beta tags run a redacted Gitleaks history scan, a clean installation, type checks, a production build, unit tests and browser checks. The browser tests use temporary projects and local fixtures. They require no model credentials. The two entries in `.gitleaksignore` refer to public tokenizer checksums in the original import, scoped by commit and line.
 
-To publish a beta in the upstream repository, add release notes under `docs/changes/vX.Y.Z-beta.N.md` and update the package and lockfile versions. Wait for the checks on main to pass before pushing the matching tag on that commit. Only the tag publication job has write access. It verifies the tag, main commit, package version and release notes before creating a GitHub pre-release.
+To publish a beta in the upstream repository, add release notes under `docs/changes/vX.Y.Z-beta.N.md` and update the package and lockfile versions. Build the ZIP, inspect its contents and scan for sensitive data. Record the reviewed file names and contents independently of ZIP timestamps and entry order.
+
+```sh
+version="v$(node -p "require('./package.json').version")"
+folder=$(mktemp -d)
+unzip -q artifacts/egri-portable.zip -d "$folder"
+(cd "$folder" && find . -type f -exec shasum -a 256 {} + | LC_ALL=C sort | shasum -a 256) > "docs/changes/$version.files.sha256"
+```
+
+Commit the digest with the release notes. Wait for checks on main and compare the printed digest before pushing the matching tag on that commit. A tag build must match the reviewed digest before uploading the artifact. Only the tag publication job has write access. It verifies the tag, main commit, package version, release notes and archive checksum before attaching the tested ZIP and checksum to the GitHub pre-release.
 
 ## Before publishing
 

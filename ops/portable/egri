@@ -1,0 +1,51 @@
+#!/bin/sh
+set -eu
+
+case "${1-}" in
+  -h|--help)
+    echo "Usage: ./egri [project-directory ...]"
+    echo "Listens on 127.0.0.1:43277. Set EGRI_NATIVE_PORT or EGRI_NATIVE_HOME to override defaults."
+    exit 0 ;;
+esac
+root=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
+if ! git --version >/dev/null 2>&1; then
+  echo "Egri requires Git. Install Git, then start Egri again." >&2
+  exit 1
+fi
+
+# Prefer the system toolchain. A private runtime never changes the user's shell or system.
+if ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' 2>/dev/null || ! command -v npm >/dev/null; then
+  version=24.23.0
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64)  platform=darwin-arm64; hash=fceeebf57c1f4f18aa6aa92114e60e3a55fa8a31210fffac52a2886b24a957c6 ;;
+    Darwin-x86_64) platform=darwin-x64; hash=fea7684ed898b204119a840a8283e7062eb61c5a185c1965996d2ebfc36ef666 ;;
+    Linux-aarch64) platform=linux-arm64; hash=bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd ;;
+    Linux-x86_64)  platform=linux-x64; hash=87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a ;;
+    *) echo "Install Node.js 24+ and npm for this platform." >&2; exit 1 ;;
+  esac
+  name="node-v$version-$platform"
+  runtime="$root/.runtime"
+  if [ ! -x "$runtime/$name/bin/node" ]; then
+    echo "Downloading Node.js $version for Egri from nodejs.org ..."
+    mkdir -p "$runtime"
+    temp=$(mktemp -d "$runtime/install.XXXXXXXX")
+    trap 'rm -rf "$temp"' EXIT
+    curl --proto '=https' -fsSL --retry 2 --connect-timeout 15 --max-time 600 \
+      -o "$temp/node.tgz" "https://nodejs.org/dist/v$version/$name.tar.gz"
+    if command -v sha256sum >/dev/null; then
+      actual=$(sha256sum < "$temp/node.tgz")
+    else
+      actual=$(shasum -a 256 < "$temp/node.tgz")
+    fi
+    if [ "${actual%% *}" != "$hash" ]; then
+      echo "Node.js checksum mismatch. Installation stopped." >&2
+      exit 1
+    fi
+    tar -xzf "$temp/node.tgz" -C "$temp"
+    mv "$temp/$name" "$runtime/"
+    rm -rf "$temp"
+    trap - EXIT
+  fi
+  export PATH="$runtime/$name/bin:$PATH"
+fi
+exec node "$root/ops/portable/start.js" "$@"

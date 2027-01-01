@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": false,
+    "noEmitOnError": true,
+    "rewriteRelativeImportExtensions": true,
+    "removeComments": true
+  },
+  "include": [
+    "ops/portable/start.ts",
+    "server/runtime/pi/extension.ts",
+    "server/runtime/schedule-stdio.ts"
+  ]
+}

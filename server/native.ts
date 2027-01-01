@@ -15,7 +15,7 @@ import {
 import { delimiter, isAbsolute, join, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { parseEnv } from 'node:util'
 import { appFor } from './app.ts'
 import { adminKey, teamModel } from './startup.ts'
@@ -144,6 +144,11 @@ if (process.platform === 'darwin') {
   app.addHook('onClose', closeDeviceHost)
 }
 await app.listen({ host: '127.0.0.1', port })
+if (process.platform === 'darwin' && env.EGRI_OPEN_BROWSER === '1') {
+  execFile('/usr/bin/open', ['http://127.0.0.1:' + port], (error) => {
+    if (error) console.warn('Open the workspace URL below in your browser.')
+  })
+}
 setInterval(() => hub.tick(), 4000).unref()
 setInterval(() => store.cleanup(), 3600000).unref()
 console.log(brand.name + ' 原生工作台  http://127.0.0.1:' + port + '\n登录使用 ' + file + ' 中的 ADMIN_KEY')

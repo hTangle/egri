@@ -37,7 +37,13 @@ Run Egri on a [development server](docs/configuration.md#run-on-a-development-se
 
 ## Quick start
 
-On macOS or Linux, install Node.js 24 or later, npm, and Git. To run coding tasks, install and sign in to Claude Code, Codex, or OpenCode under the same account that runs Egri. The personal assistant requires Claude Code.
+Install Git on macOS or Linux. To run coding tasks, install and sign in to Claude Code, Codex, or OpenCode under the same account that runs Egri. The personal assistant requires Claude Code.
+
+**Portable download.** For [releases](https://github.com/hTangle/egri/releases) with an `egri-portable.zip` asset, extract it into a writable folder. On macOS, double-click **Start Egri.command**. On Linux, open the extracted `Egri` folder in a terminal and run `./egri`. Keep the terminal open while Egri is running.
+
+The first launch installs runtime dependencies over the network. Egri uses Node.js 24+ and npm if available. Otherwise it downloads and verifies a private copy inside the extracted folder on macOS and glibc Linux (x64 or arm64). Subsequent launches reuse the installation. To upgrade, wait for running tasks to finish, press Ctrl+C and launch the new version from a fresh folder. Keep `~/.egri-native` for your history and settings.
+
+**From source.** Install Node.js 24+ and npm, then run the following commands.
 
 ```bash
 git clone https://github.com/hTangle/egri.git
@@ -46,7 +52,9 @@ npm ci --include=dev
 npm run egri
 ```
 
-On macOS, you can use `bash start-egri.command` in the cloned directory to install dependencies and start Egri. The workspace builds on startup and creates its own configuration on first launch. Use `npm run setup` only for a [separate hub and workers](docs/server-setup.md).
+On macOS, you can use `bash start-egri.command` in the cloned directory to install dependencies and start Egri. This builds the workspace from source. Use `npm run setup` only for a [separate hub and workers](docs/server-setup.md).
+
+**Sign in and start a session**
 
 1. Open [http://127.0.0.1:43277](http://127.0.0.1:43277). Sign in with the `ADMIN_KEY` that Egri writes to `~/.egri-native/.env` on first launch.
 2. Create a session, choose a trusted project directory, and select an available agent. For a first run, you can use the separate playground directory.

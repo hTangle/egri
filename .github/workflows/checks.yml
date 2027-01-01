@@ -45,7 +45,22 @@ jobs:
       - run: npm ci --include=dev
         env:
           ONNXRUNTIME_NODE_INSTALL: skip
-      - run: npm run build
+      - name: Build and test the portable workbench
+        run: npm run test:package
+      - name: Check the portable files against the reviewed release
+        if: github.event_name == 'push'
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          expected="docs/changes/$version.files.sha256"
+          folder=$(mktemp -d)
+          unzip -q artifacts/egri-portable.zip -d "$folder"
+          test -z "$(find "$folder" ! -type f ! -type d -print -quit)"
+          (cd "$folder" && find . -type f -exec sha256sum {} + | LC_ALL=C sort | sha256sum) > "$RUNNER_TEMP/portable.files"
+          cat "$RUNNER_TEMP/portable.files"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "$version"
+            cmp "$expected" "$RUNNER_TEMP/portable.files"
+          fi
       - run: node --test --test-concurrency=2 tests/*.test.ts
       - name: Browser regression with isolated projects
         run: |
@@ -53,6 +68,16 @@ jobs:
           node tests/recovery-browser.ts
           node tests/task-center-browser.ts --automatic
           node tests/language-browser.ts
+      - name: Save the tested archive for this beta tag
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: egri-portable
+          path: |
+            artifacts/egri-portable.zip
+            artifacts/egri-portable.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
   prerelease:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'hTangle/egri'
     needs: [secrets, workspace]
@@ -61,6 +86,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: egri-portable
+          path: artifacts
+      - name: Verify the downloaded archive
+        working-directory: artifacts
+        run: |
+          sha256sum egri-portable.zip | cmp - egri-portable.zip.sha256
       - name: Publish the checked beta tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,4 +109,5 @@ jobs:
           test "v$version" = "$tag"
           gh api "$root/docs/changes/$tag.md?ref=$commit" --jq .content | base64 -d > notes.md
           test -s notes.md
-          gh release create "$tag" --repo "$repo" --verify-tag --prerelease --title "Egri $tag" --notes-file notes.md
+          gh release create "$tag" artifacts/egri-portable.zip artifacts/egri-portable.zip.sha256 \
+            --repo "$repo" --verify-tag --prerelease --title "Egri $tag" --notes-file notes.md

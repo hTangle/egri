@@ -105,7 +105,15 @@ export async function openScheduleMcp(tool: ScheduleTool) {
       config: {
         name: serviceName,
         command: process.execPath,
-        args: [fileURLToPath(new URL('./schedule-stdio.ts', import.meta.url)), path],
+        args: [
+          fileURLToPath(
+            new URL(
+              import.meta.url.endsWith('.ts') ? './schedule-stdio.ts' : './schedule-stdio.js',
+              import.meta.url,
+            ),
+          ),
+          path,
+        ],
       },
     }
   } catch (err) {

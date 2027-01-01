@@ -34,7 +34,9 @@ export function openPiGuard() {
   return {
     env: {
       PI_ACP_PI_COMMAND: fileURLToPath(new URL('./launch.sh', import.meta.url)),
-      EGRI_PI_EXTENSION: fileURLToPath(new URL('./extension.ts', import.meta.url)),
+      EGRI_PI_EXTENSION: fileURLToPath(
+        new URL(import.meta.url.endsWith('.ts') ? './extension.ts' : './extension.js', import.meta.url),
+      ),
       EGRI_PI_STATUS: file,
     },
     verify(id: string) {

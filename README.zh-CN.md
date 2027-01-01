@@ -37,7 +37,13 @@
 
 ## 快速开始
 
-在 macOS 或 Linux 上安装 Node.js 24 或更高版本、npm 和 Git。要执行编程任务，请用运行 Egri 的系统账号安装并登录 Claude Code、Codex 或 OpenCode。个人助手需要 Claude Code。
+在 macOS 或 Linux 上安装 Git。要执行编程任务，请用运行 Egri 的系统账号安装并登录 Claude Code、Codex 或 OpenCode。个人助手需要 Claude Code。
+
+**使用便携包**　在[版本发布](https://github.com/hTangle/egri/releases)中选择附带 `egri-portable.zip` 的版本，下载这个文件并完整解压到可写目录。macOS 双击 **Start Egri.command**，Linux 在解压后的 `Egri` 目录里运行 `./egri`。运行期间请保持终端打开。
+
+首次启动需联网安装运行依赖。Egri 优先使用本机的 Node.js 24+ 和 npm。如果缺少合适的版本，会在解压目录内下载并校验独立运行环境，支持 macOS 和 glibc Linux 的 x64、arm64 架构。后续启动复用已安装的依赖。升级时，等任务结束后按 Ctrl+C 停止旧版，再从新目录启动新版。保留 `~/.egri-native` 即可沿用原有会话和配置。
+
+**从源码运行**　安装 Node.js 24 或更高版本和 npm 后执行以下命令。
 
 ```bash
 git clone https://github.com/hTangle/egri.git
@@ -46,7 +52,9 @@ npm ci --include=dev
 npm run egri
 ```
 
-在 macOS 上，也可以进入克隆后的目录，运行 `bash start-egri.command` 安装依赖并启动。Egri 启动时会构建工作台，首次启动会自动生成配置。只有[分开部署中心服务与执行端](docs/server-setup.md)时才需要运行 `npm run setup`。
+在 macOS 上，也可以进入克隆后的目录，运行 `bash start-egri.command` 安装依赖、构建并启动工作台。只有[分开部署中心服务与执行端](docs/server-setup.md)时才需要运行 `npm run setup`。
+
+**登录并新建会话**
 
 1. 打开 [http://127.0.0.1:43277](http://127.0.0.1:43277)，用首次启动时写入 `~/.egri-native/.env` 的 `ADMIN_KEY` 登录。
 2. 新建会话，选择可信的项目目录和可用的智能体。第一次使用可以先选独立的练习目录。
