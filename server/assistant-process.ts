@@ -3,7 +3,9 @@ import { readdir, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { isGroup } from './agent-memory.ts'
-import { decodeInline } from './memory-decision.ts'
+import { privateOutput } from './bot-privacy.ts'
+import { hasToolMarkup } from './tool-markup.ts'
+import { decodeInline, plainReply } from './memory-decision.ts'
 import type { ProcessLease, ProcessPool } from './runtime/process-pool.ts'
 import type { Conversation, Store } from './store.ts'
 import type { Job, Message, Source } from '../shared.ts'
@@ -132,7 +134,7 @@ function continuation(mode: Consultation['mode'], prompt: string) {
         : JSON.stringify([{ role: 'user', content: question }]),
     next(raw: string) {
       let answer = raw
-      if (mode === 'combined') {
+      if (mode === 'combined' && !plainReply(raw)) {
         const decoded = decodeInline(raw)
         if (
           !decoded ||
@@ -147,6 +149,7 @@ function continuation(mode: Consultation['mode'], prompt: string) {
           return
         answer = decoded.answer
       }
+      if (mode === 'combined' && (hasToolMarkup(answer) || privateOutput(answer))) return
       const pair: Entry[] = [
         { role: 'user', content: question },
         { role: 'assistant', content: answer },

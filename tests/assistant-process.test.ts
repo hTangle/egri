@@ -31,7 +31,7 @@ for await(const line of createInterface({input:process.stdin})){
  if(question==='cancel')continue
  if(question==='tool')send({type:'assistant',message:{content:[{type:'tool_use',name:'Skill'}]}})
  const answer=JSON.stringify({question,previous,history:input.history?.length})
- send({type:'result',subtype:'success',session_id,result:input.question?JSON.stringify({answer,memory:{action:'keep',used:[]}}):answer})
+ send({type:'result',subtype:'success',session_id,result:question==='ordinary'?'Direct Markdown':input.question?JSON.stringify({answer,memory:{action:'keep',used:[]}}):answer})
  previous=question
 }
 `,
@@ -62,7 +62,7 @@ for await(const line of createInterface({input:process.stdin})){
     while (store.sessions.get(sid)!.job) await wait(5, undefined, { signal })
     const row = store.history(sid, 1)[0]
     assert.equal(row.role, 'assistant', row.body)
-    return JSON.parse(row.body)
+    return question === 'ordinary' ? row.body : JSON.parse(row.body)
   }
   t.after(async () => {
     await hub.close()
@@ -97,6 +97,18 @@ test('助手仅在相同可见历史续接，工具轮不保留，发布只清�
   await pool.drainIdle()
   assert.equal(pid(a), undefined)
   assert.equal(pid(b), undefined)
+})
+
+test('普通私聊直接输出正文后按可见历史续接，两个会话仍然隔离', async (t) => {
+  const { ask, create, pid } = fixture(t)
+  const a = create(),
+    b = create()
+  assert.equal(await ask(a, 'ordinary'), 'Direct Markdown')
+  const before = pid(a)
+  assert.ok(before)
+  assert.equal((await ask(b, 'another')).previous, '')
+  assert.equal((await ask(a, 'second')).previous, 'ordinary')
+  assert.equal(pid(a), before)
 })
 
 test('删除记忆、撤销再授予权限、关闭保温都会清除进程，旧记录不经历史重入', async (t) => {

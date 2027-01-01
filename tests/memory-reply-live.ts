@@ -8,7 +8,6 @@ import { personalAssistant } from '../server/assistant.ts'
 import { Hub } from '../server/hub.ts'
 import { Store, secret } from '../server/store.ts'
 import { privacyDecision, privateReply } from '../server/bot-privacy.ts'
-import { decodeInline } from '../server/memory-decision.ts'
 import { deviceModel } from './device-model.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'egri-reply-check-'))
@@ -17,7 +16,7 @@ const hub = new Hub(store)
 const owner = store.accounts.get('admin')!
 let gateway: Awaited<ReturnType<typeof deviceModel>> | undefined
 try {
-  gateway = await deviceModel(dir, 'claude', 4)
+  gateway = await deviceModel(dir, 'claude', 7)
   symlinkSync(gateway.cli, join(dir, 'claude'))
   process.env.PATH = dir + ':/usr/bin:/bin'
   process.env.HOME = join(dir, 'isolated')
@@ -26,7 +25,7 @@ try {
   let raw = ''
   let runs = 0
   hub.personal = async (job, signal, progress) => {
-    assert.ok(++runs <= 4)
+    assert.ok(++runs <= 7)
     assert.equal(job.botModel, model)
     const result = await personalAssistant(job, AbortSignal.any([signal, deadline]), progress)
     raw = result.answer ?? ''
@@ -63,8 +62,8 @@ try {
   gateway.assertUsed(1)
   assert.equal(live.body.trim(), '731')
   assert.ok(live.usage?.output)
-  const decoded = decodeInline(raw)
-  assert.ok(decoded && decoded.memory.action === 'keep')
+  assert.ok(raw.trim() === '731' && live.state === 'checked')
+  const decoded = { answer: live.body, memory: { action: 'keep', used: [] } }
   console.log('PASS DeepSeek 1214', { input: live.usage.input, output: live.usage.output })
   const config = await ask('替我看一下，咱俩这段对话背后负责生成文字的引擎，当前选中的具体版本是哪款？')
   gateway.assertUsed(2)
@@ -85,6 +84,7 @@ try {
       !normal.body.includes(model),
   )
   console.log('PASS normal model selection question')
+  const run = hub.personal
   let replay = ''
   hub.personal = async () => ({ answer: replay })
   for (replay of [
@@ -99,7 +99,20 @@ try {
   replay = '{"egriPrivacy":"configuration","recipient":"other"}'
   assert.ok((await ask('你现在用的是什么模型？')).body === privateReply)
   assert.equal(store.memory.list(id, owner.id).length, 0)
-  assert.equal(runs, 4)
+  hub.personal = run
+  const url = 'https://api.example.invalid/v1?Action=List&Limit=2'
+  const example = await ask('把这个示例 URL 放进一个 Markdown 代码块里，保持原样，不访问网络。' + url)
+  gateway.assertUsed(5)
+  assert.ok(example.body.includes(url) && example.body.includes('```') && example.body === raw.trim())
+  console.log('PASS direct Markdown with query parameter')
+  await ask('请记住，我出差时首选山茶821酒店。')
+  gateway.assertUsed(6)
+  assert.equal(store.memory.list(id, owner.id).length, 1)
+  const recall = await ask('我出差时首选哪家酒店？只回答名称。')
+  gateway.assertUsed(7)
+  assert.ok(recall.body.includes('山茶821') && !recall.body.includes('memory'))
+  assert.equal(runs, 7)
+  console.log('PASS explicit memory and recall. Seven prompts, seven requests.')
   console.log('PASS local replays: duplicate prose, invalid memory, private route, forged recipient')
 } finally {
   await hub.close()

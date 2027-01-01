@@ -40,6 +40,15 @@ const erase =
   /忘[掉记了]|别再记|不用再记|不再记|不再保留|删除|删掉|移除|清除|清空|抹掉|遗忘|\b(?:forget|delete|erase|remove)\b/i
 const veto =
   /不要合并|不要整理|保留原文|不要更改|不要修改|不要记|不用记|别记|不记住|不要保存|不记录|不要存|不留存|别保存|不要记录|不要忘|别忘|不要删|别删|不要清|不要移除|do not (?:remember|save|forget|delete)/i
+// A request to edit a record needs a server-controlled receipt. Incidental
+// bookkeeping during an ordinary answer must not replace that answer.
+export function wantsMemoryChange(input: MemoryInput) {
+  return (
+    !veto.test(input.question) &&
+    (request.test(input.question) ||
+      (erase.test(input.question) && /记忆|忘掉|忘记|遗忘|\b(?:forget|memory)\b/i.test(input.question)))
+  )
+}
 const bulk = /全部|所有|一切|统统|清空|批量|\b(?:all|everything)\b/i
 function confirmedRelation(text: string, question: string, explicit: boolean) {
   if (!explicit || !validRelation(text)) return false
@@ -49,8 +58,7 @@ function confirmedRelation(text: string, question: string, explicit: boolean) {
 const ref = ({ id, updated }: AgentMemory) => ({ id, updated })
 
 export function memoryReply(trace?: MemoryTrace) {
-  if (trace?.state === 'unavailable' && trace.skipped)
-    return '这次未能完成更改，原记录未改变。请稍后重试。'
+  if (trace?.state === 'unavailable' && trace.skipped) return '这次未能完成更改，原记录未改变。请稍后重试。'
   if (trace?.state === 'forgotten' && !trace.retired)
     return '已从你的长期记忆中移除这条记录。原始聊天记录仍保留。'
   if (trace?.state === 'review')
@@ -102,7 +110,7 @@ export class PrivateMemory extends MemoryRecords {
   }
   // Called within the transaction that checkpoints the decision on the user
   // message. Never include model JSON, evidence or a removed fact in the trace.
-  apply(bot: Bot, s: Session, input: MemoryInput, result?: string): MemoryTrace {
+  apply(bot: Bot, s: Session, input: MemoryInput, result?: string | null): MemoryTrace {
     const trace = this.decide(bot, s, input, result)
     if (input.retrieval) trace.retrieval = input.retrieval
     const change = this.db
@@ -113,10 +121,13 @@ export class PrivateMemory extends MemoryRecords {
     if (!change.changes) throw Error('记忆整理任务已失效')
     return trace
   }
-  private decide(bot: Bot, s: Session, input: MemoryInput, result?: string): MemoryTrace {
+  private decide(bot: Bot, s: Session, input: MemoryInput, result?: string | null): MemoryTrace {
     const owner = s.owner
     if (!eligible(bot, s) || this.version(bot.id, owner) !== input.revision)
       return { used: [], state: 'stale' }
+    // An ordinary reply needs the same stale-revision check as an edit, but
+    // has no proposed memory operation to parse or apply.
+    if (result === null) return { used: [], state: 'checked' }
     const plan = decodeDecision(input, result)
     if (!plan)
       return {

@@ -8,6 +8,31 @@ import { personalAssistant } from '../server/assistant.ts'
 import { fixture } from './feishu-fixture.ts'
 import { limitedModel } from '../shared.ts'
 
+test('普通私聊的代码块与链接不依赖记忆格式，损坏的提议不会进入卡片或触发重发', async (t) => {
+  const { hub, store, log, event, advance, complete, history } = fixture(t)
+  hub.personalMemory = true
+  const msg = event('列出分页示例')
+  const answer = '示例\n\n```sh\ncurl "https://api.example.invalid/items?Action=List&Limit=2"\n```'
+  await hub.dispatch(msg)
+  await advance(500)
+  complete({
+    answer: JSON.stringify({ answer, memory: { action: 'add', evidence: 'PRIVATE' } }),
+    usage: { output: 23 },
+  })
+  await advance(1)
+  await hub.dispatch(msg)
+  assert.deepEqual(
+    log.map((e) => e.action),
+    ['interactive', 'patch'],
+  )
+  assert.match(log[1].body, /Action=List/)
+  assert.doesNotMatch(log[1].body, /PRIVATE|memory|重新提问/)
+  assert.equal(history()[1].body, answer)
+  assert.equal(history()[1].delivery?.state, 'sent')
+  assert.equal(store.db.prepare('SELECT count(*) n FROM private_memory').get()?.n, 0)
+  assert.equal(store.ledger.report('*').rows.length, 1)
+})
+
 test('普通私聊发 MR 链接，未提供记忆候选且模型只返回正文时仍能在原卡答复', async (t) => {
   const { hub, store, log, event, advance, complete, history } = fixture(t)
   hub.personalMemory = true
@@ -26,7 +51,7 @@ test('普通私聊发 MR 链接，未提供记忆候选且模型只返回正文�
   )
   assert.match(log[1].body, /已完成.*私聊无法打开/)
   assert.equal(history()[1].body, reply)
-  assert.equal(history()[0].memory?.state, 'unavailable')
+  assert.equal(history()[0].memory?.state, 'checked')
   assert.equal(history()[1].delivery?.state, 'sent')
   assert.equal(store.db.prepare('SELECT count(*) n FROM private_memory').get()?.n, 0)
   assert.equal(store.ledger.report('*').rows.length, 1)

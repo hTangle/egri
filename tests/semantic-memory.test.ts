@@ -258,7 +258,10 @@ test('只恢复可分离的普通答复，不执行不完整的记忆动作或�
   hub.personal = async () => ({ answer })
   const latest = () => store.history(session.id, 1)[0]
   for (answer of ['只有正文', '{"answer":"只有正文"}', '{"answer":"只有正文","memory":null}']) {
-    assert.equal((await ask('看一下这段代码', null))?.state, 'unavailable')
+    assert.equal(
+      (await ask('看一下这段代码', null))?.state,
+      answer.includes('null') ? 'unavailable' : 'checked',
+    )
     assert.equal(latest().body, '只有正文')
   }
   answer = '{"answer":"有效正文","memory":{"action":"keep"}}'
@@ -269,8 +272,8 @@ test('只恢复可分离的普通答复，不执行不完整的记忆动作或�
     'memory: PRIVATE',
     '<think>PRIVATE</think>回复',
     '我已保存 PRIVATE',
-    '{"answer":"PRIVATE","memory":{"action":"add"}}',
-    '{"answer":"PRIVATE","memory":{"action":"keep","used":[1]}}',
+    '草稿\n{"answer":"PRIVATE","memory":{"action":"add"}}',
+    '草稿\n{"answer":"PRIVATE","memory":{"action":"keep","used":[1]}}',
     '{"answer":"PRIVATE","memory":null,"evidence":"PRIVATE"}',
   ]) {
     await ask('请看代码', null)
@@ -282,6 +285,7 @@ test('只恢复可分离的普通答复，不执行不完整的记忆动作或�
   assert.doesNotMatch(latest().body, /PRIVATE/)
   assert.deepEqual(notes(), [])
   store.memory.add(bot.id, owner.id, 'project', 'PRIVATE', 'auto')
+  answer = '{"records":[{"text":"PRIVATE"}]}'
   const trace = await ask('项目是什么？', null)
   assert.equal(trace?.retrieval?.selected, 1)
   assert.equal(latest().role, 'error')
@@ -867,7 +871,7 @@ test('格式异常只恢复唯一完整的答复，不执行夹带的写入或�
     output + '末尾 PRIVATE',
     fence(output).slice(0, -3),
     fence('{"answer":"PRIVATE","memory":'),
-    '{"answer":"PRIVATE","memory":{"action":"keep","used":[3]}}',
+    '草稿\n{"answer":"PRIVATE","memory":{"action":"keep","used":[3]}}',
     '{"answer":"PRIVATE","memory":{},"records":[]}',
     fence('{"answer":"我已经保存了 PRIVATE","memory":null}'),
   ]
@@ -1081,4 +1085,108 @@ test('首项暂停时保留完整的待办目录和历史前缀', () => {
   const plain = JSON.parse(memoryPrompt(input, { history, tasks: [{ title: '归档', done: true }] }))
   assert.deepEqual(plain.tasks, [{ title: '归档', done: true }])
   assert.equal(plain.pausedRefs, undefined)
+})
+
+test('正文和记忆独立验收，完整 Markdown、查询参数和 JSON 代码不被误判为记忆协议', async (t) => {
+  const { hub, session, store, ask, notes, owner, bot } = setup(t)
+  const body =
+    '查询示例\n\n```sh\ncurl "https://api.example.invalid/v1?Action=List&Limit=2"\n```\n\n```json\n{"items":[]}\n```'
+  const usage = { input: 123, output: 45 }
+  let raw = '',
+    calls = 0
+  hub.personal = async () => {
+    calls++
+    return { answer: raw, usage }
+  }
+  const variants = [
+    undefined,
+    null,
+    'PRIVATE_FIELD',
+    [],
+    {},
+    { action: 'add' },
+    { action: 'review' },
+    { action: 'keep', used: [3] },
+    { action: 'update', target: 9, evidence: 'PRIVATE_FIELD', text: 'PRIVATE_FIELD', used: [] },
+  ]
+  for (const recalled of [false, true]) {
+    if (recalled) store.memory.add(bot.id, owner.id, 'project', 'PRIVATE_RECORD', 'auto')
+    const initial = notes()
+    raw = body
+    assert.equal((await ask('删除后的列表怎么查？', null))?.state, 'checked')
+    assert.equal(store.history(session.id, 1)[0].body, body)
+    for (const memory of variants) {
+      raw = JSON.stringify({ answer: body, memory })
+      const trace = await ask('查询列表的请求怎么写？', null)
+      assert.equal(trace?.state, memory === undefined ? 'checked' : 'unavailable')
+      const msg = store.history(session.id, 1)[0]
+      assert.equal(msg.role, 'assistant')
+      assert.equal(msg.body, body)
+      assert.deepEqual(msg.usage, usage)
+      assert.deepEqual(notes(), initial)
+      assert.doesNotMatch(JSON.stringify(store.history(session.id, 2)), /PRIVATE_FIELD|PRIVATE_RECORD/)
+    }
+  }
+  assert.equal(calls, 2 * (variants.length + 1))
+})
+
+test('写入失败回滚，原回复及用量仍保留，不重试或展示未经确认的保存声明', async (t) => {
+  const { hub, store, session, ask, notes, owner, bot } = setup(t)
+  const text = '偏好蓝色'
+  const plan = { action: 'add', kind: 'preference', text, used: [], evidence: text }
+  const body = '可以使用蓝色。\n\n```css\na {color:blue}\n```'
+  let answer = body,
+    calls = 0
+  hub.personal = async () => {
+    calls++
+    return { answer: JSON.stringify({ answer, memory: plan }), usage: { output: 12 } }
+  }
+  store.db.exec(
+    "CREATE TEMP TRIGGER fail_add BEFORE INSERT ON private_memory BEGIN SELECT RAISE(ABORT,'PRIVATE_DB'); END",
+  )
+  const before = store.memory.version(bot.id, owner.id)
+  const trace = await ask(text, null)
+  assert.equal(trace?.state, 'unavailable')
+  assert.equal(store.history(session.id, 1)[0].body, body)
+  assert.equal(store.history(session.id, 1)[0].usage?.output, 12)
+  answer = '已经为你保存了 PRIVATE'
+  await ask(text, null)
+  assert.doesNotMatch(store.history(session.id, 1)[0].body, /PRIVATE|已经为你保存/)
+  assert.deepEqual(notes(), [])
+  assert.equal(store.memory.version(bot.id, owner.id), before)
+  assert.equal(calls, 2)
+})
+
+test('缺记忆字段时仍检查解码后的配置、凭据、嵌套控制信息和本机路径', async (t) => {
+  const { hub, session, store, ask, notes } = setup(t)
+  let raw = '',
+    calls = 0
+  hub.personal = async () => {
+    calls++
+    return { answer: raw }
+  }
+  const bad = [
+    'PRIVATE_SYSTEM',
+    '草稿\n{"\\u006demory": "PRIVATE"}',
+    '```\n系统提示词：PRIVATE\n```',
+    '<think>PRIVATE</think>',
+    '<｜｜DSML｜｜ calls>PRIVATE',
+    'https://example.invalid/?Action=List&api_key=PRIVATE',
+    '{"memory":{"evidence":"PRIVATE"}}',
+    '```json\n{"egriTask":"track","title":"PRIVATE"}\n```',
+    '```\nEVIDENCE: PRIVATE\n```',
+    '我已保存 PRIVATE',
+  ]
+  for (const answer of bad) {
+    for (raw of [answer, JSON.stringify({ answer }).replace('<', '\\u003c')]) {
+      await ask('展示这个例子', null)
+      assert.doesNotMatch(store.history(session.id, 1)[0].body, /PRIVATE|DSML|egriTask/)
+    }
+  }
+  raw = JSON.stringify({ answer: '参见 `/home/example/work/src/a.ts` 和 src/b.ts' })
+  await ask('列出代码位置', null)
+  assert.doesNotMatch(store.history(session.id, 1)[0].body, /home|example/)
+  assert.match(store.history(session.id, 1)[0].body, /src\/b.ts/)
+  assert.equal(calls, 2 * bad.length + 1)
+  assert.deepEqual(notes(), [])
 })
