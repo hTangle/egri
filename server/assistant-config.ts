@@ -1,6 +1,5 @@
 import { environmentPlugin } from './integration-plugins.ts'
-import { grants, skillCatalog } from './group-skill-grants.ts'
-import { discoverGroupSkills } from './group-skills.ts'
+import { grantableSkills, grants, skillCatalog } from './group-skill-grants.ts'
 import { homedir, tmpdir } from 'node:os'
 import { discoverSkills, skillSources } from './assistant-skills.ts'
 import { nativeEnvironmentScript } from './environment-skill.ts'
@@ -39,9 +38,11 @@ export async function assistantHost(
   if (botId && hub.groupSkillHome && hub.store.bots.get(botId)?.backend === 'personal') {
     const saved = grants(hub.store, botId)
     const skills = saved.length
-      ? await discoverGroupSkills(hub.groupSkillHome, new Set(saved.map((g) => g.name)))
+      ? await grantableSkills(hub.groupSkillHome, new Set(saved.map((g) => g.name)))
       : new Map()
-    const catalog = skillCatalog(hub.store, botId, skills)
+    const catalog = skillCatalog(hub.store, botId, skills).filter(
+      (item) => !item.environment || item.environment.saved,
+    )
     groupSkills = {
       granted: catalog.filter((item) => item.status === 'granted').length,
       invalid: catalog.filter((item) => item.status === 'missing' || item.status === 'changed').length,

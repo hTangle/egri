@@ -12,8 +12,15 @@ import { ensure, type Hub } from './hub.ts'
 import { key, hash, type Store } from './store.ts'
 import { credential } from './runtime/steps.ts'
 import { rebuild } from './team-index.ts'
-import { discoverGroupSkills, localSkillName, type GroupSkill } from './group-skills.ts'
-import { expireGroupSkills, grants, saveGrant, skillCatalog } from './group-skill-grants.ts'
+import { environmentPlugin } from './integration-plugins.ts'
+import { localSkillName, type GroupSkill } from './group-skills.ts'
+import {
+  grantableSkills,
+  expireGroupSkills,
+  grants,
+  saveGrant,
+  skillCatalog,
+} from './group-skill-grants.ts'
 
 const id = z.string().min(1).max(64)
 const name = z
@@ -30,6 +37,7 @@ const endpoint = z.discriminatedUnion('action', [
   z.strictObject({
     ...base,
     action: z.literal('groupSkills'),
+    environment: z.literal(true).optional(),
     mode: z.enum(['grant', 'revoke', 'exclude']),
     items: z
       .array(
@@ -343,6 +351,14 @@ function update(hub: Hub, user: Member, a: Edit, discovered?: Map<string, GroupS
     ensure(a.revision === revision, '授权或配置已变化，请重新打开', 409)
   if (a.action === 'groupSkills') {
     ensure(personal && !hub.demo && hub.groupSkillHome && hub.personal, '仅本人可管理本机技能', 403)
+    const adapter = environmentPlugin?.skill
+    ensure(
+      a.environment
+        ? a.items.length === 1 && a.items[0].name === adapter
+        : !a.items.some((i) => i.name === adapter),
+      '请单独配置环境只读查询',
+      403,
+    )
     ensure(new Set(a.items.map((i) => i.name)).size === a.items.length, '技能不能重复')
     if (a.mode === 'exclude') ensure(a.items.length === 1 && !!a.excluded, '请单独设置技能例外')
     if (a.mode === 'revoke') ensure(!a.excluded, '撤销时无需指定排除群')
@@ -351,12 +367,14 @@ function update(hub: Hub, user: Member, a: Edit, discovered?: Map<string, GroupS
       const prev = saved.get(name)
       if (a.mode === 'revoke') {
         ensure(prev, '授权已变化，请刷新', 409)
-        store.db.prepare('DELETE FROM group_skill_grants WHERE bot=? AND name=?').run(bot.id, name)
+        // Retain the environment's exclusions when temporarily disabled.
+        if (a.environment) saveGrant(store, bot.id, name, 'off', prev.excluded)
+        else store.db.prepare('DELETE FROM group_skill_grants WHERE bot=? AND name=?').run(bot.id, name)
       } else {
         ensure(digest && discovered?.get(name)?.digest === digest, '本机技能已变化，请刷新后核对', 409)
         if (a.mode === 'exclude') ensure(prev?.digest === digest, '请重新授权此版本', 409)
         const excluded = new Set([
-          ...(a.mode === 'grant' ? (prev?.excluded ?? []) : []),
+          ...(a.mode === 'grant' && !a.environment ? (prev?.excluded ?? []) : []),
           ...(a.excluded ?? []),
         ])
         ensure(excluded.size <= 200, '每个技能最多排除 200 个群')
@@ -586,7 +604,7 @@ export function registerTeam(app: FastifyInstance, hub: Hub, account: (req: Fast
   }
   app.get('/api/team/local-skills', async (req) => {
     const { bot } = z.strictObject({ bot: id }).parse(req.query)
-    const skills = await discoverGroupSkills(ownerHome(req, bot))
+    const skills = await grantableSkills(ownerHome(req, bot))
     ownerHome(req, bot)
     const user = account(req)
     return {
@@ -601,7 +619,7 @@ export function registerTeam(app: FastifyInstance, hub: Hub, account: (req: Fast
     const input = endpoint.parse(req.body)
     const skills =
       input.action === 'groupSkills' && input.mode !== 'revoke'
-        ? await discoverGroupSkills(ownerHome(req, input.bot), new Set(input.items.map((i) => i.name)))
+        ? await grantableSkills(ownerHome(req, input.bot), new Set(input.items.map((i) => i.name)))
         : undefined
     hub.store.transaction(() => update(hub, account(req), input, skills))
     hub.changed()

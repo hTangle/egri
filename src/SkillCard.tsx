@@ -1,6 +1,6 @@
 import { tr } from './i18n.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Blocks, ChevronDown, FileText, UsersRound } from 'lucide-react'
+import { ShieldCheck, Blocks, ChevronDown, FileText, UsersRound } from 'lucide-react'
 import type { LocalSkill } from '../team.ts'
 import { Badge, Logo } from './ui.tsx'
 
@@ -98,6 +98,59 @@ export function SkillCard({
             <ChevronDown size={14} />
           </button>
         )}
+      </div>
+    </article>
+  )
+}
+
+export function EnvironmentSkillCard({
+  skill,
+  environment,
+  shared,
+  edit,
+}: {
+  skill: LocalSkill
+  environment: NonNullable<LocalSkill['environment']>
+  shared: boolean
+  edit: () => void
+}) {
+  const active = skill.status === 'granted' && shared
+  const label = environment.label.charAt(0).toUpperCase() + environment.label.slice(1)
+  const state = !environment.verified
+    ? tr('需核验安装')
+    : skill.status === 'changed'
+      ? tr('待确认只读授权')
+      : skill.status !== 'granted'
+        ? tr('群聊未授权')
+        : shared
+          ? tr('群聊只读')
+          : tr('群共享已关闭')
+  return (
+    <article className="skill-card environment-card">
+      <div className="skill-name">
+        <ShieldCheck size={18} />
+        <strong>{tr('{0} 环境查询', label)}</strong>
+        <Badge state={active ? 'ok' : !environment.verified || environment.saved ? 'warn' : 'gray'}>
+          {state}
+        </Badge>
+      </div>
+      <p className="skill-description expanded">
+        {tr(
+          '群成员须 @ 助手并在本条消息中指定一个环境 ID。仅查状态、调度信息和日志统计，不能执行任意命令、写入或读取凭据。',
+        )}
+      </p>
+      {!environment.verified ? (
+        <small>{tr('请核对环境插件、技能安装及脚本指纹。校验通过后才能授权。')}</small>
+      ) : (
+        skill.status === 'changed' && <small>{tr('原授权与当前查询能力不匹配，请单独确认。')}</small>
+      )}
+      <div className="skill-meta">
+        <span>{skill.name}</span>
+        <span>{tr('额外排除 {0} 个群', skill.excluded.length)}</span>
+        <button className="link" onClick={edit}>
+          <UsersRound size={15} />
+          {tr('设置群聊查询')}
+        </button>
       </div>
     </article>
   )

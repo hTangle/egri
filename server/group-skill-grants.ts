@@ -1,3 +1,6 @@
+import { assistantLimits, type Source } from '../shared.ts'
+import { environmentPlugin } from './integration-plugins.ts'
+import { groupEnvironment, bindGroupEnvironment } from './group-environment.ts'
 import type { LocalSkill } from '../team.ts'
 import { groupIdPattern } from '../team.ts'
 import { hash, key, type Store } from './store.ts'
@@ -16,18 +19,47 @@ export function grants(store: Store, bot: string) {
     }))
 }
 
+// Catalog only. Never put the installed adapter's documentation or script
+// in the map of Markdown pages handed to a group turn.
+export async function grantableSkills(home: string, requested?: Set<string>) {
+  const skills = await discoverGroupSkills(home, requested)
+  const p = environmentPlugin
+  if (p && (!requested || requested.has(p.skill))) {
+    const binding = await groupEnvironment(home)
+    if (binding)
+      skills.set(p.skill, {
+        name: p.skill,
+        description: '',
+        source: '',
+        pages: new Map(),
+        digest: binding.digest,
+      })
+  }
+  return skills
+}
+
 export function skillCatalog(store: Store, bot: string, skills: Map<string, GroupSkill>) {
   const saved = new Map(grants(store, bot).map((g) => [g.name, g]))
-  return [...new Set([...skills.keys(), ...saved.keys()])].sort().map((name): LocalSkill => {
+  const env = environmentPlugin?.skill
+  const names = [...new Set([...skills.keys(), ...saved.keys()])].sort()
+  if (env && (environmentPlugin?.allowNative || names.includes(env))) {
+    if (names.includes(env)) names.splice(names.indexOf(env), 1)
+    names.unshift(env)
+  }
+  return names.map((name): LocalSkill => {
     const skill = skills.get(name)
-    const grant = saved.get(name)
+    const record = saved.get(name)
+    const grant = record?.digest === 'off' ? undefined : record
     return {
       name,
+      ...(name === env
+        ? { environment: { label: environmentPlugin?.label ?? name, verified: !!skill, saved: !!grant } }
+        : {}),
       description: skill?.description ?? '',
       source: skill?.source ?? '',
       digest: skill?.digest,
-      references: skill ? skill.pages.size - 1 : 0,
-      excluded: grant?.excluded ?? [],
+      references: skill ? Math.max(0, skill.pages.size - 1) : 0,
+      excluded: record?.excluded ?? [],
       status: !skill
         ? 'missing'
         : !grant
@@ -69,7 +101,7 @@ function allowed(store: Store, bot: string, chat: string) {
     .get(bot)
   if (!settings?.enabled || JSON.parse(String(settings.exceptions)).includes(chat)) return []
   return grants(store, bot)
-    .filter((g) => !g.excluded.includes(chat))
+    .filter((g) => g.digest !== 'off' && !g.excluded.includes(chat))
     .map(({ name, digest, revision }) => ({ name, digest, revision }))
 }
 
@@ -87,6 +119,7 @@ export async function groupSkillTurn(
   bot: string,
   chat: string,
   valid: () => boolean,
+  event?: Source,
 ): Promise<GroupSkillTurn | undefined> {
   const current = () => store.bots.get(bot)
   const active = () => {
@@ -101,6 +134,25 @@ export async function groupSkillTurn(
   const wanted = new Map(rows.map((g) => [g.name, g.digest]))
   const folders = await discoverGroupSkills(home, new Set(wanted.keys()))
   const skills = new Map([...folders].filter(([name, skill]) => wanted.get(name) === skill.digest))
-  if (!skills.size || !check()) return
-  return { skills, valid: check, used: new Set() }
+  const digest = environmentPlugin && wanted.get(environmentPlugin.skill)
+  let environment: GroupSkillTurn['environment']
+  if (
+    digest &&
+    event?.platform === 'feishu' &&
+    event.group &&
+    event.chat === chat &&
+    event.mention &&
+    check()
+  ) {
+    const item = current()
+    if (item)
+      environment = await bindGroupEnvironment(home, digest, event.text, check, assistantLimits(item))
+  }
+  if ((!skills.size && !environment) || !check()) return
+  return {
+    skills,
+    environment,
+    valid: () => check() && (!environment || environment.valid()),
+    used: new Set(),
+  }
 }

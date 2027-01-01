@@ -98,6 +98,9 @@ export async function discoverGroupSkills(home: string, requested?: Set<string>)
 }
 
 export type GroupSkillTurn = {
+  environment?: NonNullable<
+    Awaited<ReturnType<typeof import('./group-environment.ts').bindGroupEnvironment>>
+  >
   skills: Map<string, GroupSkill>
   valid: () => boolean
   used: Set<string>

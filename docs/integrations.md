@@ -38,9 +38,15 @@ The request function has the standard fetch signature. Use a fixed trusted direc
 ] })
 ```
 
-The assistant can access this tool only with the personal environment permission and a unique 24-character hexadecimal ID in the current request. Egri builds a fixed read-only query, verifies the local script's target and query in a sandbox, and uses strict SSH host verification. The script receives the ID and query as positional arguments. Its lookup uses `curl`, and it must construct `ssh -p PORT USER@HOST COMMAND`. See [environment queries](../server/assistant-environment.ts) for the exact contract.
+The owner’s private assistant can access this tool only with the personal environment permission and a unique 24-character hexadecimal ID in the current request. Egri builds a fixed read-only query, verifies the local script's target and query in a sandbox, and uses strict SSH host verification. The script receives the ID and query as positional arguments. Its lookup uses `curl`, and it must construct `ssh -p PORT USER@HOST COMMAND`. See [environment queries](../server/assistant-environment.ts) for the exact contract.
 
-Leave native mode disabled unless the operator reviewed the entire script and its connection behavior. Native mode additionally requires the owner-only checksum file `~/.config/egri/<skill>.sha256` and runs the approved script with its own SSH settings. A changed checksum blocks the call. Never grant group access to privileged scripts.
+Leave native mode disabled unless the operator reviewed the entire script and its connection behavior. Native mode additionally requires the owner-only checksum file `~/.config/egri/<skill>.sha256` and runs the approved script with its own SSH settings. A changed checksum blocks the call. Group members never receive the script or its instructions.
+
+### Read-only group queries
+
+When native mode and the script pin are configured, the owner can grant group queries from **Local Skills → Configure group queries**. A legacy document grant or a bulk selection cannot enable this capability. It inherits the skill defaults for current and future enabled groups. Additional group exclusions survive disabling access. A new script fingerprint requires a new grant.
+
+The current message must mention the assistant and specify one environment ID. The server binds the ID, validates the registry target and checks the actual SSH arguments against a fixed query. The native adapter can prepend a literal PATH and use its reviewed host-key, known-hosts and log-level options. Groups can check host and service status, pod placement, node capacity and pod event summaries. Log queries return remote aggregate counts only. There is no shell input, arbitrary host selection, file or credential access, or write operation. Grant access only if group members may see these details for environments reachable by the adapter.
 
 The [test fixtures](../tests/fixtures) demonstrate the module exports with synthetic data. They are for offline testing only.
 

@@ -309,7 +309,9 @@ export async function execute(
     : group
       ? {
           skills: { directory: group.directory, names: new Set<string>() },
-          tools: turn.tools,
+          tools: group.turn.environment
+            ? [...turn.tools, group.turn.environment.action(signal)]
+            : turn.tools,
           check() {
             signal.throwIfAborted()
             if (!group.turn.valid()) throw Error('群技能授权已变化')

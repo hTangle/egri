@@ -1,5 +1,23 @@
 // Chinese UI strings are the source keys. Never translate user or agent content.
 export const english: Readonly<Record<string, string>> = {
+  请单独配置环境只读查询: 'Configure read-only environment queries separately.',
+  需核验安装: 'Check installation',
+  待确认只读授权: 'Review read-only access',
+  群聊未授权: 'No group access',
+  群聊只读: 'Read-only in groups',
+  群共享已关闭: 'Group sharing off',
+  '{0} 环境查询': '{0} environment queries',
+  设置群聊查询: 'Configure group queries',
+  '额外排除 {0} 个群': 'Additional groups excluded: {0}',
+  允许群聊只读查询环境: 'Allow read-only environment queries in groups',
+  '跟随技能默认群聊范围，包含以后启用的群。可在下方额外排除。':
+    'Uses the default skill scope, including groups enabled later. Exclude additional groups below.',
+  '请核对环境插件、技能安装及脚本指纹。校验通过后才能授权。':
+    'Verify the plugin, skill installation and script fingerprint before granting access.',
+  '原授权与当前查询能力不匹配，请单独确认。':
+    'The existing grant does not cover this adapter version. Review the new access separately.',
+  '群成员须 @ 助手并在本条消息中指定一个环境 ID。仅查状态、调度信息和日志统计，不能执行任意命令、写入或读取凭据。':
+    'Mention the assistant with one environment ID. Only status, scheduling details and log counts are available. No custom commands, writes or credential access.',
   服务重启: 'Service restarted',
   执行器异常退出: 'Agent exited unexpectedly',
   正在核对原生会话与工作区: 'Checking the native session and workspace',

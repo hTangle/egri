@@ -2,6 +2,7 @@ import type { Bot, BotRight } from './shared.ts'
 
 export type AssetKind = 'knowledge' | 'skill'
 export type LocalSkill = {
+  environment?: { label: string; verified: boolean; saved: boolean }
   name: string
   source: string
   description: string

@@ -38,6 +38,8 @@ function catalogEntry(schema: SkillAction['schema']) {
         '相对日期、改动旧任务或撤销先 list。变更须 quote 逐字引用本轮指令，旧任务传 id。创建必填 text，时间从 cron（五段）、at（当地 YYYY-MM-DDTHH:mm）、afterMinutes（整数）三选一。' +
         '可选 zone、from、until、skipDates、extraTimes。更新省略则保留。每轮仅一次变更，歧义先询问。复杂参数可用 args 传 help 只查定义。'
       )
+    case 'group_environment':
+      return 'args 传 JSON 字符串。传 help 只查定义。' + schema.description
     case 'environment_status':
       return (
         'args 传 JSON 字符串，必填 query，可选 view、container、lines（1 至 300）、previous。传 help 只查定义。' +
@@ -104,7 +106,10 @@ export async function skillPermission(
     let args = input.args ?? ''
     if (
       action &&
-      (name === 'egri_schedule' || name === 'environment_status' || projectToolNames.includes(name)) &&
+      (name === 'egri_schedule' ||
+        name === 'environment_status' ||
+        name === 'group_environment' ||
+        projectToolNames.includes(name)) &&
       args.trim() === 'help'
     ) {
       // The action must have been granted to this turn. Never query the
@@ -141,7 +146,10 @@ export async function skillPermission(
     reads.check()
     const limit =
       action &&
-      (name === 'readonly_bash' || name === 'environment_status' || projectToolNames.includes(name))
+      (name === 'readonly_bash' ||
+        name === 'environment_status' ||
+        name === 'group_environment' ||
+        projectToolNames.includes(name))
         ? reads.toolChars
         : undefined
     return { behavior: 'allow', updatedInput: { skill: input.skill, args: inert(args, limit) } }

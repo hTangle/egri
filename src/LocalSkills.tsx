@@ -5,7 +5,7 @@ import { RefreshCw, Search, ShieldCheck, SlidersHorizontal, UsersRound } from 'l
 import type { LocalSkill, TeamView } from '../team.ts'
 import { GroupDefaultForm, Picker } from './AssetGroups.tsx'
 import { toggleKey } from './Grants.tsx'
-import { SkillCard } from './SkillCard.tsx'
+import { EnvironmentSkillCard, SkillCard } from './SkillCard.tsx'
 import { Dialog } from './ui.tsx'
 import './local-skills.css'
 
@@ -78,12 +78,17 @@ export function LocalSkills({ view, save, refresh, version }: Props) {
   const skills = entries ?? []
   const keyword = search.trim().toLowerCase()
   const results = keyword
-    ? skills.filter((s) => [s.name, s.description, s.source].join(' ').toLowerCase().includes(keyword))
+    ? skills.filter((s) =>
+        [s.name, s.description, s.source, s.environment?.label].join(' ').toLowerCase().includes(keyword),
+      )
     : skills
   const rows = results.filter((s) => matches(s, status))
-  const grants = rows.filter((s) => chosen.includes(s.name) && ['available', 'changed'].includes(s.status))
-  const revokes = rows.filter((s) => chosen.includes(s.name) && s.status !== 'available')
-  const selectedAll = rows.length > 0 && chosen.length === rows.length
+  const selectable = rows.filter((s) => !s.environment)
+  const grants = selectable.filter(
+    (s) => chosen.includes(s.name) && ['available', 'changed'].includes(s.status),
+  )
+  const revokes = selectable.filter((s) => chosen.includes(s.name) && s.status !== 'available')
+  const selectedAll = selectable.length > 0 && chosen.length === selectable.length
   useEffect(() => {
     if (all.current) all.current.indeterminate = chosen.length > 0 && !selectedAll
   }, [chosen, selectedAll])
@@ -104,6 +109,7 @@ export function LocalSkills({ view, save, refresh, version }: Props) {
     save({
       action: 'groupSkills',
       mode,
+      environment: list.length === 1 && list[0].environment ? true : undefined,
       items: list.map(({ name, digest }) => ({ name, digest })),
       excluded,
     })
@@ -177,15 +183,25 @@ export function LocalSkills({ view, save, refresh, version }: Props) {
           </div>
         ) : (
           <div className="skill-cards">
-            {rows.map((s) => (
-              <SkillCard
-                key={s.name}
-                skill={s}
-                selected={chosen.includes(s.name)}
-                toggle={() => choose(toggleKey(chosen, s.name))}
-                edit={() => edit(s)}
-              />
-            ))}
+            {rows.map((s) =>
+              s.environment ? (
+                <EnvironmentSkillCard
+                  key={s.name}
+                  skill={s}
+                  environment={s.environment}
+                  shared={!!defaults?.enabled}
+                  edit={() => edit(s)}
+                />
+              ) : (
+                <SkillCard
+                  key={s.name}
+                  skill={s}
+                  selected={chosen.includes(s.name)}
+                  toggle={() => choose(toggleKey(chosen, s.name))}
+                  edit={() => edit(s)}
+                />
+              ),
+            )}
           </div>
         )}
       </div>
@@ -194,9 +210,9 @@ export function LocalSkills({ view, save, refresh, version }: Props) {
           <input
             ref={all}
             type="checkbox"
-            disabled={!rows.length}
+            disabled={!selectable.length}
             checked={selectedAll}
-            onChange={() => choose(selectedAll ? [] : rows.map((s) => s.name))}
+            onChange={() => choose(selectedAll ? [] : selectable.map((s) => s.name))}
           />
           {tr('全选当前结果')}
         </label>
@@ -243,11 +259,17 @@ export function LocalSkills({ view, save, refresh, version }: Props) {
             skill={editing}
             batch={batch}
             close={() => edit(undefined)}
-            submit={(value) => {
+            submit={(value, enabled) => {
               if (editing === 'batch') {
                 setBatch(value)
                 edit(undefined)
-              } else void apply('exclude', [editing], value)
+              } else if (editing.environment && !enabled) void apply('revoke', [editing])
+              else
+                void apply(
+                  editing.environment && editing.status !== 'granted' ? 'grant' : 'exclude',
+                  [editing],
+                  value,
+                )
             }}
           />
         )
@@ -267,30 +289,65 @@ function Exclusions({
   skill: LocalSkill | 'batch'
   batch: string[]
   close: () => void
-  submit: (value: string[]) => void
+  submit: (value: string[], enabled: boolean) => void
 }) {
   const [value, change] = useState(skill === 'batch' ? batch : skill.excluded)
   const [input, typeId] = useState('')
+  const env = skill !== 'batch' ? skill.environment : undefined
+  const [enabled, enable] = useState(skill !== 'batch' && skill.status === 'granted')
   return (
-    <Dialog title={skill === 'batch' ? tr('本次授权额外排除群') : tr('设置排除群')} onDismiss={close}>
+    <Dialog
+      title={env ? tr('设置群聊查询') : skill === 'batch' ? tr('本次授权额外排除群') : tr('设置排除群')}
+      onDismiss={close}
+    >
       <div className="body stack">
         {skill === 'batch' ? (
           <p>{tr('仅对本次批量授权生效。重新授权会保留原有排除名单。')}</p>
         ) : (
           <strong>{skill.name}</strong>
         )}
-        <Picker
-          view={view}
-          selected={value}
-          change={change}
-          input={input}
-          typeId={typeId}
-          exclude
-          inherited={view.groupDefaults?.skill?.excluded}
-        />
+        {env && (
+          <>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={enabled}
+                disabled={!env.verified}
+                onChange={(e) => enable(e.target.checked)}
+              />
+              {tr('允许群聊只读查询环境')}
+            </label>
+            <small>{tr('跟随技能默认群聊范围，包含以后启用的群。可在下方额外排除。')}</small>
+            {!view.groupDefaults?.skill?.enabled && <small>{tr('群共享已关闭，授权后仍需开启')}</small>}
+            {!env.verified && (
+              <small>{tr('请核对环境插件、技能安装及脚本指纹。校验通过后才能授权。')}</small>
+            )}
+          </>
+        )}
+        {(!env || enabled) && (
+          <Picker
+            view={view}
+            selected={value}
+            change={change}
+            input={input}
+            typeId={typeId}
+            exclude
+            inherited={view.groupDefaults?.skill?.excluded}
+          />
+        )}
         <div className="team-bar">
-          <button className="btn primary" disabled={!!input.trim()} onClick={() => submit(value)}>
-            {skill === 'batch' ? tr('完成') : tr('保存排除名单')}
+          <button
+            className="btn primary"
+            disabled={env && !enabled ? !env.saved : !!input.trim()}
+            onClick={() => submit(value, enabled)}
+          >
+            {env
+              ? !enabled && env.saved
+                ? tr('撤销授权')
+                : tr('保存设置')
+              : skill === 'batch'
+                ? tr('完成')
+                : tr('保存排除名单')}
           </button>
           <button className="btn" onClick={close}>
             {tr('取消')}

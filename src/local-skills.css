@@ -435,3 +435,28 @@ dialog.asset-drawer {
     padding-block: 8px;
   }
 }
+.environment-card {
+  grid-column: 1 / -1;
+  gap: 10px;
+  padding: 16px 16px 0;
+}
+.environment-card .skill-name,
+.environment-card .skill-meta {
+  flex-wrap: wrap;
+}
+.environment-card .skill-name svg {
+  color: var(--brand);
+}
+.environment-card .skill-description {
+  margin: 0;
+}
+.environment-card small {
+  color: var(--warning);
+}
+.environment-card .skill-meta {
+  padding-inline: 0;
+  gap: 12px;
+}
+.environment-card .skill-meta button {
+  margin-left: auto;
+}

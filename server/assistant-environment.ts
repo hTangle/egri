@@ -39,7 +39,7 @@ const name = z
   .string()
   .max(253)
   .regex(/^[a-z0-9][a-z0-9.-]*$/)
-const input = z.strictObject({
+export const environmentInput = z.strictObject({
   query: z.enum(['status', 'services', 'pods', 'placement', 'nodes', 'events', 'logs', 'journal']),
   filter: name.optional(),
   selector: z
@@ -60,7 +60,7 @@ const input = z.strictObject({
 })
 
 export function remoteQuery(args: unknown) {
-  const a = input.parse(args)
+  const a = environmentInput.parse(args)
   const n = a.lines ?? 80
   const get = 'kubectl --request-timeout=10s get '
   const scope = a.namespace ? ' -n ' + a.namespace : ' -A'
@@ -267,7 +267,7 @@ export function environmentTool(
       name: 'environment_status',
       description:
         '查询本轮环境的实时只读证据。pods 用 filter 按名称片段查节点和归属，placement 查调度约束，nodes 查节点状态（selector 可填 key=value），events 可按 pod 查事件，logs 查容器日志。placement 和 logs 必填 namespace、pod。另有 status 主机概况、services、journal（需 unit）。不接受命令、环境 ID 或主机。',
-      inputSchema: z.toJSONSchema(input, { target: 'draft-7' }),
+      inputSchema: z.toJSONSchema(environmentInput, { target: 'draft-7' }),
     },
     async call(args) {
       check()

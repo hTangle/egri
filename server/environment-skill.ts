@@ -28,7 +28,26 @@ export function nativeEnvironmentScript(root: string, home = homedir()) {
 // The installed script performs its own lookup, builds PATH and runs SSH using
 // the owner's config and ProxyCommand. Discard its local banner. Only the remote
 // command's stdout is returned. Never pass model-supplied shell or login options.
-const guard = `
+// For group queries validate the actual SSH arguments as well as the lookup.
+// The adapter may prepend a literal PATH, never another shell operation.
+export const groupConnectionGuard = `
+readonly egri_id="$1" egri_query="$2"
+egri_check_ssh() {
+  [[ "$ENV_ID" == "$egri_id" ]] || return 1
+  while [[ $# -ge 2 && "$1" == -o ]]; do
+    case "$2" in
+      StrictHostKeyChecking=yes|StrictHostKeyChecking=no|UserKnownHostsFile=/dev/null|LogLevel=ERROR) ;;
+      *) return 1 ;;
+    esac
+    shift 2
+  done
+  [[ $# == 4 && "$1" == -p && "$2" == "$SSH_PORT" && "$3" == "$SHELL_USER@$DEPLOY_MACHINE" ]] || return 1
+  [[ "$4" == "$egri_query" ]] && return 0
+  [[ "$EXPORT_PATH" =~ ^export[[:space:]]PATH=/[a-zA-Z0-9_./:-]+$ && "$4" == "$EXPORT_PATH && $egri_query" ]]
+}
+`
+const guard = (group: boolean) => `
+${group ? groupConnectionGuard : ''}
 exec 3>&1 1>/dev/null
 curl() { /usr/bin/curl -q --max-time 7 --fail "$@"; }
 ssh() {
@@ -39,6 +58,7 @@ ssh() {
     (.code|tostring)=="0" and (.count|tostring)=="1" and (.data|length)==1 and
     (.data[0] | ((.env_id // $id)|ascii_downcase)==$id and .deploy_machine==$host and
       .shell_user==$user and (.ssh_port|tostring)==$port)' >/dev/null || exit 78
+  ${group ? 'egri_check_ssh "$@" || exit 78' : ''}
   echo EGRI_ENV_SSH_READY >&2
   exec /usr/bin/ssh -n -T -o BatchMode=yes -o ConnectTimeout=15 -o UpdateHostKeys=no \\
     -o ClearAllForwardings=yes -o PermitLocalCommand=no -o ForwardAgent=no \\
@@ -53,11 +73,12 @@ export function runEnvironmentScript(
   command: string,
   signal: AbortSignal,
   limits?: AssistantLimits,
+  scope: 'owner' | 'group' = 'owner',
 ) {
   if (!/^[0-9a-f]{24}$/.test(id)) throw Error('invalid environment id')
   return runQuery(
     '/bin/bash',
-    ['--noprofile', '--norc', '-c', guard + script, 'environment.sh', id, command],
+    ['--noprofile', '--norc', '-c', guard(scope === 'group') + script, 'environment.sh', id, command],
     signal,
     root,
     'environment',

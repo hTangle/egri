@@ -53,6 +53,7 @@ export const environmentPlugin = plugin('EGRI_ENVIRONMENT_PLUGIN', (value) =>
               'egri_schedule',
               'egri_dispatch',
               'environment_status',
+              'group_environment',
             ].includes(name),
         ),
       script: z.string().regex(/^[a-zA-Z0-9_-]{1,96}\.sh$/),

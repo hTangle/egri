@@ -105,6 +105,7 @@ export const reservedSkills = [
   'readonly_bash',
   ...projectToolNames,
   'environment_status',
+  'group_environment',
   'egri_schedule',
   'egri_dispatch',
 ]
