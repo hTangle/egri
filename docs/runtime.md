@@ -128,6 +128,10 @@ Direct group mentions and private questions share progress updates, including re
 
 In automatic mode, the assistant can move the answer into a topic. A visible progress card then points to the topic and the answer appears there once. Unsolicited group participation stays silent until the assistant decides to respond. Revoking access stops subsequent updates.
 
+After a successful repository reply, Egri can use a short excerpt of the question, repository identifiers, versions and relative file names to understand follow-up questions for 30 minutes. These hints stay in memory and are scoped to the sender and conversation. A new question rechecks access and reads the selected sources again. Naming a different repository or version overrides the earlier choice.
+
+Restarting the server clears these hints. Where group history is enabled, a code question can recover a repository name from the same sender’s recent messages in the original group or topic. Private chat history is never used for group searches. If no repository can be identified, the assistant can ask a specific follow-up without receiving any source code.
+
 Direct mentions can receive plain answers without a routing call. Text that looks like a tool call has no authority. Older structured replies can supply an unambiguous display field only. An invalid optional update does not discard an independent, safe answer. Egri withholds ambiguous or private output and rechecks access before delivery. Upgrade independent consultation workers with the server so that they can return tool calls separately.
 
 Memory recall and input caching measure different things. The memory trace shows which saved records were selected and used. The cache counter reports input tokens reused by the provider. A shorter task list can reduce both the number of tokens sent and the number reused. Compare uncached input and total tokens as well as the percentage.

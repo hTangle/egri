@@ -127,7 +127,7 @@ export function feishuMessages(
       reply?.markdown && canFormatReply(text)
         ? await post(link, 'post', richText(text, undefined, true).content, uuid)
         : await post(link, 'text', JSON.stringify({ text }), uuid)
-    if (id && !link.group && !link.thread && !link.quote) reply?.onSent?.(id)
+    if (id) reply?.onSent?.(id)
   }
   deliver.topic = {
     markdown: feishuMarkdown,

@@ -22,6 +22,19 @@ export function mayNameRepository(text: string) {
   return !unrelated.test(text) && ask.test(text)
 }
 
+// This only extends the router for short continuations of an existing search.
+// The assistant decides what the user is asking and whether to seek clarification.
+export function continuation(text: string, match?: Match) {
+  return (
+    !text.startsWith('!') &&
+    !unrelated.test(text) &&
+    !discussionCandidate(text, match?.scores) &&
+    /^(?:那|所以|接着|继续|然后|再查|再看|具体呢|为什么[？?]?$|为啥[？?]?$|怎么改|怎么修|如何解决|有没有别的|上面|刚才|这个呢|它呢|what about\b|and what\b|why[?]?$|continue\b)/i.test(
+      text,
+    )
+  )
+}
+
 export function named(text: string, repo: Choice) {
   const name = repo.name.toLowerCase()
   const lower = text.toLowerCase()
@@ -64,6 +77,11 @@ export function isQuestion(text: string, repos: Choice[], match?: Match) {
 }
 
 const limit = 4
+export function specifiesRepository(query: string) {
+  return /(?:\b(?:repo|repository)\s+|(?:代码库|仓库)(?:名为|名是|为|：|:)\s*)[\w.-]+|[\w.-]+\s*(?:这个|的)?(?:仓库|代码库)/i.test(
+    query,
+  )
+}
 export async function candidates<T extends Choice>(
   query: string,
   repos: T[],
@@ -74,12 +92,7 @@ export async function candidates<T extends Choice>(
   if (explicit.length) return explicit.length <= limit ? explicit : []
   // Never reinterpret an explicit, unknown repository as an invitation to
   // search elsewhere. Do not look up hidden aliases even to disambiguate.
-  if (
-    /(?:\b(?:repo|repository)\s+|(?:代码库|仓库)(?:名为|名是|为|：|:)\s*)[\w.-]+|[\w.-]+\s*(?:这个|的)?(?:仓库|代码库)/i.test(
-      query,
-    )
-  )
-    return []
+  if (specifiesRepository(query)) return []
   if (repos.length <= 1) return repos
   const words = terms(query)
   const tokens = new Set(terms(searchQuery(query)).filter((w) => w.length >= 3))
