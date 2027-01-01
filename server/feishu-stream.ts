@@ -5,6 +5,7 @@ import {
   buildStreamContentPayload,
   canRenderInCardKit,
   compactCardSummary,
+  STREAM_BODY_ELEMENT_ID,
 } from './card-markdown.ts'
 import { failureNotices, type ReplyView } from './reply-progress.ts'
 import { rateLimited } from './feishu-outbox.ts'
@@ -39,7 +40,7 @@ export async function updateStream(api: StreamApi, card: StreamCard, view: Reply
   const uuid = randomUUID()
   const result = working(view)
     ? await api.cardElement.content({
-        path: { ...path, element_id: 'stream_body' },
+        path: { ...path, element_id: STREAM_BODY_ELEMENT_ID },
         data: buildStreamContentPayload(text, sequence, uuid),
       })
     : await api.card.update({
@@ -66,7 +67,7 @@ export async function updateStream(api: StreamApi, card: StreamCard, view: Reply
               body: {
                 elements: [
                   canRenderInCardKit(text)
-                    ? { tag: 'markdown', content: text, element_id: 'stream_body' }
+                    ? { tag: 'markdown', content: text, element_id: STREAM_BODY_ELEMENT_ID }
                     : { tag: 'div', text: { tag: 'plain_text', content: text } },
                 ],
               },

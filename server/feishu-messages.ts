@@ -7,6 +7,7 @@ import type { Channel } from '../shared.ts'
 import type { Deliver } from './platforms.ts'
 import { approvalCard, FeishuApprovals, type CardLayout } from './feishu-approvals.ts'
 import { canFormatReply, feishuMarkdown } from './feishu-markdown.ts'
+import { REPLY_BODY_ELEMENT_ID } from './card-markdown.ts'
 import { createStream, updateStream, type StreamApi } from './feishu-stream.ts'
 import { reactToMessage, type FeishuReactions } from './feishu-reactions.ts'
 import { CardEditRejected, failureNotices, type ReplyView } from './reply-progress.ts'
@@ -56,25 +57,26 @@ function card(view: ReplyView, group?: boolean) {
     image: ['图片读取失败', failureNotices.image],
   }[phase]
   const elapsed = seconds > 0 ? ' · ' + seconds + ' 秒' : ''
+  // A progress card can be created before the first token. Use schema 2.0
+  // from the start so the final edit supports headings and inline code.
+  const message =
+    phase === 'done' && body && canFormatReply(body)
+      ? { tag: 'markdown', element_id: REPLY_BODY_ELEMENT_ID, content: body }
+      : { tag: 'div', element_id: REPLY_BODY_ELEMENT_ID, text: { tag: 'plain_text', content: body } }
+  const hint = {
+    tag: 'markdown',
+    element_id: 'reply_hint',
+    content: '发送 !status 查看状态，发送 !stop 停止处理',
+    text_size: 'notation',
+  }
   return JSON.stringify({
-    config: { update_multi: true, wide_screen_mode: true },
+    schema: '2.0',
+    config: { update_multi: true, streaming_mode: false },
     header: {
       template: working ? 'blue' : phase === 'done' ? 'green' : phase === 'stopped' ? 'grey' : 'red',
       title: { tag: 'plain_text', content: title + elapsed },
     },
-    elements: [
-      phase === 'done' && body && canFormatReply(body)
-        ? { tag: 'markdown', content: body }
-        : { tag: 'div', text: { tag: 'plain_text', content: body } },
-      ...(working && !group
-        ? [
-            {
-              tag: 'note',
-              elements: [{ tag: 'plain_text', content: '发送 !status 查看状态，发送 !stop 停止处理' }],
-            },
-          ]
-        : []),
-    ],
+    body: { elements: working && !group ? [message, hint] : [message] },
   })
 }
 

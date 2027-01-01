@@ -62,7 +62,7 @@ const open: Connector = async (p, credentials, receive, status, signal) => {
           cards.push(content)
           const card = JSON.parse(content)
           if (card.header.template !== 'blue') {
-            const block = card.elements[0]
+            const block = card.body.elements[0]
             sent.push(block.tag === 'markdown' ? block.content : block.text.content)
           }
           return { code: 0 }
@@ -346,7 +346,7 @@ try {
     if (cards.length) {
       assert.match(cards[0], /正在处理|正在重试/)
       assert.match(cards.at(-1)!, /已完成/)
-      const block = JSON.parse(cards.at(-1)!).elements[0]
+      const block = JSON.parse(cards.at(-1)!).body.elements[0]
       assert.equal(block.content ?? block.text.content, sent[0])
       console.log('模拟飞书只创建了一张卡片，终稿在原卡片更新。')
     }
@@ -639,13 +639,14 @@ try {
     await btn('平台接入').click()
     await page.locator('.platform-row').filter({ hasText: '默认响应 @' }).waitFor()
     hub.personal = async () => ({
-      answer: JSON.stringify({
-        action: 'reply',
-        answer: '收到',
-        topics: [
-          { title: '青松验收', summary: '接口已完成', decisions: ['按期发布'], tasks: ['验证回滚'] },
-        ],
-      }),
+      answer: '收到',
+      assistantCalls: {
+        egri_topics: {
+          topics: [
+            { title: '青松验收', summary: '接口已完成', decisions: ['按期发布'], tasks: ['验证回滚'] },
+          ],
+        },
+      },
     })
     await hub.dispatch({
       platform: 'feishu',

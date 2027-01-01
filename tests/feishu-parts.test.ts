@@ -68,8 +68,9 @@ for (const mode of ['direct', 'card', 'fallback'] as const)
       const data = JSON.parse(row.body)
       if (row.action === 'patch') {
         if (mode === 'fallback') continue
-        assert.equal(data.elements[0].tag, 'markdown')
-        parts.push(data.elements[0].content)
+        assert.equal(data.schema, '2.0')
+        assert.equal(data.body.elements[0].tag, 'markdown')
+        parts.push(data.body.elements[0].content)
       } else {
         assert.equal(row.action, 'post')
         const item = data.zh_cn.content[0][0]

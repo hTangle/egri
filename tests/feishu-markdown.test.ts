@@ -146,6 +146,57 @@ const capabilities = [
   '你可以直接告诉我想查什么。',
 ].join('\n')
 
+test('先发进度再回填的普通卡使用 2.0，标题、行内代码和嵌套列表保留在同一条消息', async (t) => {
+  const { send, log } = fixture(t)
+  const port = send.progress!({ platform: 'feishu', chat: 'chat' })
+  await port.render({ phase: 'running', seconds: 10 })
+  const answer = [
+    '查询完成。',
+    '',
+    '## 实测结果',
+    '',
+    '1. **进程状态**',
+    '   - `example-service` 运行中',
+    '     - 延迟 `4ms`',
+    '',
+    '### 后续建议',
+    '',
+    '> 保持观察。',
+  ].join('\n')
+  await port.render({ phase: 'done', seconds: 40, answer })
+  assert.deepEqual(
+    log.map((r) => [r.action, r.target]),
+    [
+      ['interactive', 'chat'],
+      ['patch', 'card-1'],
+    ],
+  )
+  for (const { body } of log) {
+    const card = JSON.parse(body)
+    assert.equal(card.schema, '2.0')
+    assert.equal(card.config.update_multi, true)
+    assert.equal(card.elements, undefined)
+    assert(!card.body.elements.some((el: { tag: string }) => el.tag === 'note'))
+  }
+  const final = JSON.parse(log[1].body)
+  assert.equal(final.header.title.content, '已完成 · 40 秒')
+  assert.deepEqual(final.body.elements, [{ tag: 'markdown', element_id: 'reply_body', content: answer }])
+  assert(matchesFinalCard(log[1].body, answer, 40, false))
+  assert(!matchesFinalCard(log[1].body, answer, 40, true))
+  assert(!matchesFinalCard(log[1].body, answer, 39, false))
+  final.body.elements.push({ tag: 'button' })
+  assert(!matchesFinalCard(JSON.stringify(final), answer, 40, false))
+})
+
+test('旧版普通卡仍能按原文确认送达，不与流式卡混淆', () => {
+  const legacy = JSON.stringify({
+    header: { title: { content: '已完成 · 5 秒' } },
+    elements: [{ tag: 'markdown', content: '## 结果' }],
+  })
+  assert(matchesFinalCard(legacy, '## 结果', 5, false))
+  assert(!matchesFinalCard(legacy, '## 结果', 5, true))
+})
+
 for (const mode of ['direct', 'card', 'rejected'] as const)
   test('机器人能力列表保留五项加粗，原私聊可引用 · ' + mode, async (t) => {
     const f = fixture(t, mode === 'rejected' ? { fail: 'patch' } : {})
@@ -164,7 +215,7 @@ for (const mode of ['direct', 'card', 'rejected'] as const)
     )
     const { body, target } = f.log.at(-1)!
     const card = mode === 'card'
-    const element = card ? JSON.parse(body).elements[0] : JSON.parse(body).zh_cn.content[0][0]
+    const element = card ? JSON.parse(body).body.elements[0] : JSON.parse(body).zh_cn.content[0][0]
     assert.equal(target, card ? 'card-1' : 'chat')
     assert.equal(element.tag, card ? 'markdown' : 'md')
     const text = card ? element.content : element.text
@@ -214,7 +265,9 @@ test('普通答复不激活飞书提及、图片或不安全链接，系统通�
     await send(link, answer, undefined, { markdown: true })
     assert.equal(log.at(-1)?.action, 'text')
     await send.progress!(link).render({ phase: 'done', seconds: 1, answer })
-    assert.equal(JSON.parse(log.at(-1)!.body).elements[0].text.tag, 'plain_text')
+    assert.equal(JSON.parse(log.at(-1)!.body).body.elements[0].text.tag, 'plain_text')
+    assert(matchesFinalCard(log.at(-1)!.body, answer, 1, false))
+    assert(!matchesFinalCard(log.at(-1)!.body, answer, 1, true))
   }
   await send(link, '**通知**')
   assert.equal(log.at(-1)?.action, 'text')
@@ -234,6 +287,10 @@ test('群内引用和话题使用原目标，继续在原卡更新，不展示�
     assert.doesNotMatch(log.at(-1)!.body, /PRIVATE/)
     await port.render({ phase: 'done', seconds: 2, answer: capabilities })
     assert.equal(log.at(-1)?.action, 'patch')
-    assert.deepEqual(JSON.parse(log.at(-1)!.body).elements, [{ tag: 'markdown', content: capabilities }])
+    const card = JSON.parse(log.at(-1)!.body)
+    assert.equal(card.schema, '2.0')
+    assert.deepEqual(card.body.elements, [
+      { tag: 'markdown', element_id: 'reply_body', content: capabilities },
+    ])
   }
 })

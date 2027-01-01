@@ -21,7 +21,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
-const CARD_BODY_ELEMENT_ID = 'stream_body'
+export const STREAM_BODY_ELEMENT_ID = 'stream_body'
+export const REPLY_BODY_ELEMENT_ID = 'reply_body'
 const platformMarkup =
   /!\[|<\s*\/?\s*(?:at|person|img|image|a|button|interactive_container)\b|&(?:lt\b|amp;|#)/iu
 const nonWebLink =
@@ -61,7 +62,7 @@ export function buildStreamingCardData(initialContent: string, summary: string) 
           {
             tag: 'markdown',
             content: initialContent,
-            element_id: CARD_BODY_ELEMENT_ID,
+            element_id: STREAM_BODY_ELEMENT_ID,
           },
         ],
       },

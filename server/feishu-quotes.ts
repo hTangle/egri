@@ -3,6 +3,7 @@ import type { Message, Source } from '../shared.ts'
 import { bounded } from './feishu-outbox.ts'
 import { feishuContent } from './feishu-images.ts'
 import type { Store } from './store.ts'
+import { REPLY_BODY_ELEMENT_ID, STREAM_BODY_ELEMENT_ID } from './card-markdown.ts'
 
 export type ReadQuote = (
   event: Source,
@@ -23,17 +24,24 @@ function finalCardBody(raw: string, expected?: { seconds: number; stream: boolea
     const card = JSON.parse(raw)
     const title = card.header?.title?.content ?? card.title
     const v2 = card.schema === '2.0'
-    if (expected) {
-      const { seconds, stream } = expected
-      if (v2 !== stream || title !== '已完成' + (seconds > 0 || stream ? ' · ' + seconds + ' 秒' : ''))
-        return
-    } else if (typeof title !== 'string' || !/^已完成(?: · \d+ 秒)?$/.test(title)) return
-    if (v2 && card.config?.streaming_mode !== false) return
     const items = v2 ? card.body?.elements : card.elements?.flat()
     if (!Array.isArray(items) || items.length !== 1) return
     const el = items[0]
-    if (el.tag === 'markdown' && (!v2 || el.element_id === 'stream_body') && typeof el.content === 'string')
-      return el.content
+    // Both delivery paths now use 2.0. Older CardKit plain-text fallbacks
+    // had no element ID, and legacy ordinary replies used schema 1.0.
+    const stream =
+      v2 && (el.element_id === STREAM_BODY_ELEMENT_ID || (el.tag === 'div' && el.element_id === undefined))
+    if (v2 && !stream && el.element_id !== REPLY_BODY_ELEMENT_ID) return
+    if (expected) {
+      const { seconds } = expected
+      if (
+        stream !== expected.stream ||
+        title !== '已完成' + (seconds > 0 || stream ? ' · ' + seconds + ' 秒' : '')
+      )
+        return
+    } else if (typeof title !== 'string' || !/^已完成(?: · \d+ 秒)?$/.test(title)) return
+    if (v2 && card.config?.streaming_mode !== false) return
+    if (el.tag === 'markdown' && typeof el.content === 'string') return el.content
     if (!v2 && el.tag === 'text' && typeof el.text === 'string') return el.text
     if (el.tag === 'div' && el.text?.tag === 'plain_text' && typeof el.text.content === 'string')
       return el.text.content

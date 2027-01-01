@@ -232,7 +232,7 @@ test('长回复按 Unicode 字符保留卡片前段，余下正文只发送一�
   complete({ answer: first + '尾声' })
   await tick()
   assert.equal(log.length, 3)
-  assert.equal(JSON.parse(log[1].body).elements[0].text.content, first)
+  assert.equal(JSON.parse(log[1].body).body.elements[0].text.content, first)
   assert.equal(JSON.parse(log[2].body).text, '尾声')
 })
 
