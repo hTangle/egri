@@ -12,6 +12,7 @@ import { hash, profile } from './store.ts'
 import type { TaskNotice } from './task-notices.ts'
 import { turnAnswer } from './work.ts'
 import { turnUsage } from './work-progress.ts'
+import { markdownExcerpt } from './feishu-markdown.ts'
 
 const settings = z.strictObject({
   mode: z.enum(['off', 'attention', 'all']),
@@ -44,6 +45,7 @@ function destination(hub: Hub) {
 
 function render(hub: Hub, item: Event) {
   const lines = [brand.name + ' · ' + item.label, hideLocalPaths(item.title, hub.personalRoots)]
+  let excerpt: string | undefined
   if (
     item.turn &&
     item.target &&
@@ -52,13 +54,24 @@ function render(hub: Hub, item: Event) {
   ) {
     const answer = turnAnswer(hub.store, { target: item.target, turn: item.turn }, true)
     const flat = answer?.replace(/\s+/g, ' ').trim()
-    if (flat && safeInput(flat) && shareableText('任务结果', flat)) {
-      const excerpt = hideLocalPaths(flat, hub.personalRoots)
-      lines.push('', '结果摘录\n' + excerpt.slice(0, 320) + (excerpt.length > 320 ? '…' : ''))
+    if (
+      answer &&
+      flat &&
+      safeInput(flat) &&
+      shareableText('任务结果', flat) &&
+      shareableText('任务结果', answer)
+    ) {
+      const safe = hideLocalPaths(answer, hub.personalRoots)
+      try {
+        excerpt = markdownExcerpt(safe, 320, '…')
+      } catch {
+        excerpt = safe.slice(0, 320).replace(/[\uD800-\uDBFF]$/, '') + (safe.length > 320 ? '…' : '')
+      }
     } else lines.push('', '结果中有无法安全展示的内容，已隐藏。')
   }
   if (!item.progress && item.kind !== 'done') lines.push('', '请打开工作台的「任务提醒」处理。')
-  return lines.join('\n')
+  if (excerpt) lines.push('', '结果摘录')
+  return { text: lines.join('\n'), excerpt }
 }
 
 export function registerTaskPush(
@@ -143,7 +156,8 @@ export function registerTaskPush(
         const dest = current()
         guard()
         if (!send || !dest) throw Error('本人私聊不可用')
-        await bounded(send(dest.target, render(hub, item), cursor.uuid(0)), cursor.signal)
+        const { text, excerpt } = render(hub, item)
+        await bounded(send(dest.target, text, cursor.uuid(0), excerpt), cursor.signal)
         cursor.confirm(0)
       },
       () => {},

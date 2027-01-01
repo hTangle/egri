@@ -1,4 +1,4 @@
-import type { Nodes, Root, RootContent, TableRow } from 'mdast'
+import type { Nodes, PhrasingContent, Root, RootContent, TableRow } from 'mdast'
 import { unified } from 'unified'
 import parse from 'remark-parse'
 import gfm from 'remark-gfm'
@@ -22,10 +22,20 @@ function safeUrl(url: string) {
 // Keep the exact answer for durable card confirmation and quoted replies.
 // Only opt in to Markdown when there is formatting and no active platform
 // markup or unsafe link. Status messages and untrusted syntax stay literal.
-export function canFormatReply(text: string) {
-  if (!canRenderInCardKit(text)) return false
+export function canFormatReply(text: string, allowPlain = false) {
   let formatted = false
+  let offset = 0
+  let outsideCode = ''
   function safe(node: Nodes): boolean {
+    // A call like handlers[i](arg) is not a relative link inside a code block.
+    // Platform mentions and images are still checked against the entire text.
+    if ((node.type === 'code' || node.type === 'inlineCode') && node.position) {
+      const { start, end } = node.position
+      if (start.offset !== undefined && end.offset !== undefined) {
+        outsideCode += text.slice(offset, start.offset) + ' '
+        offset = end.offset
+      }
+    }
     if (node.type === 'html' || node.type === 'image' || node.type === 'imageReference') return false
     if ((node.type === 'link' || node.type === 'definition') && !safeUrl(node.url)) return false
     if (
@@ -38,7 +48,13 @@ export function canFormatReply(text: string) {
     return !('children' in node) || node.children.every(safe)
   }
   try {
-    return safe(markdown.parse(text)) && formatted
+    const tree = markdown.parse(text)
+    return (
+      safe(tree) &&
+      (allowPlain || formatted) &&
+      withinTableLimit(tree.children) &&
+      canRenderInCardKit(text, outsideCode + text.slice(offset))
+    )
   } catch {
     return false
   }
@@ -70,6 +86,40 @@ function sanitize(tree: Root) {
 // size, including escaped backslashes, rather than counting UTF-16 units.
 const limit = 24 * 1024
 
+// One card Markdown component accepts at most four tables. Count actual
+// blocks, including those inside lists and quotes, never fenced examples.
+function withinTableLimit(nodes: RootContent[]) {
+  let tables = 0
+  function visit(node: Nodes): boolean {
+    if (node.type === 'table') return ++tables <= 4
+    if (node.type === 'list' || node.type === 'listItem' || node.type === 'blockquote')
+      return node.children.every(visit)
+    return true
+  }
+  return nodes.every(visit)
+}
+
+// Post Markdown does not support Setext headings or indented code. Also
+// resolve references and strip active elements before selecting a renderer.
+function needsConversion(node: Nodes, text: string): boolean {
+  switch (node.type) {
+    case 'heading':
+      if (!text.startsWith('#', node.position?.start.offset)) return true
+      break
+    case 'code':
+      return !text.startsWith('```', node.position?.start.offset)
+    case 'html':
+    case 'image':
+    case 'imageReference':
+    case 'linkReference':
+      return true
+    case 'link':
+    case 'definition':
+      return !safeUrl(node.url)
+  }
+  return 'children' in node && node.children.some((child) => needsConversion(child, text))
+}
+
 function readable(node: Nodes): string {
   if ('value' in node) return node.value
   if (!('children' in node)) return ''
@@ -94,23 +144,41 @@ function render(children: RootContent[]) {
   return markdown.stringify({ type: 'root', children }).trimEnd()
 }
 
+// Split the leaf and clone its wrappers so each half keeps its own balanced
+// Markdown delimiters. A link target stays intact, even inside a table.
+function divideInline(children: PhrasingContent[], card: boolean): PhrasingContent[][] | undefined {
+  if (children.length > 1) {
+    const mid = Math.ceil(children.length / 2)
+    return [children.slice(0, mid), children.slice(mid)]
+  }
+  const node = children[0]
+  if (!node) return
+  if (node.type === 'inlineCode' || node.type === 'text') {
+    if (node.value.length < 4) return
+    return divide(node.value).map((value) => [{ ...node, value }])
+  }
+  // Repeating a target that already fills the message could produce one
+  // delivery per character. Fall back to just the label in this case.
+  if (node.type === 'link' && !fits(node.url + node.url, card)) return
+  if (node.type === 'strong' || node.type === 'emphasis' || node.type === 'delete' || node.type === 'link')
+    return divideInline(node.children, card)?.map((part) => [{ ...node, children: part }])
+}
+
 // A single wide row still needs the original headings. Carry short cells once
 // and continue the long cells under their own column, without duplicating data.
-function divideRow(row: TableRow): TableRow[] {
+function divideRow(row: TableRow, card: boolean): TableRow[] {
   const cells = row.children.map(readable)
   const widest = Math.max(...cells.map((c) => c.length))
   if (widest < 4) return []
-  const halves = cells.map((c) => (c.length > widest / 2 ? divide(c) : [c, '']))
+  const halves = row.children.map(({ children }, i) => {
+    if (cells[i].length <= widest / 2) return [children, []]
+    return (
+      divideInline(children, card) ?? divide(cells[i]).map((value) => [{ type: 'text' as const, value }])
+    )
+  })
   return [0, 1].map((i) => ({
     type: 'tableRow',
-    children: halves.map((pair, column) => {
-      if (!i && !pair[1]) return row.children[column]
-      const original = row.children[column].children
-      const value = pair[i]
-      if (original.length === 1 && original[0].type === 'inlineCode' && value)
-        return { type: 'tableCell', children: [{ type: 'inlineCode', value }] }
-      return { type: 'tableCell', children: [{ type: 'text', value }] }
-    }),
+    children: halves.map((pair) => ({ type: 'tableCell', children: pair[i] })),
   }))
 }
 
@@ -123,8 +191,9 @@ type Wrap = (nodes: RootContent[]) => RootContent[]
 // Each message must be independently parseable, including a code block
 // nested in a list or quote. Count delimiters and repeated headings too.
 function* split(nodes: RootContent[], card: boolean, wrap: Wrap = (nodes) => nodes): Generator<string> {
-  const text = render(wrap(nodes))
-  if (fits(text, card)) {
+  const wrapped = wrap(nodes)
+  const text = render(wrapped)
+  if (fits(text, card) && (!card || withinTableLimit(wrapped))) {
     if (text) yield text
     return
   }
@@ -162,7 +231,7 @@ function* split(nodes: RootContent[], card: boolean, wrap: Wrap = (nodes) => nod
       yield* next([{ ...node, children: [heading, ...node.children.slice(mid)] }])
       return
     }
-    const halves = row && divideRow(row)
+    const halves = row && divideRow(row, card)
     if (halves?.length) {
       for (const part of halves) yield* next([{ ...node, children: [heading, part] }])
       return
@@ -184,11 +253,12 @@ function* split(nodes: RootContent[], card: boolean, wrap: Wrap = (nodes) => nod
     )
     return
   }
-  if (node.type === 'paragraph' && node.children.length > 1) {
-    const mid = Math.ceil(node.children.length / 2)
-    yield* next([{ ...node, children: node.children.slice(0, mid) }])
-    yield* next([{ ...node, children: node.children.slice(mid) }])
-    return
+  if (node.type === 'paragraph' || node.type === 'heading') {
+    const halves = divideInline(node.children, card)
+    if (halves) {
+      for (const children of halves) yield* next([{ ...node, children }])
+      return
+    }
   }
   const value = readable(node)
   if (value.length < 4) {
@@ -212,13 +282,14 @@ export function feishuMarkdown(text: string) {
   return formattedParts(markdown.parse(text), false)
 }
 
-// Short replies and ordinary plain text retain the original bytes for card
-// confirmation. Split formatted replies before choosing between card and post.
+// Preserve supported short replies as-is. Persist conversions and splits
+// before any card edit or post so a retry uses the same content and cursor.
 export function replyParts(text: string) {
   if (!text) return []
-  if (text.length <= 3000) return [text]
   try {
     const tree = markdown.parse(text)
+    if (text.length <= 3000 && withinTableLimit(tree.children) && !needsConversion(tree, text))
+      return [text]
     if (!tree.children.every((n) => n.type === 'paragraph' && n.children.every((c) => c.type === 'text')))
       return formattedParts(tree, true)
   } catch {

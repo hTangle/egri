@@ -688,9 +688,14 @@ export class SessionBridge {
     if (!this.valid(b)) return
     const [tail, s] = await Promise.all([this.read(b.remote, b.cursor), this.session(b.remote)])
     if (!this.valid(b)) return
-    const send = async (text: string) => {
+    const send = async (text: string, markdown = false) => {
       ensure(this.valid(b), '同步已取消')
-      await this.hub.send({ platform: b.platform, chat: b.chat }, text)
+      await this.hub.send(
+        { platform: b.platform, chat: b.chat },
+        text,
+        undefined,
+        markdown ? { markdown: true } : undefined,
+      )
     }
     const persist = () => {
       if (this.valid(b)) this.bindings.put(b)
@@ -712,6 +717,7 @@ export class SessionBridge {
       ) {
         await send(
           (message.role === 'user' ? '我 · ' : message.role === 'error' ? '错误 · ' : '') + message.text,
+          message.role === 'agent',
         )
       }
       b.cursor = cursor(row, tail.page)

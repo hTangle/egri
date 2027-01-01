@@ -6,7 +6,7 @@ import type { Client } from '@larksuiteoapi/node-sdk'
 import type { Channel } from '../shared.ts'
 import type { Deliver } from './platforms.ts'
 import { approvalCard, FeishuApprovals, type CardLayout } from './feishu-approvals.ts'
-import { canFormatReply, feishuMarkdown } from './feishu-markdown.ts'
+import { canFormatReply, feishuMarkdown, replyParts } from './feishu-markdown.ts'
 import { REPLY_BODY_ELEMENT_ID } from './card-markdown.ts'
 import { createStream, updateStream, type StreamApi } from './feishu-stream.ts'
 import { reactToMessage, type FeishuReactions } from './feishu-reactions.ts'
@@ -60,7 +60,7 @@ function card(view: ReplyView, group?: boolean) {
   // A progress card can be created before the first token. Use schema 2.0
   // from the start so the final edit supports headings and inline code.
   const message =
-    phase === 'done' && body && canFormatReply(body)
+    (phase === 'done' || (phase === 'running' && !group && view.draft)) && body && canFormatReply(body)
       ? { tag: 'markdown', element_id: REPLY_BODY_ELEMENT_ID, content: body }
       : { tag: 'div', element_id: REPLY_BODY_ELEMENT_ID, text: { tag: 'plain_text', content: body } }
   const hint = {
@@ -166,8 +166,20 @@ export function feishuMessages(
         throw Error('飞书未确认本人私聊卡片')
       cards.track({ chat }, m.message_id, card, 'standard')
     },
-    async ownerReport(owner, text, uuid) {
+    async ownerReport(owner, text, uuid, excerpt) {
       signal.throwIfAborted()
+      // Titles, configuration and activity records are never interpreted as
+      // Markdown. Only an explicitly checked task excerpt can be formatted.
+      const elements: object[] = [{ tag: 'div', text: { tag: 'plain_text', content: text } }]
+      if (excerpt) {
+        for (const part of replyParts(excerpt)) {
+          elements.push(
+            canFormatReply(part)
+              ? { tag: 'markdown', content: part }
+              : { tag: 'div', text: { tag: 'plain_text', content: part } },
+          )
+        }
+      }
       const res = await api.create({
         params: { receive_id_type: 'open_id' },
         data: {
@@ -177,7 +189,7 @@ export function feishuMessages(
           content: JSON.stringify({
             schema: '2.0',
             config: { enable_forward: false, update_multi: true },
-            body: { elements: [{ tag: 'div', text: { tag: 'plain_text', content: text } }] },
+            body: { elements },
           }),
         },
       })

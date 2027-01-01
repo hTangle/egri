@@ -1240,20 +1240,46 @@ test('本人私聊逐段更新同一卡片，原卡完成并去重，绝不显�
 
 test('私聊定时任务重启后到点，代码和表格分段回到原私聊，每段只发送一次', async (t) => {
   const posts: { text: string; uuid?: string; chat: string; markdown?: boolean }[] = []
+  const wire: string[] = []
+  const send = feishuMessages(
+    {
+      async create(req) {
+        const { msg_type, content, uuid, receive_id } = req!.data
+        if (msg_type === 'post') {
+          const cell = JSON.parse(content).zh_cn.content[0][0]
+          assert.equal(cell.tag, 'md')
+          wire.push(cell.text)
+        }
+        return { data: { message_id: uuid, chat_id: receive_id } }
+      },
+      async reply() {
+        throw Error('unexpected thread')
+      },
+      async patch() {
+        throw Error('unexpected edit')
+      },
+    },
+    new AbortController().signal,
+  )
   const f = await fixture(t, {
     runtime: true,
     sendReply: async (to, text, uuid, reply) => {
       posts.push({ text, uuid, chat: to.chat, markdown: reply?.markdown })
+      await send(to, text, uuid, reply)
     },
   })
   f.receive({ ...event('schedule-md'), text: '每天10点帮我检查最新提交' })
   await until(() => f.sent.length === 1)
   assert.match(f.sent[0], /已创建定时任务/)
   posts.length = 0
+  wire.length = 0
   const live = await f.restart()
-  const code = '    check()\n'.repeat(480)
+  const code = '    handlers[i](result)\n'.repeat(280)
   const answer =
-    '```ts\n' + code + '```\n\n| 序号 | 状态 |\n| --- | --- |\n' + '| 1 | 已完成 |\n'.repeat(550)
+    '## 检查结果\n\n```ts\n' +
+    code +
+    '```\n\n| 序号 | 状态 |\n| --- | --- |\n' +
+    '| 1 | 已完成 |\n'.repeat(550)
   live.hub.personal = async () => ({ answer })
   live.store.db.prepare("UPDATE runtime_schedules SET json=json_set(json,'$.next',?)").run(Date.now() - 10)
   await live.runtime!.schedules.tick()
@@ -1262,6 +1288,8 @@ test('私聊定时任务重启后到点，代码和表格分段回到原私聊�
   assert.ok(posts.every((p) => p.chat === 'private' && p.uuid && p.markdown))
   assert.equal(new Set(posts.map((p) => p.uuid)).size, posts.length)
   const parts = posts.map((p) => p.text)
+  assert.deepEqual(wire, parts)
+  assert.equal(parts[0], '## 检查结果')
   assert.equal(
     parts
       .filter((p) => p.startsWith('```'))

@@ -504,8 +504,8 @@ function inboxFixture() {
   hub.topicPort = () => ({
     start: async () => assert.fail('禁止开话题'),
     reply: async () => assert.fail('禁止在会话内发送'),
-    ownerReport: async (owner, text, uuid) => {
-      reports.push({ owner, text, uuid })
+    ownerReport: async (owner, text, uuid, excerpt) => {
+      reports.push({ owner, text: [text, excerpt].filter(Boolean).join('\n'), uuid })
     },
   })
   const status = async () => (await get('task-notices')).json().delivery
@@ -603,6 +603,12 @@ test('任务私聊按范围投递，开发结果只摘录末次答复，不发�
   await runtime.request({ op: 'send', id: target, text: '工作台检查' })
   await flush()
   assert.match(reports.at(-1)!.text, /结果摘录[^]*protected-工作台检查/)
+  const block = '\n\n## 结果\n\n```js\n' + '  check()\n'.repeat(50) + '```\n末尾不可见'
+  await runtime.request({ op: 'send', id: target, text: '演示' + block })
+  await flush()
+  const excerpt = reports.at(-1)!.text.split('结果摘录\n').at(-1)!
+  assert.match(excerpt, /## 结果\n\n```js\n  check\(\)[^]*\n```\n\n…$/)
+  assert.doesNotMatch(excerpt, /末尾不可见/)
   await runtime.request({ op: 'send', id: target, text: '查看 /home/someone/work/foo.ts 和 src/foo.ts:12' })
   await flush()
   assert.doesNotMatch(reports.at(-1)!.text, /someone/)

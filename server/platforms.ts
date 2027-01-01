@@ -12,7 +12,7 @@ export type TopicAddress = { chat: string; root: string; threadId?: string; repl
 export type TopicPort = {
   privateCard?: (chat: string, notice: ApprovalNotice) => Promise<void>
   privateResult?: (chat: string, title: string, text: string, uuid: string) => Promise<void>
-  ownerReport?: (owner: string, text: string, uuid?: string) => Promise<void>
+  ownerReport?: (owner: string, text: string, uuid?: string, excerpt?: string) => Promise<void>
   start(owner: string, heading: string, uuid: string, question?: string): Promise<TopicAddress>
   markdown?: (text: string) => string[]
   reply(

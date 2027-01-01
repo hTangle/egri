@@ -27,9 +27,12 @@ const platformMarkup =
   /!\[|<\s*\/?\s*(?:at|person|img|image|a|button|interactive_container)\b|&(?:lt\b|amp;|#)/iu
 const nonWebLink =
   /\]\((?!\s*<?https?:\/\/)|^ {0,3}\[[^\]\n]+\]:(?!\s*<?https?:\/\/)|<(?!https?:\/\/)[a-z][a-z\d+.-]*:/imu
-export function canRenderInCardKit(text: string) {
+export function canRenderInCardKit(text: string, outsideCode = text) {
   return (
-    text.trim().length > 0 && text.length <= 4e3 && !platformMarkup.test(text) && !nonWebLink.test(text)
+    text.trim().length > 0 &&
+    text.length <= 4e3 &&
+    !platformMarkup.test(text) &&
+    !nonWebLink.test(outsideCode)
   )
 }
 export function compactCardSummary(text: string, fallback = '新回复') {

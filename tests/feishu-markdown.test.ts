@@ -273,6 +273,44 @@ test('普通答复不激活飞书提及、图片或不安全链接，系统通�
   assert.equal(log.at(-1)?.action, 'text')
 })
 
+test('本人任务通知仅对已检查的结果摘录渲染，标题和私密活动保持纯文本，始终禁止转发', async (t) => {
+  const { send, log } = fixture(t)
+  const label = '任务 · **标题**'
+  const excerpt = '## 完成\n\n- **测试** `passed`'
+  await send.topic!.ownerReport!('owner', label, 'one', excerpt)
+  await send.topic!.ownerReport!('owner', label, 'two')
+  assert.equal(log.length, 2)
+  const [report, activity] = log.map(({ action, body, target }) => {
+    assert.equal(action, 'interactive')
+    assert.equal(target, 'owner')
+    const card = JSON.parse(body)
+    assert.equal(card.schema, '2.0')
+    assert.equal(card.config.enable_forward, false)
+    assert.deepEqual(card.body.elements[0].text, { tag: 'plain_text', content: label })
+    return card.body.elements
+  })
+  assert.equal(activity.length, 1)
+  assert.deepEqual(report[1], { tag: 'markdown', content: excerpt })
+})
+
+test('普通进度卡的安全草稿支持 Markdown，终稿原位更新，未授权链接不激活', async (t) => {
+  const { send, log } = fixture(t)
+  const port = send.progress!({ platform: 'feishu', chat: 'chat' })
+  const draft = '## 进展\n\n`demo`'
+  await port.render({ phase: 'running', seconds: 1, generated: 20, draft })
+  assert.equal(JSON.parse(log[0].body).body.elements[0].tag, 'markdown')
+  await port.render({
+    phase: 'running',
+    seconds: 2,
+    generated: 40,
+    draft: '[链接](https://user:pass@example.org)',
+  })
+  assert.equal(JSON.parse(log[1].body).body.elements[0].text.tag, 'plain_text')
+  await port.render({ phase: 'done', seconds: 3, answer: draft })
+  assert.equal(log[2].action, 'patch')
+  assert(matchesFinalCard(log[2].body, draft, 3, false))
+})
+
 test('群内引用和话题使用原目标，继续在原卡更新，不展示私聊草稿', async (t) => {
   const { send, log } = fixture(t)
   for (const address of [{ thread: 'topic' }, { quote: 'quoted' }]) {

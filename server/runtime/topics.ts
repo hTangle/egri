@@ -6,12 +6,16 @@ import type { ApprovalNotice } from '../feishu-approvals.ts'
 import type { TopicAddress, TopicPort } from '../platforms.ts'
 import { Records, type Store } from '../store.ts'
 import { redactChat } from './chat-redaction.ts'
+import { canFormatReply } from '../feishu-markdown.ts'
 
 export type TopicRole = 'user' | 'agent' | 'continuation'
 
-export function plainTopicText(text: string, role?: TopicRole) {
+export function plainTopicText(text: string, role?: TopicRole, markdown = false) {
   const labels = { user: '我', agent: '助手', continuation: '助手（续）' }
-  return role ? labels[role] + ' · ' + text : text
+  if (!role) return text
+  // A prefix on the first line would turn a heading, fence or list into prose.
+  const separate = markdown && (text.includes('\n') || text.length > 3000 || canFormatReply(text))
+  return labels[role] + (separate ? '\n\n' : ' · ') + text
 }
 
 function isPlainQuestion(text: string) {

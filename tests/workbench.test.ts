@@ -99,6 +99,22 @@ test('共享工作台用同一账号创建机器人和原生会话，普通成�
   assert.equal((await post('bridge', { op: 'index' })).statusCode, 404)
 })
 
+test('私聊绑定开发会话时助手前缀独占段落，首行标题仍可渲染', async (t) => {
+  const answer = '## 测试结果\n\n1. **通过**\n   - `demo`'
+  const { hub, start, event } = setup(t, async (_, __, out) => {
+    out.finish('final', answer)
+  })
+  const id = start()
+  const sent: string[] = []
+  hub.send = async (_, text, __, reply) => {
+    if (reply?.markdown) sent.push(text)
+  }
+  await hub.dispatch(event('!use ' + id))
+  await hub.dispatch(event('查看结果'))
+  await tick()
+  assert.deepEqual(sent, ['助手\n\n' + answer])
+})
+
 test('私聊接力处理运行中审批、去重、终稿、来源、撤权和归档，群聊不接入开发', async (t) => {
   const decisions: boolean[] = []
   let calls = 0

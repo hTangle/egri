@@ -7,6 +7,7 @@ import { appFor } from '../server/app.ts'
 import { Hub } from '../server/hub.ts'
 import { SessionBridge, configureBridge, visible } from '../server/bridge.ts'
 import type { Transport } from '../server/bridge.ts'
+import type { Row } from '../server/bridge-messages.ts'
 import { Store, profile, secret, key } from '../server/store.ts'
 import { previewBridge } from '../server/bridge-preview.ts'
 import type { Source } from '../shared.ts'
@@ -139,7 +140,7 @@ test('远端会话审批只处理当前请求，参数变更、IM 同步、切�
 test('远端同步从绑定位置开始，按复合游标去重，失败重试，身份变更立即撤销', async (t) => {
   const { hub, admin, store, app, dm, sent } = fixture()
   t.after(() => app.close())
-  const rows = [
+  const rows: Row[] = [
     {
       id: 'm',
       seq: 1,
@@ -195,6 +196,21 @@ test('远端同步从绑定位置开始，按复合游标去重，失败重试�
   await restarted.sync()
   await restarted.sync()
   assert.deepEqual(sent, ['feishu 我 · from web'])
+  const answer = '## 结果\n\n- **通过** `demo`'
+  const rendered: string[] = []
+  hub.send = async (_, text, __, options) => {
+    if (options?.markdown) rendered.push(text)
+  }
+  rows.push({
+    id: 'result',
+    seq: 4,
+    createdAt: 9,
+    invokedAt: 9,
+    content: { role: 'agent', content: { type: 'text', text: answer } },
+  })
+  await restarted.sync()
+  await restarted.sync()
+  assert.deepEqual(rendered, [answer])
   hub.saveMember(admin, { ...admin, ids: { feishu: 'new' } })
   assert.equal(restarted.mine().length, 0)
   assert.equal(store.accounts.get('admin')?.ids.feishu, 'new')

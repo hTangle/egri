@@ -459,8 +459,15 @@ export class PrivateEgri {
             this.topics.save(l.topic)
             this.runtime.refresh(l.session)
           }
-        } else
-          await this.hub.send({ platform: l.id, chat: l.chat, group: false }, plainTopicText(text, role))
+        } else {
+          const markdown = !approval && (role === 'agent' || role === 'continuation')
+          await this.hub.send(
+            { platform: l.id, chat: l.chat, group: false },
+            plainTopicText(text, role, markdown),
+            undefined,
+            markdown ? { markdown: true } : undefined,
+          )
+        }
         if (turn && turn.delivered !== false) turn.delivered = true
       })
       .catch(() => {

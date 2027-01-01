@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { unified } from 'unified'
 import parse from 'remark-parse'
 import gfm from 'remark-gfm'
-import { boundedAnswer, feishuMarkdown, replyParts } from '../server/feishu-markdown.ts'
+import { boundedAnswer, canFormatReply, feishuMarkdown, replyParts } from '../server/feishu-markdown.ts'
 import { updateStream } from '../server/feishu-stream.ts'
 import { fixture } from './feishu-fixture.ts'
 import { topicFixture } from './topic-fixture.ts'
@@ -15,6 +15,83 @@ const lines = '  const message = "🦊";\n\n'.repeat(1100) + '  // end'
 const tableHeader = '| 序号 | 结果 |\n| --- | --- |'
 const rows = Array.from({ length: 1500 }, (_, i) => '| ' + i + ' | **成功** |')
 const answer = [fence + 'ts\n' + lines + '\n' + fence, tableHeader + '\n' + rows.join('\n')].join('\n\n')
+
+test('短答复中的下划线标题、缩进代码及相对链接转换成可投递的 Markdown', async (t) => {
+  const f = fixture(t)
+  await f.hub.dispatch(f.event('查看结果'))
+  await f.advance(500)
+  const raw = '实测结果\n------\n\n    check()\n\n请阅读 [使用说明](./README.md)。'
+  f.complete({ answer: raw })
+  await f.advance(0)
+  const card = JSON.parse(f.log.at(-1)!.body)
+  assert.equal(card.body.elements[0].tag, 'markdown')
+  const text = card.body.elements[0].content
+  assert.match(text, /^## 实测结果\n\n```\ncheck\(\)\n```/)
+  assert.match(text, /使用说明/)
+  assert.doesNotMatch(text, /README/)
+  assert.equal(f.history()[1].body, raw)
+})
+
+test('单段不超过四张表，短答复和长答复都保留全部表格，不误算代码中的表格', () => {
+  const table = (i: number) => tableHeader + '\n| ' + i + ' | 完成 |'
+  const code = fence + 'md\n' + table(99) + '\n' + fence
+  for (const count of [4, 5, 120]) {
+    const input = [code, ...Array.from({ length: count }, (_, i) => table(i))].join('\n\n')
+    const parts = replyParts(input)
+    if (count === 4) assert.deepEqual(parts, [input])
+    const ids = parts.flatMap((p) => {
+      const tables = md.parse(p).children.filter((node) => node.type === 'table')
+      assert.ok(tables.length <= 4)
+      return tables.map((table) => {
+        const cell = table.children[1].children[0].children[0]
+        assert.equal(cell.type, 'text')
+        return Number(cell.value)
+      })
+    })
+    assert.deepEqual(
+      ids,
+      Array.from({ length: count }, (_, i) => i),
+    )
+  }
+})
+
+test('代码中的调用表达式不会令整段降级，真实不安全链接和平台标签继续受限', () => {
+  assert.ok(canFormatReply('## 示例\n\n`handlers[i](result)`'))
+  assert.ok(canFormatReply(fence + 'js\nhandlers[i](result)\n' + fence))
+  assert.ok(!canFormatReply('## 示例\n\n`demo` [link](file:///example)'))
+  assert.ok(!canFormatReply('`<at id=all>test</at>`'))
+  const label = '文档'.repeat(200)
+  const parts = replyParts('[' + label + '](https://example.org/' + 'q'.repeat(3000) + ')')
+  assert.ok(parts.length <= 2)
+  assert.equal(parts.join(''), label)
+})
+
+test('超长行内代码、标题、嵌套加粗和表格单元格分段后保持格式和全部内容', () => {
+  const value = '示例🦊'.repeat(3900)
+  for (const split of [replyParts, feishuMarkdown]) {
+    for (const [before, after] of [
+      ['`', '`'],
+      ['### **', '**'],
+      ['- **`', '`**'],
+      [tableHeader + '\n| 1 | **', '** |'],
+    ]) {
+      const parts = split(before + value + after)
+      assert.ok(parts.length > 1)
+      const values = parts.map((part) => {
+        assert.ok(Buffer.byteLength(JSON.stringify(part)) <= 24 * 1024)
+        if (split === replyParts) assert.ok(part.length <= 3000)
+        const node = md.parse(part).children[0]
+        if (before.startsWith('###')) assert.equal(node.type, 'heading')
+        if (before.startsWith('-')) assert.equal(node.type, 'list')
+        if (before.startsWith('|')) assert.equal(node.type, 'table')
+        if (before.includes('**')) assert.match(part, /\*\*.+\*\*/)
+        if (before.includes('`')) assert.match(part, /`.+`/)
+        return part.match(/[示例🦊]+/u)?.[0]
+      })
+      assert.equal(values.join(''), value)
+    }
+  }
+})
 
 function verify(parts: string[], expected = lines, count = rows.length) {
   let source = ''

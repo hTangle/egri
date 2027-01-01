@@ -982,6 +982,7 @@ export class Hub {
       failure?: FailurePhase
       valid?: () => boolean
     },
+    syncAnswer = false,
   ) {
     const job = reply?.job
     const outbox = this.outbox
@@ -1016,7 +1017,8 @@ export class Hub {
               await reply?.progress?.finish('failed', allowed, [])
             return report(state)
           }
-          const parts = reply && !reply.failure ? deliveryParts(text, job) : [text]
+          const formatted = reply ? !reply.failure : syncAnswer
+          const parts = formatted ? deliveryParts(text, job) : [text]
           const remaining = reply?.progress
             ? await reply.progress.finish(
                 reply.failure ?? 'done',
@@ -1040,7 +1042,7 @@ export class Hub {
           }
           for (const part of remaining) {
             if (!allowed()) return report('skipped')
-            await this.send(l, part, undefined, reply && !reply.failure ? { markdown: true } : undefined)
+            await this.send(l, part, undefined, formatted ? { markdown: true } : undefined)
           }
           report(reply?.failure ? 'notified' : 'sent')
         })
@@ -2234,6 +2236,7 @@ export class Hub {
       body,
       undefined,
       to ? { to, message: message.id, progress, valid, job: delivery } : undefined,
+      !r.error,
     )
   }
   stop(s: Conversation) {

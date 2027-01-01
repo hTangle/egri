@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto'
 import {
   buildStreamingCardData,
   buildStreamContentPayload,
-  canRenderInCardKit,
   compactCardSummary,
   STREAM_BODY_ELEMENT_ID,
 } from './card-markdown.ts'
+import { canFormatReply } from './feishu-markdown.ts'
 import { failureNotices, type ReplyView } from './reply-progress.ts'
 import { rateLimited } from './feishu-outbox.ts'
 
@@ -22,7 +22,7 @@ function content(v: ReplyView) {
   if (v.phase === 'throttled') return '模型服务限流，等待重试。'
   if (v.phase === 'retrying') return '正在重新连接模型。'
   if (v.phase === 'waiting' || v.phase === 'running') {
-    if (v.draft && canRenderInCardKit(v.draft)) return v.draft
+    if (v.draft && canFormatReply(v.draft, true)) return v.draft
     return v.generated ? '正在生成并核对答复 · 已生成 ' + v.generated + ' 字符' : '正在处理…'
   }
   return failureNotices[v.phase]
@@ -66,7 +66,7 @@ export async function updateStream(api: StreamApi, card: StreamCard, view: Reply
               },
               body: {
                 elements: [
-                  canRenderInCardKit(text)
+                  canFormatReply(text, true)
                     ? { tag: 'markdown', content: text, element_id: STREAM_BODY_ELEMENT_ID }
                     : { tag: 'div', text: { tag: 'plain_text', content: text } },
                 ],
