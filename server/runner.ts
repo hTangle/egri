@@ -1,3 +1,4 @@
+import type { WorkerActivity } from './runtime/native-work.ts'
 import { toolProgress } from './tool-progress.ts'
 import { guardedCall, type Security } from './assistant-security.ts'
 import { assistantTag, keepProcess, type Consultation } from './assistant-process.ts'
@@ -289,12 +290,14 @@ export async function execute(
   progress: (step: string) => void,
   sessionId?: string,
   schedule?: ScheduleTool,
-  onProgress?: () => void,
+  activity?: (() => void) | WorkerActivity,
   access?: Reads | GroupAccess,
   onText?: (delta: string) => void,
   reuse?: Consultation & { retain: () => void },
   security?: Security,
 ): Promise<Result> {
+  const worker = typeof activity === 'object' ? activity : undefined
+  const onProgress = typeof activity === 'function' ? activity : worker?.progress
   const turn = turnActions(bot ? job.assistantTools : [])
   // A tool-only turn gets an empty plugin. It never opts into the owner's
   // local skills, filesystem, shell, MCP or scheduling permissions.
@@ -356,6 +359,7 @@ export async function execute(
     const child = lease
       ? (lease.child ?? lease.launch(bin, args, cwd, env))
       : spawn(bin, args, { cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    if (!bot && child.pid) worker?.start(child.pid)
     const result: Result = {}
     let retries = 0
     let connectionRetries = 0
@@ -428,6 +432,7 @@ export async function execute(
       processed++
       try {
         const event = JSON.parse(line)
+        if (!bot) worker?.receive(event)
         if (lease) {
           if (sessionId && event.session_id && event.session_id !== sessionId) {
             safe = false

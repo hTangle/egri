@@ -2,7 +2,7 @@ import { dateLocale, tr } from './i18n.ts'
 import { useReturnPosition } from './workspace-update.ts'
 import { PageState } from './PageState.tsx'
 import { SessionJobs } from './RunningTasks.tsx'
-import { DeadlineStatus } from './RunProgress.tsx'
+import { DeadlineStatus, ActivitySummary } from './RunProgress.tsx'
 import { TurnReport, Outcome, recoveryDraft } from './TurnReport.tsx'
 import { Extensions, encodeDocument } from './Extensions.tsx'
 import { brand, attachmentBytes } from '../shared.ts'
@@ -282,6 +282,7 @@ function Sidebar({
           <X size={17} />
         </button>
       </div>
+      {s.workNow?.waitingFor && <ActivitySummary key={s.runningTurn} work={s.workNow} />}
       {!!s.workNow?.jobs.length && (
         <SessionJobs key={'jobs/' + s.id} session={s.id} jobs={s.workNow.jobs} />
       )}

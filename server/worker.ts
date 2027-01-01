@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { execFileSync } from 'node:child_process'
 import { timeoutDefaults, timeoutBounds } from '../timeouts.ts'
 import type { Agent, Job } from '../shared.ts'
+import { WorkerActivity } from './runtime/native-work.ts'
 import { executionDeadline } from './execution-deadline.ts'
 import { failureNotices } from './reply-progress.ts'
 import { assistantModels } from './assistant-models.ts'
@@ -77,7 +78,16 @@ async function run(job: Job) {
   const minutes = job.workerMinutes ?? timeoutDefaults[kind]
   const duration =
     Number.isInteger(minutes) && minutes >= min && minutes <= max ? minutes : timeoutDefaults[kind]
-  const deadline = executionDeadline('idleOnly', () => idle.abort(), { idleMinutes: duration })
+  const activity = new WorkerActivity()
+  const deadline = executionDeadline(
+    'idleOnly',
+    () => idle.abort(),
+    { idleMinutes: duration },
+    undefined,
+    undefined,
+    () => activity.busy(),
+  )
+  activity.progress = deadline.progress
   try {
     if (!cwd) throw new Error('项目不存在')
     const signal = AbortSignal.any([controller.signal, idle.signal])
@@ -89,7 +99,7 @@ async function run(job: Job) {
       (step) => void pulse(step),
       undefined,
       undefined,
-      deadline.progress,
+      bot ? deadline.progress : activity,
     )
     const failure = duration === timeoutDefaults.teamIdleMinutes ? 'assistantIdle' : 'configuredIdle'
     const result = idle.signal.aborted

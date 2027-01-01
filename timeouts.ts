@@ -46,3 +46,6 @@ export function validTimeouts(input: unknown): input is TimeoutSettings {
     })
   )
 }
+
+// Only allowlisted setting names and durations in milliseconds reach the owner.
+export type NativeLimits = Record<'claude' | 'codex' | 'opencode', Record<string, number[]>>

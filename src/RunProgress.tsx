@@ -142,7 +142,7 @@ export function DeadlineStatus({ idleMs }: { idleMs: number }) {
 }
 
 export function NativeWork({ progress }: { progress: RunProgress }) {
-  if (!progress.executing && !progress.background) return null
+  if ((!progress.executing && !progress.background) || progress.unconfirmed) return null
   return (
     <span>
       {tr('无进展计时已暂停')}
@@ -161,7 +161,15 @@ export function LiveProgress({ progress }: { progress: RunProgress }) {
   const elapsed = useElapsed(elapsedMs, true)
   return (
     <span className="run-progress">
-      {phase !== 'compacting' && <span role="status">{phases[phase]}</span>}
+      {phase !== 'compacting' && (
+        <span role="status">
+          {progress.executing
+            ? phases.tool
+            : phase === 'starting' && progress.background
+              ? phases.background
+              : phases[phase]}
+        </span>
+      )}
       {!!progress.background && (
         <span>
           {tr('后台运行中')} {progress.background} {tr('项')}
@@ -197,4 +205,38 @@ export function singleReply(rows: (RemoteMessage | RemoteMessage[])[], index: nu
   const elapsed = duration(row.time - previous.time)
   if (row.role === 'error') return tr('本轮 {0}，没有保存的正文或工具调用记录。', elapsed)
   if (row.role === 'agent') return tr('首条回复用时 {0} · 无工具调用记录', elapsed)
+}
+
+export function ActivitySummary({
+  work,
+}: {
+  work: NonNullable<import('../shared.ts').RemoteSession['workNow']>
+}) {
+  const elapsed = useElapsed(work.elapsedMs, true)
+  const since = Math.max(0, elapsed - work.elapsedMs + (work.sinceProgressMs ?? 0))
+  const why = work.waitingFor
+  if (!why) return null
+  const state =
+    why === 'approval'
+      ? tr('等待审批')
+      : why === 'answer'
+        ? tr('等待你的回答')
+        : why === 'verify'
+          ? tr('未确认命令进程，正在等待进展')
+          : why === 'starting'
+            ? tr('正在启动执行器')
+            : phases[why]
+  return (
+    <section className="turn-activity" aria-label={tr('任务进度')}>
+      <strong>{state}</strong>
+      <div>
+        {tr('本轮已运行')}
+        <time>{duration(elapsed)}</time>
+      </div>
+      <div>
+        {tr('上次有效进展')}
+        <time>{tr('{0}前', duration(since))}</time>
+      </div>
+    </section>
+  )
 }

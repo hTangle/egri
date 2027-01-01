@@ -562,3 +562,24 @@
   overflow-wrap: anywhere;
   font-size: 12px;
 }
+
+.overview .turn-activity {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+}
+.turn-activity strong {
+  color: var(--brand);
+  font-weight: 550;
+}
+.turn-activity div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--muted);
+}
+.turn-activity time {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}

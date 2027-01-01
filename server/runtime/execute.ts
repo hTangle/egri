@@ -1,3 +1,4 @@
+import { shellProbe } from './native-work.ts'
 import { openPiGuard, type PiGuard } from './pi/bridge.ts'
 import { commandResult } from './history/opencode.ts'
 import { reviewProcess } from './review-process.ts'
@@ -150,8 +151,13 @@ async function invokeCli(
       const factory: Factory = isAcpPlugin(prompt.agent)
         ? (p, ch) => acp(p, ch, prompt.plugin!, guard)
         : adapters[prompt.agent]
+      let checkChild: ReturnType<typeof shellProbe>
       const adapter = factory(input, {
         ...out,
+        native(id) {
+          if (child.pid && !prompt.plugin) checkChild = shellProbe(child.pid)
+          out.native(id)
+        },
         openCodeData: env.XDG_DATA_HOME,
         write,
         done,
@@ -177,12 +183,19 @@ async function invokeCli(
         : { file, args: adapter.args, env }
       const child = lease.child ?? lease.launch(cmd.file, cmd.args, prompt.directory, cmd.env)
       if (child.pid) out.processStarted?.(child.pid)
+      if (!prompt.plugin)
+        out.verifyWork?.(() => {
+          if (ended || child.exitCode !== null || child.signalCode !== null) return false
+          adapter.checkJobs?.()
+          return checkChild?.()
+        })
       function write(body: object) {
         if (!ended && child.stdin.writable) child.stdin.write(JSON.stringify(body) + '\n')
       }
       function done(error?: string) {
         if (ended) return
         ended = true
+        out.verifyWork?.(undefined)
         adapter.dispose?.()
         reading.abort()
         unwatch?.()

@@ -32,6 +32,11 @@ test('超时设置只允许所有者更新，防止旧窗口覆盖，成员编�
     })
     const cookies = { egri_native: store.ticket('admin') }
     const secondary = { egri_native: store.ticket(other.id) }
+    const native = (cookies: Record<string, string>) =>
+      app.inject({ method: 'POST', url: '/api/runtime', cookies, payload: { op: 'nativeTimeouts' } })
+    assert.equal((await native(secondary)).statusCode, 403)
+    assert.equal((await native({})).statusCode, 401)
+    assert.throws(() => runtime.request({ op: 'nativeTimeouts' }, undefined, 'feishu'), /仅限本机/)
     const post = (next: object, who: Record<string, string> = cookies) =>
       app.inject({
         method: 'POST',
@@ -166,4 +171,37 @@ test('执行端拒绝短于 30 分钟的时限，进展续时且没有总时长�
   assert.deepEqual(events, ['chat'])
   t.mock.timers.tick(1)
   assert.deepEqual(events, ['chat', 'coding'])
+})
+
+test('native limits expose only user durations, without provider names, paths or secrets', async () => {
+  const { nativeTimeouts } = await import('../server/runtime/native-timeouts.ts')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const home = mkdtempSync(join(tmpdir(), 'egri-limits-'))
+  try {
+    for (const sub of ['.claude', '.codex', '.config/opencode'])
+      mkdirSync(join(home, sub), { recursive: true })
+    writeFileSync(
+      join(home, '.claude/settings.json'),
+      JSON.stringify({
+        env: { API_TIMEOUT_MS: '3000000', SECRET_SAMPLE: 123, BASH_MAX_TIMEOUT_MS: 'invalid' },
+      }),
+    )
+    writeFileSync(
+      join(home, '.codex/config.toml'),
+      '[model_providers.fixture]\nstream_idle_timeout_ms = 270_000\n[mcp_servers.other]\ntool_timeout_sec = 61\n',
+    )
+    writeFileSync(
+      join(home, '.config/opencode/opencode.json'),
+      JSON.stringify({
+        provider: { fixture: { settings: { headerTimeout: false, chunkTimeout: 42000, credential: 123 } } },
+      }),
+    )
+    assert.deepEqual(await nativeTimeouts(home, {}), {
+      claude: { API_TIMEOUT_MS: [3000000] },
+      codex: { stream_idle_timeout_ms: [270000], tool_timeout_sec: [61000] },
+      opencode: { headerTimeout: [0], chunkTimeout: [42000] },
+    })
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })

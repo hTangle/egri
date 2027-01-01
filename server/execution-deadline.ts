@@ -7,6 +7,7 @@ export function executionDeadline(
   timing?: { idleMinutes: number },
   settings: Pick<TimeoutSettings, 'codingIdleMinutes'> = timeoutDefaults,
   onWarning?: (warning?: { at: number; expires: number }) => void,
+  verify?: () => boolean,
 ) {
   const minutes =
     mode === 'interactive'
@@ -32,6 +33,17 @@ export function executionDeadline(
   function check() {
     if (paused || stopped) return
     const left = remaining()
+    if (left <= lead && verify) {
+      // A native rescan can itself pause or settle the turn.
+      const busy = verify()
+      if (paused || stopped) return
+      if (busy) {
+        last = Date.now()
+        clearWarning()
+        timer = setTimeout(check, idleMs - lead).unref()
+        return
+      }
+    }
     if (left === 0) return expire('idle')
     if (left <= lead && !warned) {
       warned = true

@@ -1,3 +1,4 @@
+import { Foreground, nativeTimeout, requestTimeout } from './native-work.ts'
 import { BackgroundTasks } from './claude-background.ts'
 import { reviewPolicy } from './review-brief.ts'
 import { assistantOptions } from '../runner.ts'
@@ -57,13 +58,7 @@ export const claude: Factory = (prompt, ch) => {
   const background = new BackgroundTasks(ch)
   // Only a native root tool invocation can hold the foreground clock. UI step
   // previews, text, retry events and untrusted output never establish liveness.
-  const executing = new Map<string, number | undefined>()
-  function reportExecution() {
-    ch.executing?.(executing.size, executing.size === 1 ? executing.values().next().value : undefined)
-  }
-  function endExecution(call: string) {
-    if (executing.delete(call)) reportExecution()
-  }
+  const foreground = new Foreground(ch)
   let held = false
   let settled: NodeJS.Timeout | undefined
   function finishUsage() {
@@ -96,7 +91,7 @@ export const claude: Factory = (prompt, ch) => {
     const name = str(request.tool_name)
     const input = obj(request.input)
     const respond = (allow: boolean, answers?: Record<string, string>) => {
-      if (!allow) endExecution(str(request.tool_use_id))
+      if (!allow) foreground.end(str(request.tool_use_id))
       ch.write({
         type: 'control_response',
         response: {
@@ -328,11 +323,12 @@ export const claude: Factory = (prompt, ch) => {
       }
       if (row.type === 'result') {
         if (!started || row.is_error || row.subtype !== 'success')
-          return ch.done('Claude 未能完成对话，请检查登录、权限或原生会话')
-        if (executing.size) {
-          executing.clear()
-          ch.executing?.(0)
-        }
+          return ch.done(
+            nativeTimeout(row.result) || (Array.isArray(row.errors) && row.errors.some(nativeTimeout))
+              ? requestTimeout
+              : 'Claude 未能完成对话，请检查登录、权限或原生会话',
+          )
+        foreground.clear()
         const text = str(row.result)
         // /compact legitimately returns a zero-turn result after the boundary.
         if (manual && compact.completed && row.num_turns === 0 && !text) return ch.done()
@@ -400,23 +396,12 @@ export const claude: Factory = (prompt, ch) => {
               if (!child) {
                 content = true
                 if (str(part.id)) activeTools.add(str(part.id))
-                if (
-                  str(part.id) &&
-                  str(part.id).length <= 512 &&
-                  ['Bash', 'PowerShell', 'Agent', 'Task', 'TaskOutput'].includes(str(part.name))
-                ) {
-                  const timeout = obj(part.input).timeout
-                  executing.set(
+                if (str(part.name))
+                  foreground.start(
                     str(part.id),
-                    part.name === 'Bash' &&
-                      typeof timeout === 'number' &&
-                      Number.isSafeInteger(timeout) &&
-                      timeout > 0
-                      ? timeout
-                      : undefined,
+                    part.name === 'Bash' || part.name === 'PowerShell',
+                    part.name === 'Bash' ? obj(part.input).timeout : undefined,
                   )
-                  reportExecution()
-                }
                 ch.phase?.('tool')
               }
               if (child && str(part.id) && str(row.parent_tool_use_id))
@@ -426,10 +411,11 @@ export const claude: Factory = (prompt, ch) => {
               parents.delete(str(part.tool_use_id))
               ch.step(str(part.tool_use_id), {
                 output: toolText(part.content),
+                nativeTimeout: part.is_error && nativeTimeout(toolText(part.content)) ? true : undefined,
                 child,
                 status: part.is_error ? 'failed' : 'completed',
               })
-              if (!child) endExecution(str(part.tool_use_id))
+              if (!child) foreground.end(str(part.tool_use_id))
               if (!child && activeTools.delete(str(part.tool_use_id)) && !activeTools.size)
                 ch.phase?.('waiting')
             }

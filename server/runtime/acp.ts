@@ -1,3 +1,4 @@
+import { Foreground, nativeTimeout, requestTimeout } from './native-work.ts'
 import { OpenCodeJobs } from './opencode-background.ts'
 import { PiReply } from './pi/reply.ts'
 import { piTool, type PiGuard } from './pi/bridge.ts'
@@ -21,6 +22,7 @@ export function acp(
   let restorable = false
   let denied = false
   let jobs: OpenCodeJobs | undefined
+  const foreground = new Foreground(ch)
   let prompted = false
   let emitted = false
   let since = 0
@@ -75,6 +77,7 @@ export function acp(
     if (prompt.agent === 'opencode' && !prompt.plugin)
       jobs = new OpenCodeJobs(ch, session, prompt.directory, since)
     prompted = true
+    ch.phase?.('waiting')
     send(
       'session/prompt',
       {
@@ -124,7 +127,10 @@ export function acp(
     }
     const respond = (allow: boolean) => {
       if (!pending.delete(key)) return
-      if (!allow) denied = true
+      if (!allow) {
+        denied = true
+        if (prompted && session && p.sessionId === session) foreground.end(str(call.toolCallId))
+      }
       const optionId = unique(allow ? 'allow_once' : 'reject_once')
       reply(id, { outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' } })
     }
@@ -154,6 +160,7 @@ export function acp(
   return {
     args,
     dispose: () => jobs?.dispose(),
+    checkJobs: () => jobs?.scan(),
     reusable: () =>
       restorable && prompted && !denied && !cancelling
         ? { id: session, steering: supportsSteering, image }
@@ -224,7 +231,12 @@ export function acp(
       }
       if (method && row.id != null)
         return method === 'session/request_permission' ? permission(row.id, p) : unsupported(row.id)
-      if (row.error) return ch.done(`${name} 请求失败，请检查模型、登录或原生会话`)
+      if (row.error)
+        return ch.done(
+          nativeTimeout(obj(row.error).message)
+            ? requestTimeout
+            : `${name} 请求失败，请检查模型、登录或原生会话`,
+        )
       if (row.id === 1) {
         if (prompt.plugin && r.protocolVersion !== 1) return ch.done('插件未确认支持 ACP v1')
         if (prompt.plugin && !guard && obj(r.agentInfo).name === 'pi-acp')
@@ -264,6 +276,7 @@ export function acp(
       }
       if (row.id === 4 || row.id === 5) return configure(r, true)
       if (row.id === 3) {
+        foreground.clear()
         meter(r)
         if (
           !emitted &&
@@ -298,6 +311,9 @@ export function acp(
       const update = obj(p.update)
       if (update.sessionUpdate === 'usage_update') return ch.usage(acpContext(update))
       if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+        const call = str(update.toolCallId)
+        if (foreground.finished(call) && (update.status === 'pending' || update.status === 'in_progress'))
+          return
         toolSeen = true
         if (update.sessionUpdate === 'tool_call') flush()
         const raw = obj(update.rawOutput)
@@ -329,7 +345,26 @@ export function acp(
               : update.status === 'pending' || update.status === 'in_progress'
                 ? 'running'
                 : undefined
-        ch.step(str(update.toolCallId), {
+        if (status === 'completed' || status === 'failed') ch.phase?.('waiting')
+        if (jobs && call) {
+          if (update.status === 'in_progress')
+            foreground.start(
+              call,
+              update.kind === 'execute' || /^(shell|bash|powershell)$/i.test(str(update.name)),
+            )
+          else if (
+            update.status === 'completed' ||
+            update.status === 'failed' ||
+            update.status === 'cancelled'
+          )
+            foreground.end(call)
+        }
+        ch.step(call, {
+          activityOutput: str(raw.output) || undefined,
+          nativeTimeout:
+            status === 'failed' && nativeTimeout(raw.error ?? raw.output ?? toolText(update.content))
+              ? true
+              : undefined,
           name:
             str(update.name) ||
             (guard && update.kind === 'execute' ? 'bash' : '') ||
@@ -346,12 +381,15 @@ export function acp(
             : (toolText(update.content) ?? toolText(update.rawOutput) ?? str(raw.output)),
         })
       }
-      if (update.sessionUpdate === 'agent_thought_chunk' && str(obj(update.content).text).trim())
+      if (update.sessionUpdate === 'agent_thought_chunk' && str(obj(update.content).text).trim()) {
+        ch.phase?.('thinking')
         ch.activity?.()
+      }
       if (update.sessionUpdate !== 'agent_message_chunk') return
       const content = obj(update.content)
       const audience = obj(content.annotations).audience
       if (content.type !== 'text' || (Array.isArray(audience) && !audience.includes('user'))) return
+      ch.phase?.('responding')
       const id = str(update.messageId)
       if (id && key && key !== id) flush()
       key ||= id || 'part-' + ++n

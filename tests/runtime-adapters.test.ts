@@ -1410,3 +1410,31 @@ test('Claude keeps child replies separate after the parent result and never prev
   )
   assert.doesNotMatch(JSON.stringify(d.saved), /hidden|stale|secret|orphan/)
 })
+
+test('silent Claude MCP and Read tools hold the turn until matching results, with separate native timeouts', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+  const d = driver('claude', 'native')
+  d.turn.startDeadline()
+  d.receive({ type: 'system', subtype: 'init', session_id: 'native' })
+  const content = ['Read', 'mcp__example__run'].map((id) => ({ type: 'tool_use', id, name: id }))
+  d.receive({ type: 'assistant', message: { content } })
+  const result = (id: string) =>
+    d.receive({
+      type: 'user',
+      message: {
+        content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content: 'Tool timed out' }],
+      },
+    })
+  t.mock.timers.tick(91 * 60000)
+  result('Read')
+  assert.equal(d.turn.progress.executing, 1)
+  t.mock.timers.tick(31 * 60000)
+  assert.equal(d.turn.stopped, false)
+  result('mcp__example__run')
+  assert.equal(d.saved.at(-1)?.step?.nativeTimeout, true)
+  assert.equal(d.turn.remaining?.idleMs, 1800000)
+  d.receive({ type: 'result', is_error: true, result: 'Request timed out at private-source' })
+  assert.match(d.ends[0]!, /原生 CLI/)
+  assert.doesNotMatch(d.ends[0]!, /private-source/)
+  assert.equal(d.turn.timedOut, false)
+})

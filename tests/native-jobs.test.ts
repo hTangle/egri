@@ -340,3 +340,148 @@ test('OpenCode isolates parallel agent sessions and only saves public replies of
     ],
   )
 })
+
+for (const agent of ['codex', 'opencode'] as const) {
+  test(agent + ' tracks quiet commands independently, checks the lease and resumes the idle clock', (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+    const { turn, emit, adapter } = setup(agent)
+    let alive = true,
+      checks = 0
+    turn.output.verifyWork!(() => {
+      checks++
+      return alive
+    })
+    turn.startDeadline()
+    const tick = (n: number) => t.mock.timers.tick(n * 60000)
+    function command(id: string, done = false) {
+      if (agent === 'codex')
+        emit(done ? 'item/completed' : 'item/started', {
+          item: { id, type: 'commandExecution', command: 'test' },
+        })
+      else
+        emit('session/update', {
+          update: {
+            sessionUpdate: done ? 'tool_call_update' : 'tool_call',
+            name: 'shell',
+            kind: 'execute',
+            toolCallId: id,
+            status: done ? 'completed' : 'in_progress',
+          },
+        })
+    }
+    command('a')
+    command('b')
+    command('b')
+    tick(150)
+    assert.ok(checks > 0)
+    assert.equal(turn.stopped, false)
+    assert.equal(turn.progress.executing, 2)
+    assert.equal(turn.remaining, undefined)
+    assert.equal(turn.workNow.waitingFor, 'tool')
+    assert.equal(turn.workNow.sinceProgressMs, 150 * 60000)
+    command('a', true)
+    tick(30)
+    assert.equal(turn.progress.executing, 1)
+    assert.equal(turn.warning, undefined)
+    alive = false
+    tick(20)
+    assert.equal(turn.workNow.waitingFor, 'verify')
+    alive = true
+    tick(10)
+    assert.equal(turn.stopped, false)
+    assert.equal(turn.warning, undefined)
+    command('b', true)
+    command('b') // delayed duplicate must not reacquire the lease
+    assert.equal(turn.progress.executing, undefined)
+    assert.deepEqual(turn.remaining, { idleMs: 1800000 })
+    tick(30)
+    assert.equal(turn.timedOut, true)
+    adapter.dispose?.()
+  })
+}
+
+test('an unmatched running label or an exited shell cannot suppress inactivity indefinitely', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+  const { turn, emit, adapter } = setup('opencode')
+  turn.output.verifyWork!(() => false)
+  turn.startDeadline()
+  const update = {
+    sessionUpdate: 'tool_call_update',
+    status: 'in_progress',
+    toolCallId: 'shell-id',
+    name: 'shell',
+  }
+  emit('session/update', { update })
+  t.mock.timers.tick(29 * 60000)
+  emit('session/update', { update })
+  emit('session/update', {
+    sessionId: 'another',
+    update: { ...update, toolCallId: 'another', name: 'Read' },
+  })
+  t.mock.timers.tick(60000)
+  assert.equal(turn.timedOut, true)
+  adapter.dispose?.()
+})
+
+test('ACP output beyond the visible prefix advances the idle clock, replaying the same snapshot does not', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+  const { turn, emit, adapter, saved } = setup('opencode')
+  turn.output.verifyWork!(() => false)
+  turn.startDeadline()
+  const push = (tail: string) =>
+    emit('session/update', {
+      update: {
+        sessionUpdate: 'tool_call_update',
+        status: 'in_progress',
+        name: 'shell',
+        toolCallId: 'k',
+        rawOutput: { output: 'x'.repeat(14000) + tail },
+      },
+    })
+  push('before')
+  const preview = saved.at(-1)?.step?.output
+  assert.ok(preview?.includes('已截断'))
+  t.mock.timers.tick(29 * 60000)
+  push('after!')
+  assert.equal(saved.at(-1)?.step?.output, preview)
+  assert.equal(turn.workNow.sinceProgressMs, 0)
+  assert.equal(turn.warning, undefined)
+  t.mock.timers.tick(29 * 60000)
+  push('after!')
+  assert.equal(turn.timedOut, false)
+  assert.equal(turn.workNow.sinceProgressMs, 29 * 60000)
+  t.mock.timers.tick(60000)
+  assert.equal(turn.timedOut, true)
+  adapter.dispose?.()
+})
+
+test('standalone development worker protects only matching native tool lifetimes', async () => {
+  const { WorkerActivity } = await import('../server/runtime/native-work.ts')
+  const work = new WorkerActivity()
+  const block = { type: 'tool_use', id: 'a', name: 'Bash' }
+  const start = { type: 'assistant', message: { content: [block] } }
+  work.receive({ ...start, isReplay: true })
+  work.receive({ type: 'item.started', item: { id: 'other', type: 'reasoning' } })
+  assert.equal(work.busy(), false)
+  work.receive(start)
+  work.receive({ type: 'item.started', item: { id: 'b', type: 'command_execution' } })
+  work.receive({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a' }] } })
+  assert.equal(work.busy(), true)
+  work.receive({ type: 'item.completed', item: { id: 'b' } })
+  assert.equal(work.busy(), false)
+})
+
+test('ACP can omit in_progress, but a CLI process alone cannot extend the turn', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+  const { turn, emit, adapter } = setup('opencode')
+  turn.output.verifyWork!(() => true)
+  turn.startDeadline()
+  const call = { toolCallId: 'quiet', name: 'shell', kind: 'execute' }
+  emit('session/update', { update: { sessionUpdate: 'tool_call', ...call } })
+  t.mock.timers.tick(40 * 60000)
+  assert.equal(turn.timedOut, false)
+  emit('session/update', { update: { sessionUpdate: 'tool_call_update', ...call, status: 'completed' } })
+  t.mock.timers.tick(30 * 60000)
+  assert.equal(turn.timedOut, true)
+  adapter.dispose?.()
+})

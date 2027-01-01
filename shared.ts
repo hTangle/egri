@@ -875,7 +875,12 @@ export type RemoteSession = {
     completed: number
   }
   named?: boolean
-  workNow?: { elapsedMs: number; jobs: ActiveWork[] }
+  workNow?: {
+    elapsedMs: number
+    jobs: ActiveWork[]
+    sinceProgressMs?: number
+    waitingFor?: 'approval' | 'answer' | 'verify' | RunProgress['phase']
+  }
   plugin?: PluginInfo
   snapshotNote?: string
   compactModel?: string
@@ -970,6 +975,7 @@ export type ApprovalAudit = {
   digest: string
 }
 export type ToolStep = {
+  nativeTimeout?: true
   audit?: ApprovalAudit
   name: string
   status: 'running' | 'completed' | 'failed' | 'denied' | 'interrupted' | 'unknown'
@@ -1066,6 +1072,7 @@ export type Compaction = {
   reason?: string
 }
 export type RunProgress = {
+  unconfirmed?: boolean
   background?: number
   executing?: number
   bashTimeoutMs?: number

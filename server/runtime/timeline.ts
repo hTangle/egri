@@ -10,7 +10,13 @@ function compact(row: RemoteMessage) {
   const { input = '', command = '', output = '' } = step
   if (input.length + command.length + output.length <= 320) return
   row.stepPreview = (command || input).replace(/\s+/g, ' ').slice(0, 130)
-  row.step = { name: step.name, revision: step.revision, status: step.status, child: step.child }
+  row.step = {
+    name: step.name,
+    revision: step.revision,
+    status: step.status,
+    child: step.child,
+    nativeTimeout: step.nativeTimeout,
+  }
 }
 
 export function timeline(db: DatabaseSync, id: string, before = Number.MAX_SAFE_INTEGER): MessagePage {

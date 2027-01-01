@@ -1,3 +1,4 @@
+import { nativeTimeouts } from './native-timeouts.ts'
 import { toolProgress } from '../tool-progress.ts'
 import { Development, type DevelopmentHooks, type Decision } from './development.ts'
 import { gatewayProvider } from '../integration-plugins.ts'
@@ -205,6 +206,7 @@ const op = z.discriminatedUnion('op', [
     model: initialSettings.model,
   }),
   z.strictObject({ op: z.literal('index') }),
+  z.strictObject({ op: z.literal('nativeTimeouts') }),
   z.strictObject({ op: z.literal('documentSessions'), path: z.string().refine(legacyDocument) }),
   z.strictObject({ op: z.literal('chooseProject') }),
   z.strictObject({
@@ -679,7 +681,10 @@ export class Runtime {
       reviewDraft: this.store.reviewDrafts.get(s.id),
       deadline: s.thinking ? this.runs.get(id)?.turn.remaining : undefined,
       progress:
-        s.thinking && (s.agent === 'claude' || this.runs.get(id)?.turn.progress.background)
+        s.thinking &&
+        (s.agent === 'claude' ||
+          this.runs.get(id)?.turn.progress.background ||
+          this.runs.get(id)?.turn.progress.executing)
           ? this.runs.get(id)?.turn.progress
           : undefined,
       compaction,
@@ -829,6 +834,11 @@ export class Runtime {
       return this.schedules.command(a)
     }
     const { files } = this.options
+    if (a.op === 'nativeTimeouts') {
+      ensure(!source, '仅限本机管理员', 403)
+      authorize()
+      return nativeTimeouts()
+    }
     if (a.op === 'index') {
       const index = this.index()
       if (source) index.sessions = index.sessions.filter((s) => !isAcpPlugin(s.agent))

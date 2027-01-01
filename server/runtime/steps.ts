@@ -121,6 +121,9 @@ export class Steps {
       if (!linked.has(key)) jobs.push({ ...item, elapsedMs: Math.max(0, now - since) })
     return jobs
   }
+  get hasOpenCommand() {
+    return [...this.active.values()].some((job) => job.kind === '命令')
+  }
   private protectedCalls = new Set<string>()
   private track(key: string, row: RemoteMessage, patch: StepUpdate) {
     const step = row.step!
@@ -132,7 +135,7 @@ export class Steps {
       this.active.delete(key)
       return
     }
-    const shell = ['Bash', 'PowerShell'].includes(step.name)
+    const shell = /^(bash|powershell|shell|execute)$/i.test(step.name)
     const agent = ['Task', 'Agent', 'subagent'].includes(step.name)
     if (!shell && !agent) return
     // Do not promote raw commands, paths, full prompts or notification bodies to the session list.
@@ -185,6 +188,7 @@ export class Steps {
       revision: (prev?.step?.revision ?? 0) + 1,
     }
     if (patch.child) step.child = true
+    if (patch.nativeTimeout) step.nativeTimeout = true
     if (patch.input != null && step.input !== redacted) {
       const input = preview(patch.input, 6000)
       if (input) step.input = input

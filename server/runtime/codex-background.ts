@@ -37,8 +37,10 @@ export class CodexJobs {
   private fallback?: NodeJS.Timeout
   private end?: () => void
   private ch: Channel
-  constructor(ch: Channel) {
+  private promoted?: (id: string) => void
+  constructor(ch: Channel, promoted?: (id: string) => void) {
     this.ch = ch
+    this.promoted = promoted
   }
 
   private publish() {
@@ -53,6 +55,7 @@ export class CodexJobs {
     for (const { job } of this.commands.values())
       if (!job.background) {
         job.background = true
+        if (job.call) this.promoted?.(job.call)
         changed = true
       }
     if (changed) this.publish()
@@ -157,6 +160,7 @@ export class CodexJobs {
     if (method === 'item/agentMessage/delta') {
       if (stream.message && stream.message !== key) stream.append('\n')
       stream.message = key
+      if (str(p.delta).trim()) this.ch.activity?.()
       stream.append(str(p.delta))
     }
     if (method === 'item/completed' && item.type === 'agentMessage' && key !== stream.message) {

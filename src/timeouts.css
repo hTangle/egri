@@ -104,3 +104,31 @@
     width: 72px;
   }
 }
+
+.native-limits {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+.native-limits h4 {
+  margin: 0 0 4px;
+}
+.native-limits > div {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 12px;
+  background: var(--surface);
+  border-radius: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.native-value {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  color: var(--brand);
+}
+.native-value b {
+  font-variant-numeric: tabular-nums;
+}

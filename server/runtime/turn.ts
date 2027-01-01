@@ -52,6 +52,15 @@ export class Turn {
   steering = new Steering()
   private steps: Steps
   private started = Date.now()
+  private lastProgress = this.started
+  private lastPulse = this.started
+  private fingerprints = new Map<string, string>()
+  private verifyWork?: () => boolean | undefined
+  private shellsOnly = false
+  private advance() {
+    this.lastProgress = Date.now()
+    this.deadline?.progress()
+  }
   private background = 0
   private jobs: NativeTask[] = []
   async taskTail(id: string) {
@@ -70,7 +79,10 @@ export class Turn {
   private bashTimeoutMs?: number
   private syncIdle() {
     this.deadline?.pauseIdle(
-      this.pending.size > 0 || this.questions.size > 0 || this.background > 0 || this.executing > 0,
+      this.pending.size > 0 ||
+        this.questions.size > 0 ||
+        this.background > 0 ||
+        (this.executing > 0 && (!this.shellsOnly || !this.verifyWork)),
     )
   }
   private phase: RunProgress['phase'] = 'starting'
@@ -104,18 +116,32 @@ export class Turn {
     return [...this.drafts.values()].map((d) => d.row)
   }
   get remaining() {
-    return this.deadline?.remaining()
+    return this.executing && !this.warning ? undefined : this.deadline?.remaining()
+  }
+  private waitingFor(): RunProgress['phase'] | 'approval' | 'answer' | 'verify' {
+    if (this.pending.size) return 'approval'
+    if (this.questions.size) return 'answer'
+    if (this.executing) return this.warning ? 'verify' : 'tool'
+    if (this.background && ['background', 'starting', 'waiting'].includes(this.phase)) return 'background'
+    return this.phase === 'starting' && this.steps.size ? 'waiting' : this.phase
   }
   get workNow() {
     const now = Date.now()
-    return { elapsedMs: Math.max(0, now - this.started), jobs: this.steps.liveWork(now, this.jobs) }
+    const waitingFor = this.waitingFor()
+    return {
+      elapsedMs: Math.max(0, now - this.started),
+      sinceProgressMs: Math.max(0, now - this.lastProgress),
+      waitingFor,
+      jobs: this.steps.liveWork(now, this.jobs),
+    }
   }
   get progress(): RunProgress {
     return {
       ...(this.executing ? { executing: this.executing } : {}),
+      ...(this.executing && this.warning ? { unconfirmed: true } : {}),
       ...(this.bashTimeoutMs ? { bashTimeoutMs: this.bashTimeoutMs } : {}),
       ...(this.background ? { background: this.background } : {}),
-      phase: this.phase,
+      phase: this.executing ? 'tool' : this.phase,
       elapsedMs: Date.now() - this.started,
       steps: this.steps.size,
     }
@@ -153,17 +179,27 @@ export class Turn {
       'interactive',
       () => {
         this.timedOut = true
-        this.abort('执行超时，连续 ' + settings.codingIdleMinutes + ' 分钟未收到新的执行进展。')
+        this.abort('Egri 无进展超时，连续 ' + settings.codingIdleMinutes + ' 分钟未收到新的执行进展。')
       },
       undefined,
       settings,
       (warning) => {
         this.warning = warning
         this.sink.attention?.()
+        this.sink.event()
+      },
+      () => {
+        const child = this.verifyWork?.()
+        // Some ACP clients omit in_progress. Require both an open command
+        // and a new live descendant before protecting such a step.
+        return (
+          this.background > 0 ||
+          (this.executing > 0 && (!this.shellsOnly || child !== false)) ||
+          (child === true && this.steps.hasOpenCommand)
+        )
       },
     )
     this.syncIdle()
-    this.output.activity = this.deadline.progress
   }
   private update(key: string, text: string) {
     if (this.stopped || !text) return
@@ -173,7 +209,7 @@ export class Turn {
       this.drafts.set(key, draft)
     }
     if (draft.row.text.length + text.length > maxText) return this.abort('单条输出过长，已中断')
-    if (text.trim()) this.deadline?.progress()
+    if (text.trim()) this.output.activity?.()
     draft.row = { ...draft.row, text: draft.row.text + text }
     if (draft.timer) return
     const emit = () => {
@@ -192,12 +228,24 @@ export class Turn {
     const final = text || draft?.row.text
     if (this.stopped || !final) return
     if (final.length > maxText) return this.abort('单条输出过长，已中断')
-    if (final.trim()) this.deadline?.progress()
+    if (final.trim()) this.advance()
     const row = draft?.row ?? message('agent', final)
     this.sink.save({ id: row.id, role: 'agent', time: row.time, text: final })
   }
   output: Output = {
     close: () => this.close(),
+    verifyWork: (check) => {
+      this.verifyWork = check
+      this.syncIdle()
+    },
+    activity: () => {
+      if (this.stopped) return
+      this.advance()
+      if (this.lastProgress - this.lastPulse >= 5000) {
+        this.lastPulse = this.lastProgress
+        this.sink.event()
+      }
+    },
     compact: (status) => {
       if (this.stopped) return
       this.compactStarted ??= Date.now()
@@ -206,7 +254,7 @@ export class Turn {
         ...(!status.model && this.sink.compactModel ? { model: this.sink.compactModel } : {}),
         elapsedMs: Math.max(0, Date.now() - this.compactStarted),
       }
-      if (status.state === 'completed') this.deadline?.progress()
+      if (status.state === 'completed') this.advance()
       if (status.state !== 'running') this.compactStarted = undefined
       this.sink.event()
     },
@@ -218,13 +266,20 @@ export class Turn {
     },
     background: (count, jobs) => {
       if (this.stopped || (this.background === count && !jobs)) return
+      if (count !== this.background) this.advance()
       this.jobs = jobs ?? []
       this.background = count
       this.syncIdle()
       this.sink.event()
     },
-    executing: (count, bashTimeoutMs) => {
-      if (this.stopped || (this.executing === count && this.bashTimeoutMs === bashTimeoutMs)) return
+    executing: (count, bashTimeoutMs, shellsOnly = false) => {
+      if (
+        this.stopped ||
+        (this.executing === count && this.bashTimeoutMs === bashTimeoutMs && this.shellsOnly === shellsOnly)
+      )
+        return
+      this.advance()
+      this.shellsOnly = shellsOnly
       this.bashTimeoutMs = bashTimeoutMs
       this.executing = count
       this.syncIdle()
@@ -248,7 +303,7 @@ export class Turn {
     finish: (key, text) => this.finish(key, text),
     tool: (name) => {
       if (!this.stopped && name) {
-        this.deadline?.progress()
+        this.advance()
         this.sink.save(message('tool', credential.test(name) ? '工具' : name.slice(0, 150)))
       }
     },
@@ -258,7 +313,25 @@ export class Turn {
       const row = this.steps.update(key, patch)
       if (!row?.step) return
       const step = row.step
+      // Compare cumulative native output before truncation or redaction. Keep
+      // only a turn-local digest, never the original or a persisted fingerprint.
+      let changed = false
+      const source = patch.activityOutput ?? patch.output
+      if (source != null && step.status === 'running') {
+        try {
+          const raw = typeof source === 'string' ? source : JSON.stringify(source)
+          if (raw?.trim()) {
+            const digest = hash(raw)
+            changed = digest !== this.fingerprints.get(key)
+            this.fingerprints.set(key, digest)
+          }
+        } catch {
+          /* Steps already provides a bounded fallback for invalid JSON. */
+        }
+      }
+      if (step.status !== 'running') this.fingerprints.delete(key)
       if (
+        changed ||
         !before ||
         step.status !== before.status ||
         step.input !== before.input ||
@@ -266,7 +339,7 @@ export class Turn {
         step.approval !== before.approval ||
         step.exitCode !== before.exitCode
       )
-        this.deadline?.progress()
+        this.advance()
       this.sink.save(row)
     },
     reviewMetrics: (report) => {
@@ -369,7 +442,7 @@ export class Turn {
     this.questions.delete(key)
     this.syncIdle()
     this.sink.decision?.(id, answers ? 'answered' : 'skipped')
-    this.deadline?.progress()
+    this.advance()
     this.output.step(q.callId || id, {
       name: q.view.tool,
       input: q.view.questions,
@@ -455,6 +528,8 @@ export class Turn {
     if (this.pending.size || this.questions.size) this.unanswered = true
     this.closed = true
     this.jobs = []
+    this.fingerprints.clear()
+    this.verifyWork = undefined
     this.deadline?.stop()
     this.steering.enable(undefined)
     if (this.usage) this.usage.elapsedMs = Date.now() - this.started

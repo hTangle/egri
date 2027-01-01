@@ -1,5 +1,25 @@
 // Chinese UI strings are the source keys. Never translate user or agent content.
 export const english: Readonly<Record<string, string>> = {
+  '关闭或 0': 'Off or 0',
+  原生工具超时: 'Native tool timeout',
+  '原生 CLI 时限': 'Native CLI timeouts',
+  未检测到时限覆盖: 'No overrides detected',
+  无法读取部分配置: 'Some settings could not be read',
+  '以下为常见默认值和本机用户配置中识别到的时限。项目、版本、服务商和单次命令可覆盖默认值。此处只读。':
+    'Common defaults and detected user settings on this host. Project, version, provider and command settings can override them. Read only.',
+  '前台命令默认 2 分钟。流式非交互模式下，后台命令默认 30 分钟，最长 2 小时。网关流空闲约 5 分钟。MCP 网络与本地空闲分别为 5 和 30 分钟。':
+    'Foreground commands default to 2 minutes. Background commands in unattended streaming mode default to 30 minutes, up to 2 hours. Gateway streams allow about 5 idle minutes. MCP allows 5 idle minutes for network servers and 30 for local ones.',
+  '一次性命令默认 10 秒。交互命令可继续运行。模型流空闲 5 分钟，MCP 工具默认 60 秒。':
+    'One-shot commands default to 10 seconds. Interactive commands can keep running. Model streams allow 5 idle minutes. MCP tools default to 60 seconds.',
+  '前台命令默认 2 分钟，支持时转入后台。HTTP 响应头等待 5–10 分钟，流间隔 15 分钟，MCP 工具默认 12 小时。':
+    'Foreground commands default to 2 minutes and may move to the background. HTTP headers allow 5–10 minutes, stream gaps 15 minutes and MCP tools 12 hours.',
+  正在启动执行器: 'Starting agent',
+  '未确认命令进程，正在等待进展': 'Command not confirmed. Waiting for activity.',
+  本轮已运行: 'Elapsed',
+  上次有效进展: 'Last activity',
+  '{0}前': '{0} ago',
+  '原生 CLI 报告请求超时，请检查模型网关与连接。Egri 未触发无进展中断。':
+    'The CLI reported a request timeout. Check the model gateway and connection. The Egri idle timer did not expire.',
   请单独配置环境只读查询: 'Configure read-only environment queries separately.',
   需核验安装: 'Check installation',
   待确认只读授权: 'Review read-only access',
@@ -2496,8 +2516,8 @@ export const english: Readonly<Record<string, string>> = {
   '到期后不启动。更换 Agent 或项目忙碌都不会延期。':
     'Expires without launching. Switching agents or waiting for a project never extends the deadline.',
   编程与评审无进展: 'Coding and review idle limit',
-  '达到时限的三分之二时提醒。Claude Code 的后台任务、命令和子任务执行时暂停计时，全部结束后重新计时。等待回答也计时，单轮不限总时长。':
-    'Warns at two thirds. Claude Code background jobs, commands and subtasks pause the timer. It resets once all finish. Waiting for replies counts. No total turn limit.',
+  '达到时限的三分之二时提醒。等待审批、回答或原生任务执行期间暂停计时。工具结束后重新计时，单轮不限总时长。':
+    'Warns at two thirds. Approvals, questions and native work pause the clock. It resets after completion. No total turn limit.',
   终端无输入: 'Terminal inactivity',
   '避免无人使用的终端独占项目。输出和心跳不算输入。':
     'Avoid locking an unused project. Output and heartbeats do not count as input.',

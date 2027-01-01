@@ -63,6 +63,9 @@ export type NativeTask = Omit<ActiveWork, 'elapsedMs' | 'readable'> & {
   read?: () => Promise<TaskTail | undefined>
 }
 export type StepUpdate = {
+  nativeTimeout?: true
+  // Some ACP servers send a short display block alongside the cumulative output.
+  activityOutput?: string
   name?: string
   child?: boolean
   input?: unknown
@@ -90,7 +93,8 @@ export type Output = {
   // Activity without forwarding the underlying reasoning or incomplete tool arguments.
   activity?(): void
   background?(count: number, jobs?: NativeTask[]): void
-  executing?(count: number, bashTimeoutMs?: number): void
+  executing?(count: number, bashTimeoutMs?: number, shellsOnly?: boolean): void
+  verifyWork?(check?: () => boolean | undefined): void
   phase?(phase: RunProgress['phase']): void
   permissionMode?(mode: string): void
   steering?(sender?: Steer | 'tool'): void
@@ -121,6 +125,7 @@ export type Output = {
 export type WarmSession = { id: string; steering?: boolean; image?: boolean }
 export type Adapter = {
   args: string[]
+  checkJobs?(): void
   start(warm?: WarmSession): void
   dispose?(): void
   reusable?(): WarmSession | undefined

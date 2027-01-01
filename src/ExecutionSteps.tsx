@@ -102,7 +102,7 @@ function Step({ row, session, keepOpen }: { row: RemoteMessage; session: string;
         <b>{name}</b>
         <code>{summary}</code>
         {durationMs != null && <small className="step-time">{elapsed(durationMs)}</small>}
-        <span className="step-state">{labels[status]}</span>
+        <span className="step-state">{step.nativeTimeout ? tr('原生工具超时') : labels[status]}</span>
       </button>
       {expanded &&
         (deferred && !loaded ? (

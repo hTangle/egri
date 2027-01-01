@@ -1,3 +1,4 @@
+import { Foreground, nativeTimeout, requestTimeout } from './native-work.ts'
 import { codexProvider } from '../integration-plugins.ts'
 import { gatewayURL } from '../model-id.ts'
 import { steerRpc } from './steering.ts'
@@ -43,6 +44,7 @@ export const codex: Factory = (prompt, ch) => {
     !prompt.privateTask && /^\$([\p{L}\p{N}_][\p{L}\p{N}_.:-]{0,119})(?=\s|$)/u.exec(prompt.text)?.[1]
   function begin() {
     ch.native(thread)
+    ch.phase?.('waiting')
     if (skill) return send('skills/list', { cwds: [prompt.directory], forceReload: true }, 6)
     startTurn()
   }
@@ -58,7 +60,8 @@ export const codex: Factory = (prompt, ch) => {
       3,
     )
   }
-  const jobs = new CodexJobs(ch)
+  const foreground = new Foreground(ch)
+  const jobs = new CodexJobs(ch, (id) => foreground.end(id))
   const files = new Map<string, unknown>()
   const active = (p: Frame) => !!thread && p.threadId === thread && !!turn && p.turnId === turn
   function request(id: unknown, method: string, p: Frame) {
@@ -101,7 +104,10 @@ export const codex: Factory = (prompt, ch) => {
     const command = method === 'item/commandExecution/requestApproval'
     if (!command && method !== 'item/fileChange/requestApproval') return unsupported(id)
     const respond = (allow: boolean) => {
-      if (command && !allow && active(p)) jobs.remove(str(p.itemId))
+      if (!allow && active(p)) {
+        foreground.end(str(p.itemId))
+        if (command) jobs.remove(str(p.itemId))
+      }
       reply(id, { decision: allow ? 'accept' : 'decline' })
     }
     if (readOnly || (Array.isArray(p.availableDecisions) && !p.availableDecisions.includes('accept')))
@@ -173,7 +179,12 @@ export const codex: Factory = (prompt, ch) => {
         p = obj(row.params),
         r = obj(row.result)
       if (method && row.id != null) return request(row.id, method, p)
-      if (row.error) return ch.done('Codex 请求失败，请检查 CLI 版本、登录或原生会话')
+      if (row.error)
+        return ch.done(
+          nativeTimeout(obj(row.error).message)
+            ? requestTimeout
+            : 'Codex 请求失败，请检查 CLI 版本、登录或原生会话',
+        )
       if (row.id === 1) {
         send('initialized', {})
         send(
@@ -240,8 +251,10 @@ export const codex: Factory = (prompt, ch) => {
       const t = obj(p.turn)
       if (method === 'turn/started' && !turn) turn = str(t.id)
       if (method === 'turn/completed' && turn && t.id === turn) {
+        foreground.clear()
         if (t.status === 'completed') return jobs.drain()
         const diagnostic = str(obj(t.error).message)
+        if (nativeTimeout(diagnostic)) return jobs.drain(requestTimeout)
         if (/model.{0,150}(not supported|unavailable|not found)|invalid_model/i.test(diagnostic))
           return jobs.drain('Codex 当前账号不支持所选模型，请在会话里切换模型。')
         if (/usage limit|quota|rate limit|\b429\b/i.test(diagnostic))
@@ -257,7 +270,7 @@ export const codex: Factory = (prompt, ch) => {
       }
       const item = obj(p.item)
       const key = str(item.id) || str(p.itemId)
-      if (!key) return
+      if (!key || (method === 'item/started' && foreground.finished(key))) return
 
       if (method === 'item/started' && (item.type === 'agentMessage' || item.type === 'reasoning'))
         jobs.promote()
@@ -271,7 +284,11 @@ export const codex: Factory = (prompt, ch) => {
         str(p.delta).trim()
       )
         ch.activity?.()
-      if (method === 'item/agentMessage/delta') ch.delta(key, str(p.delta))
+      if (method === 'item/agentMessage/delta') {
+        ch.phase?.('responding')
+        ch.delta(key, str(p.delta))
+      }
+      if (method === 'item/started' && item.type === 'reasoning') ch.phase?.('thinking')
       if (method === 'item/completed' && item.type === 'agentMessage') ch.finish(key, str(item.text))
       if (method === 'item/started' || method === 'item/completed') {
         if (item.type === 'fileChange') files.set(key, item.changes)
@@ -287,7 +304,28 @@ export const codex: Factory = (prompt, ch) => {
               : item.status === 'interrupted'
                 ? 'interrupted'
                 : 'completed'
-        const meta = { status, durationMs: item.durationMs } as const
+        if (completed) {
+          foreground.end(key)
+          if (item.type !== 'agentMessage') ch.phase?.('waiting')
+        } else if (
+          [
+            'commandExecution',
+            'fileChange',
+            'webSearch',
+            'mcpToolCall',
+            'dynamicToolCall',
+            'collabAgentToolCall',
+          ].includes(str(item.type))
+        )
+          foreground.start(key, item.type === 'commandExecution')
+        const meta = {
+          status,
+          durationMs: item.durationMs,
+          nativeTimeout:
+            status === 'failed' && nativeTimeout(obj(item.error).message ?? item.aggregatedOutput)
+              ? true
+              : undefined,
+        } as const
         switch (item.type) {
           case 'commandExecution':
             if (!completed) jobs.start(key)
