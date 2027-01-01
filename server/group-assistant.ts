@@ -118,6 +118,7 @@ export function routeGroup(hub: Hub, e: Source, bot: Bot, user?: Member, live: (
         !signal.aborted &&
         live() &&
         !!current?.enabled &&
+        JSON.stringify(current.assistantNetwork?.group) === JSON.stringify(bot.assistantNetwork?.group) &&
         current.policy === bot.policy &&
         sender?.enabled !== false &&
         (platformAdmin(sender, e.platform, e.sender) ? sender?.id : undefined) === applicant &&
@@ -211,6 +212,7 @@ export async function answerGroup(
       current.links[0]?.chat === e.chat &&
       hub.platformBots.feishu === bot.id &&
       !!config?.enabled &&
+      JSON.stringify(config.assistantNetwork?.group) === JSON.stringify(bot.assistantNetwork?.group) &&
       config.policy === bot.policy &&
       JSON.stringify(groupRule(config, e.chat)) === JSON.stringify(rule)
     )

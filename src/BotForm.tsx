@@ -83,6 +83,7 @@ export function BotForm({
         JSON.stringify(bot.users) !== JSON.stringify(current?.users) ||
         bot.backend !== current?.backend ||
         bot.privateTools !== current?.privateTools ||
+        JSON.stringify(bot.assistantNetwork) !== JSON.stringify(current?.assistantNetwork) ||
         JSON.stringify(bot.assistantTools) !== JSON.stringify(current?.assistantTools) ||
         JSON.stringify(bot.assistantLimits) !== JSON.stringify(current?.assistantLimits) ||
         bot.context !== current?.context ||
@@ -168,6 +169,7 @@ export function BotForm({
                   previousTeam: bot.localTeam,
                   previousTools: bot.privateTools,
                   previousAssistantTools: bot.assistantTools,
+                  previousNetwork: bot.assistantNetwork,
                   previousLimits: bot.assistantLimits,
                   previousContext: bot.context,
                   previousAvatar: bot.avatar,
@@ -302,6 +304,7 @@ export function BotForm({
                     model: undefined,
                     privateTools: undefined,
                     assistantTools: undefined,
+                    assistantNetwork: undefined,
                     assistantLimits: undefined,
                     backend,
                   }

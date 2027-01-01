@@ -1,4 +1,5 @@
 import { validTimeouts, type TimeoutSettings } from '../timeouts.ts'
+import { networkSchema, localServers, probeServer } from './assistant-mcp.ts'
 import { assistantHost } from './assistant-config.ts'
 import { loginToken } from './startup.ts'
 import { activityCommand, webActivity } from './agent-activity.ts'
@@ -122,6 +123,7 @@ const bot = z.object({
     })
     .optional(),
   privateTools: z.boolean().optional(),
+  assistantNetwork: networkSchema.optional(),
   assistantTools: z
     .strictObject({
       bash: z.boolean(),
@@ -403,6 +405,23 @@ export function appFor(
     const routing = new PrivateEgri(hub, config.runtime)
     hub.native = routing
     config.runtime.channels = routing
+    app.get('/api/assistant-mcp', async (req) => {
+      ensure(nativeOwner(account(req)) && !hub.demo, '仅限本机管理员', 403)
+      return Array.from(localServers().values(), ({ id, revision }) => ({ id, revision }))
+    })
+    app.post('/api/assistant-mcp', async (req) => {
+      ensure(nativeOwner(account(req)) && !hub.demo, '仅限本机管理员', 403)
+      const { id, revision } = z
+        .strictObject({ id: z.string().max(128), revision: z.string().length(64) })
+        .parse(req.body)
+      const server = localServers().get(id)
+      ensure(server && server.revision === revision, '配置已变化，请重新检测', 409)
+      try {
+        return await probeServer(server)
+      } catch {
+        throw new Problem('无法读取 MCP 工具，请检查服务配置和登录状态', 502)
+      }
+    })
     app.get('/api/assistant-capabilities', async (req) => {
       ensure(nativeOwner(account(req)) && !hub.demo, '仅限本机管理员', 403)
       const targets = runtime.privateTargets()
@@ -461,6 +480,7 @@ export function appFor(
     previousTeam: bot.shape.localTeam,
     previousUsers: bot.shape.users.optional(),
     previousTools: bot.shape.privateTools,
+    previousNetwork: bot.shape.assistantNetwork,
     previousAssistantTools: bot.shape.assistantTools,
     previousLimits: bot.shape.assistantLimits,
     previousContext: bot.shape.context,
@@ -479,6 +499,7 @@ export function appFor(
       previousTeam,
       previousDefaultGroupRule,
       previousTools,
+      previousNetwork,
       previousAssistantTools,
       previousLimits,
       previousContext,
@@ -507,6 +528,7 @@ export function appFor(
             (!previousUsers || isDeepStrictEqual(current.users, previousUsers)) &&
             previousTools === current.privateTools &&
             isDeepStrictEqual(previousAssistantTools, current.assistantTools) &&
+            isDeepStrictEqual(previousNetwork, current.assistantNetwork) &&
             isDeepStrictEqual(previousLimits, current.assistantLimits) &&
             previousContext === current.context &&
             previousAvatar === current.avatar,

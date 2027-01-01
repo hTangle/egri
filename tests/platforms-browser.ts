@@ -604,16 +604,29 @@ try {
       await dialog.getByText('仅限本人', { exact: true }).waitFor()
       await dialog.getByText(/按需读取技能说明/).waitFor()
       await dialog.getByText('查看固定限制与隐私保护').click()
-      await dialog.getByText(/禁止使用 MCP 和直接写入/).waitFor()
+      await dialog.getByText(/MCP 仅开放本轮已授权的工具/).waitFor()
       await dialog.getByText('查看固定限制与隐私保护').click()
       await dialog.getByText('仅管理员可申请', { exact: true }).waitFor()
       assert.equal(await dialog.getByRole('checkbox').count(), 0)
     }
     await openPermissions()
+    const networkPanel = dialog.locator('.assistant-network')
+    const readPages = networkPanel.getByRole('switch', { name: '网页阅读' })
+    await readPages.click()
+    await networkPanel.getByRole('button', { name: '群聊提问' }).click()
+    assert.equal(await readPages.isChecked(), false)
+    await networkPanel.getByRole('switch', { name: '网页搜索' }).click()
+    await networkPanel.getByRole('button', { name: '定时执行' }).click()
+    assert.equal(await readPages.isChecked(), false)
+    assert.equal(await networkPanel.getByRole('switch', { name: '网页搜索' }).isChecked(), false)
+    await networkPanel.getByRole('button', { name: '本人私聊' }).click()
+    assert.equal(await readPages.isChecked(), true)
     await dialog.getByText('默认开启').waitFor()
     const defaults = dialog.getByRole('switch', { name: '默认响应群内 @' })
     assert.ok(await defaults.isChecked())
     await shot('personal-permissions')
+    await networkPanel.scrollIntoViewIfNeeded()
+    await shot('assistant-network')
     await btn('设置群规则').click()
     assert.equal(await field('飞书群 ID').count(), 0)
     assert.ok(await field('读取近期讨论，支持群聊总结').isChecked())
@@ -635,6 +648,10 @@ try {
     await close()
     assert.deepEqual(store.bots.get(personalId)?.rules, [])
     assert.equal(store.bots.get(personalId)?.defaultGroupRule?.activity, 'mention')
+    const savedNetwork = store.bots.get(personalId)?.assistantNetwork
+    assert.equal(savedNetwork?.owner.fetch, true)
+    assert.equal(savedNetwork?.group.search, true)
+    assert.equal(savedNetwork?.scheduled.search, false)
     await page.reload()
     await btn('平台接入').click()
     await page.locator('.platform-row').filter({ hasText: '默认响应 @' }).waitFor()
@@ -654,7 +671,7 @@ try {
       mention: true,
       id: key(),
       chat: 'team',
-      text: '总结一下青松进展？补充：接口已完成',
+      text: '青松验收，接口已完成，按期发布，待办是验证回滚。',
       sender: 'someone',
     })
     await btn('群聊记忆').click()

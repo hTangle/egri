@@ -242,7 +242,18 @@ export async function discuss({
           session: session ?? key(),
           agent: 'claude',
           group: true,
-          security: securityContext(hub.store.db, 'group', e.sender, e.chat, valid),
+          network:
+            bot.backend === 'personal' && !hub.demo && !proactive ? bot.assistantNetwork?.group : undefined,
+          security: securityContext(
+            hub.store.db,
+            'group',
+            e.sender,
+            e.chat,
+            () =>
+              valid() &&
+              JSON.stringify(hub.store.bots.get(bot.id)?.assistantNetwork?.group) ===
+                JSON.stringify(bot.assistantNetwork?.group),
+          ),
           assistantTools: [
             proactive ? 'egri_participate' : 'egri_reply',
             ...(canSave ? ['egri_topics' as const] : []),

@@ -110,6 +110,8 @@ Share an image or prototype with an expiring link. Anyone with the link can view
 
 Choose your assistant’s default model, personality, and reply policy. The **Capabilities and permissions** panel shows which tools the assistant can use and lets you adjust read-only command timeouts, tool output limits, and how much conversation history it can retrieve.
 
+Use **Web access and MCP** to enable search, web page reading or specific [local MCP tools](docs/runtime.md#assistant-permissions) separately for your private chats, group questions and scheduled assistant runs.
+
 | Where you work | What you can do |
 | --- | --- |
 | Web chat | Analyze screenshots, files, and code. Track follow-ups and turn a reply into an editable coding task. |

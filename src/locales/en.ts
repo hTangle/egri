@@ -1,5 +1,30 @@
 // Chinese UI strings are the source keys. Never translate user or agent content.
 export const english: Readonly<Record<string, string>> = {
+  群聊提问: 'Group questions',
+  定时执行: 'Scheduled runs',
+  '未能读取本机 MCP 配置': 'Could not read local MCP settings',
+  '无法读取 MCP 工具，请检查服务配置和登录状态':
+    'Could not read MCP tools. Check the service and its sign-in status.',
+  '联网与 MCP': 'Web access and MCP',
+  '请先开启私人工具。': 'Enable private tools first.',
+  '仅用于本人的网页对话和飞书私聊。': 'Only your personal web and Feishu conversations.',
+  '适用于已开放的群聊提问，不授予主动参与。':
+    'For questions in enabled groups. Excludes proactive replies.',
+  '仅用于个人助手执行定时任务，不影响开发会话。':
+    'Only for scheduled assistant runs. Coding sessions are unaffected.',
+  网页搜索: 'Web search',
+  网页阅读: 'Read web pages',
+  '允许只读 Bash 联网': 'Allow network access in read-only Bash',
+  '可访问本机和内网，命令可能外发项目资料。仅在信任当前输入时开启。':
+    'Includes localhost and private networks. Commands can send project data. Enable only for trusted input.',
+  '网页工具受模型和 CLI 支持情况限制。读取 MCP 工具会启动对应服务。只授权可信工具，调用可能外发数据或产生写入。保存后生效。':
+    'Web features depend on your model and CLI. Listing tools starts the server. Only grant trusted tools. Calls can send data or make changes. Save to apply.',
+  '未发现本机 MCP 服务': 'No local MCP servers found',
+  读取工具: 'List tools',
+  全部撤销: 'Revoke all',
+  '服务配置已变化，旧授权已失效。': 'Server settings changed. Previous grants are inactive.',
+  没有可用工具: 'No tools available',
+  '配置已变化，请重新检测': 'Settings changed. Check again.',
   '关闭或 0': 'Off or 0',
   原生工具超时: 'Native tool timeout',
   '原生 CLI 时限': 'Native CLI timeouts',
@@ -1228,8 +1253,8 @@ export const english: Readonly<Record<string, string>> = {
   '编程和评审不限总时长，连续': 'Coding and reviews have no total time limit. They stop after',
   '分钟没有新的模型输出或工具进展时停止。可在「设置中心 → 超时设置」调整。':
     'minutes without model output or tool progress. Adjust in Settings → Timeouts.',
-  '禁止使用 MCP 和直接写入。本机 Bash 命令最多 4,000 字符。单次查询的原始输出超过 512,000 字符时会中止，请缩小查询范围。返回结果会过滤疑似凭据，回复会隐藏本机路径。':
-    'MCP and direct writes are blocked. Bash commands allow 4,000 characters. Queries stop above 512,000 raw characters. Narrow the query if needed. Results filter likely credentials and replies hide local paths.',
+  'MCP 仅开放本轮已授权的工具。本机 Bash 命令最多 4,000 字符。单次查询的原始输出超过 512,000 字符时会中止，请缩小查询范围。返回结果会过滤疑似凭据，回复会隐藏本机路径。':
+    'Only the MCP tools authorized for this turn are enabled. Bash commands allow 4,000 characters. Queries stop above 512,000 raw characters. Narrow the query if needed. Results filter likely credentials and replies hide local paths.',
   '环境查询仅支持只读操作，沿用工具的无进展时限。私聊每次最多查询 300 行容器日志，群聊只返回日志统计。':
     'Read-only environment queries use the tool inactivity timeout. Private queries can read up to 300 container log lines. Groups receive log counts only.',
   '群聊开启近期讨论后，常规读取最近 24 小时、最多 30 条。历史摘录受上方两项群聊长度限制。 总结范围在「群规则」单独设置，最多':
@@ -1239,8 +1264,8 @@ export const english: Readonly<Record<string, string>> = {
   '本机技能只载入可调用的说明，单份源文件最多 256,000 字节，私聊技能说明最多保留 24,000 字符。群内仅能查看已授权的技能说明和参考文档，不能运行脚本。':
     'Only callable skill instructions load. Source files allow 256,000 bytes each. Private instructions allow 24,000 characters. Groups can read authorized references and instructions only. Scripts are blocked.',
   '只读 Bash': 'Read-only Bash',
-  '本人可按需查询项目文件、Git 历史和未提交改动。沙箱禁止联网、写入和登录远端。':
-    'The owner can inspect files, Git history and uncommitted changes on demand. No network, writes or remote login in the sandbox.',
+  '本人可按需查询项目文件、Git 历史和未提交改动。沙箱禁止写入，联网需单独开启。':
+    'The owner can inspect files, Git history and uncommitted changes on demand. The sandbox blocks writes and requires a separate network grant.',
   '本机 Skills': 'Local skills',
   '按需读取技能说明。运行随附脚本还需开启只读 Bash。':
     'Read instructions on demand. Bundled scripts also need read-only Bash.',

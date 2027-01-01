@@ -21,7 +21,7 @@ function result(tool: ScheduleTool, args: unknown) {
   return { content: [{ type: 'text' as const, text: reply.text }], isError: reply.error ?? false }
 }
 
-// Development sessions use this bridge. Personal assistants only use Skill.
+// Personal assistants manage schedules through Skill, separately from external MCP tools.
 export function claudeSchedule(tool: ScheduleTool, write: (frame: Frame) => void) {
   const key = randomUUID()
   return {

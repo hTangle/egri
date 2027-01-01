@@ -20,6 +20,7 @@ export type Assistant = (
     timing?: Pick<EffectiveLimits, 'idleMinutes'>
     timeouts?: Pick<TimeoutSettings, 'codingIdleMinutes'>
     security?: Security
+    network?: import('../shared.ts').NetworkGrant
     group?: boolean
     nativeSkills?: GroupSkillTurn
     mrReview?: true
@@ -109,7 +110,10 @@ export const personalAssistant: Assistant = async (job, signal, progress = () =>
           }
         : undefined,
       job.security,
+      !review && !job.readAccess?.dispatchOnly ? job.network : undefined,
     )
+    if ((job.network || job.readAccess?.bashNetwork) && job.security && !job.security.valid())
+      return { error: '授权已变化，已丢弃本轮结果。', usage: result.usage }
     if (job.group && job.nativeSkills && !job.nativeSkills.valid())
       return { error: '群技能授权已变化，已丢弃本轮结果。', usage: result.usage }
     if (job.readAccess && !job.readAccess.valid())

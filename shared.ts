@@ -331,7 +331,16 @@ export type AssistantHost = {
   schedules: boolean
   agents: string[]
 }
+export type McpGrant = { id: string; revision: string; tools: string[] }
+export type NetworkScope = 'owner' | 'group' | 'scheduled'
+export type NetworkGrant = { search: boolean; fetch: boolean; servers: McpGrant[] }
+export type AssistantNetwork = Record<NetworkScope, NetworkGrant> & { bash: boolean }
+export function networkDefaults(): AssistantNetwork {
+  const empty = () => ({ search: false, fetch: false, servers: [] })
+  return { owner: empty(), group: empty(), scheduled: empty(), bash: false }
+}
 export type Bot = {
+  assistantNetwork?: AssistantNetwork
   assistantTools?: AssistantTools
   assistantLimits?: AssistantLimits
   groupGrantRevision?: string

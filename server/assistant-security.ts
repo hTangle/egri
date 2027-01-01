@@ -25,6 +25,9 @@ const operations = new Set([
   'repository',
   'project',
   'prompt',
+  'mcp',
+  'WebSearch',
+  'WebFetch',
 ])
 
 // This object stays on the server. Scope, actor and live checks come from the

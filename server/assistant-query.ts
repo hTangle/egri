@@ -143,7 +143,7 @@ function mountOptions(roots: string[]) {
   return binds
 }
 
-// Keep the model's shell away from the CLI credentials, network, host sockets
+// Keep the model's shell away from the CLI credentials, host files
 // and writable filesystem. Never retry an unavailable sandbox on the host.
 export function localQuery(
   command: string,
@@ -153,6 +153,7 @@ export function localQuery(
   args: string[] = [],
   gitOutput = false,
   limits?: AssistantLimits,
+  network = false,
 ) {
   const shell = ['/bin/bash', '--noprofile', '--norc', '-c', command, 'bash', ...args]
   if (process.platform === 'linux') {
@@ -162,6 +163,24 @@ export function localQuery(
       bwrap,
       [
         '--unshare-all',
+        ...(network
+          ? [
+              '--share-net',
+              // Some HTTP clients require a home even when no user files are mounted.
+              '--setenv',
+              'HOME',
+              '/tmp',
+              ...[
+                '/etc/resolv.conf',
+                '/etc/hosts',
+                '/etc/nsswitch.conf',
+                '/etc/ssl/certs',
+                '/etc/pki/tls/certs',
+              ]
+                .filter((f) => existsSync(f))
+                .flatMap((f) => ['--ro-bind', f, f]),
+            ]
+          : []),
         '--die-with-parent',
         '--new-session',
         '--cap-drop',
@@ -192,12 +211,22 @@ export function localQuery(
   if (process.platform === 'darwin') {
     const profile = [
       '(version 1)(deny default)(allow process-fork process-exec sysctl-read)',
+      ...(network
+        ? [
+            '(allow network-outbound (remote tcp) (remote udp))',
+            '(allow file-read-metadata (literal "/var") (literal "/etc"))',
+            '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
+            '(allow file-read* (subpath "/private/etc/ssl") (literal "/private/etc/resolv.conf"))',
+            '(allow mach-lookup (global-name "com.apple.dnssd.service") (global-name "com.apple.mDNSResponder") (global-name "com.apple.trustd.agent") (global-name "com.apple.SystemConfiguration.configd"))',
+          ]
+        : []),
       '(allow file-write-data (literal "/dev/null"))',
       '(allow file-read* (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/sbin") (literal "/dev/null") (literal "/")',
       '(literal "/Library/Developer/CommandLineTools/usr/bin/git") (literal "/Applications/Xcode.app/Contents/Developer/usr/bin/git")',
       ...roots.map((_, i) => '(subpath (param "ROOT' + i + '"))'),
       ')',
       '(deny file-read* (regex #"/(\\.env(\\.|$)|\\.ssh/|\\.aws/|\\.git/config$|\\.netrc$|\\.npmrc$|id_rsa$|id_ed25519$|(auth|credentials)\\.json$|.*\\.(pem|key)$)"))',
+      ...(network ? ['(allow file-read* (literal "/private/etc/ssl/cert.pem"))'] : []),
     ].join(' ')
     return runQuery(
       '/usr/bin/sandbox-exec',

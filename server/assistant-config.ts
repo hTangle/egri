@@ -139,8 +139,24 @@ function config(hub: Hub, s: Conversation, web: boolean) {
       ' 字符，单条最多 ' +
       limits.groupLineChars +
       ' 字符，受群规则限制',
-    'MCP　关闭',
-    '本机工具限本人直接咨询。Bash 沙箱不能写入或联网。环境只读查询需你在当条消息中提供唯一环境 ID。网页明确指定项目的开发请求自动派发，私聊首次启动需批准。写入和命令仍受工具权限约束。',
+    ...(['owner', 'group', 'scheduled'] as const).map((scope) => {
+      const grant =
+        scope === 'owner' && bot.privateTools === false ? undefined : bot.assistantNetwork?.[scope]
+      return (
+        { owner: '本人', group: '群聊', scheduled: '定时执行' }[scope] +
+        '　' +
+        [
+          grant?.search && '网页搜索',
+          grant?.fetch && '网页阅读',
+          'MCP ' + (grant?.servers.reduce((n, s) => n + s.tools.length, 0) ?? 0) + ' 项',
+        ]
+          .filter(Boolean)
+          .join('、')
+      )
+    }),
+    '本机 Bash 仅本人直接咨询可用，禁止写入。联网' +
+      (bot.assistantNetwork?.bash && tools.bash ? '已开启' : '已关闭') +
+      '。环境只读查询需你在当条消息中提供唯一环境 ID。网页明确指定项目的开发请求自动派发，私聊首次启动需批准。写入和命令仍受工具权限约束。',
     '代码引用只展示项目名、相对路径和已核实的行号。',
     '这里显示工作台的请求配置，实际供应商以网关路由为准。',
   ].join('\n')

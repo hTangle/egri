@@ -157,7 +157,9 @@ function instructions(bot: Bot, s: Conversation, reads?: { question: string }) {
     reads
       ? readInstructionsFor(assistantTools(bot), reads.question)
       : bot.backend === 'personal' && !s.code && !isGroup(s)
-        ? '当前是普通私聊，无法打开链接、读取 MR 差异或执行项目命令。仅收到链接时不要声称已经访问。评审代码需要用户贴出 diff 或在对应项目的编程会话中提问。'
+        ? s.scheduleId
+          ? '本轮是定时执行，只使用本轮授权的工具。仅收到链接时不要声称已经访问。'
+          : '当前是普通私聊，无法打开链接、读取 MR 差异或执行项目命令。仅收到链接时不要声称已经访问。评审代码需要用户贴出 diff 或在对应项目的编程会话中提问。'
         : '',
     s.replyTo?.group && s.replyTo.quote && groupRule(bot, s.replyTo.chat)?.reply === 'auto'
       ? routedAnswer
@@ -634,7 +636,10 @@ export class Hub {
     if (edit.assistantLimits !== undefined)
       ensure(edit.backend === 'personal' && validAssistantLimits(edit.assistantLimits), '个人助手限制无效')
     ensure(
-      edit.backend === 'personal' || (edit.privateTools === undefined && edit.assistantTools === undefined),
+      edit.backend === 'personal' ||
+        (edit.privateTools === undefined &&
+          edit.assistantTools === undefined &&
+          edit.assistantNetwork === undefined),
       '仅个人助手可调整私人工具',
     )
     const old = this.store.bots.get(edit.id)
@@ -707,10 +712,26 @@ export class Hub {
     this.store.transaction(() => {
       this.store.bots.put(bot)
       if (old?.backend === 'personal') {
+        const before = old.assistantNetwork?.owner
+        const after = bot.assistantNetwork?.owner
+        const revoked =
+          (old.assistantNetwork?.bash && !bot.assistantNetwork?.bash) ||
+          (before?.fetch && !after?.fetch) ||
+          (before?.search && !after?.search) ||
+          before?.servers.some(
+            (prev) =>
+              !after?.servers.some(
+                (next) =>
+                  next.id === prev.id &&
+                  next.revision === prev.revision &&
+                  prev.tools.every((t) => next.tools.includes(t)),
+              ),
+          )
         // Old tool answers must not re-enter through the ordinary history search
         // after an administrator has withdrawn private read permissions.
         if (
           !bot.enabled ||
+          revoked ||
           (old.privateTools !== false && bot.privateTools === false) ||
           Object.entries(assistantTools(old)).some(
             ([k, v]) => v && !assistantTools(bot)[k as keyof ReturnType<typeof assistantTools>],
@@ -721,6 +742,7 @@ export class Hub {
           bot.id,
           (chat) =>
             !bot.enabled ||
+            JSON.stringify(old.assistantNetwork?.group) !== JSON.stringify(bot.assistantNetwork?.group) ||
             bot.policy !== old.policy ||
             bot.persona?.group !== old.persona?.group ||
             JSON.stringify(groupRule(old, chat)) !== JSON.stringify(groupRule(bot, chat)),
@@ -1362,7 +1384,14 @@ export class Hub {
     )
       return
     const permissions = assistantTools(bot)
-    if (!Object.values(permissions).some(Boolean)) return
+    const network = bot.assistantNetwork?.owner
+    if (
+      !Object.values(permissions).some(Boolean) &&
+      !network?.fetch &&
+      !network?.search &&
+      !network?.servers.length
+    )
+      return
     const roots = permissions.bash ? [...this.personalRoots] : []
     const job = s.job
     const valid = () => {
@@ -1407,6 +1436,7 @@ export class Hub {
           question: question.body,
           roots,
           permissions,
+          bashNetwork: bot.assistantNetwork?.bash,
           limits: assistantLimits(bot),
           valid,
         }
@@ -1575,6 +1605,15 @@ export class Hub {
           (!readAccess || readAccess.valid())
         )
       })
+      const network =
+        !this.demo &&
+        bot.backend === 'personal' &&
+        !s.code &&
+        !s.codeVersion &&
+        !question.mrReview &&
+        (scope === 'scheduled' || scope === 'group' || (scope === 'owner' && readAccess))
+          ? bot.assistantNetwork?.[scope]
+          : undefined
       const assistantTools: NonNullable<Job['assistantTools']> = []
       if (turn) assistantTools.push('egri_memory')
       if (tracking) assistantTools.push('egri_task')
@@ -1692,6 +1731,7 @@ export class Hub {
                   {
                     ...request,
                     security,
+                    network,
                     assistantTools,
                     onText: preview(turn.input.records.length ? 'count' : 'answer'),
                     schedule,
@@ -1768,6 +1808,7 @@ export class Hub {
               agent: 'claude',
               system,
               security,
+              network,
               assistantTools,
               schedule,
               cacheScope: cacheScope(this, s, 'answer'),

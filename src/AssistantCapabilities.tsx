@@ -11,6 +11,7 @@ import {
   type Bot,
 } from '../shared.ts'
 import { useUI } from './ui.tsx'
+import { AssistantNetworkPanel } from './AssistantNetwork.tsx'
 import { AssistantToolPanel } from './AssistantTools.tsx'
 import './assistant-capabilities.css'
 
@@ -140,7 +141,7 @@ export function AssistantCapabilities({ bot, change }: { bot: Bot; change: (next
             </li>
             <li>
               {tr(
-                '禁止使用 MCP 和直接写入。本机 Bash 命令最多 4,000 字符。单次查询的原始输出超过 512,000 字符时会中止，请缩小查询范围。返回结果会过滤疑似凭据，回复会隐藏本机路径。',
+                'MCP 仅开放本轮已授权的工具。本机 Bash 命令最多 4,000 字符。单次查询的原始输出超过 512,000 字符时会中止，请缩小查询范围。返回结果会过滤疑似凭据，回复会隐藏本机路径。',
               )}
             </li>
             <li>
@@ -164,6 +165,7 @@ export function AssistantCapabilities({ bot, change }: { bot: Bot; change: (next
         </details>
       </section>
       <AssistantToolPanel bot={bot} saved={saved} change={change} />
+      <AssistantNetworkPanel bot={bot} change={change} />
     </>
   )
 }

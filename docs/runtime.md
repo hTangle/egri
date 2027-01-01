@@ -73,6 +73,33 @@ The workspace owner can read the last 10,000 access decisions through `GET /api/
 
 ## Assistant permissions
 
+In **Capabilities and permissions → Web access and MCP**, select **Private chats**, **Group questions** or **Scheduled runs**. Save changes after selecting tools. All three start with no web or MCP grants. WebSearch and WebFetch require a compatible Claude Code installation and provider. Coding sessions keep their own permissions. Group grants apply to direct questions in all enabled groups, excluding proactive participation. Scheduled grants apply to personal assistant runs, independently of the private tool that creates schedules.
+
+Egri reads the service user's Claude Code (`~/.claude.json`), Codex (`~/.codex/config.toml`) and OpenCode (`~/.config/opencode/opencode.json`) configurations. For a dedicated server, add a Claude-style mcpServers object to `~/.config/egri/mcp.json`. Project MCP files are excluded. Supported transports include stdio, Streamable HTTP and SSE with configured headers. Egri does not import interactive OAuth sessions.
+
+Listing servers reads names and configuration revisions. **List tools** starts or connects to the selected server using the service account. Only enable trusted tools. A server can access data or modify state with that account's privileges. Calls can send information to external services. Egri checks configured grants again on each call. If a server's settings change, review its tools and save a new selection. Revoke all to remove a server from one scope. Revocation cannot undo completed operations.
+
+For example, install [Firecrawl Local](https://github.com/firecrawl/firecrawl/tree/main/apps/local) separately on the host and configure the following entry. Set the command to its absolute path if needed. This example only allows public targets and disables Firecrawl Cloud. Grant just firecrawl_scrape to read public pages. Search requires a separate cloud setting.
+
+```json
+{
+  "mcpServers": {
+    "firecrawl": {
+      "command": "firecrawl-local",
+      "args": [
+        "mcp",
+        "--public-only"
+      ],
+      "env": {
+        "FIRECRAWL_CLOUD": "off"
+      }
+    }
+  }
+}
+```
+
+The private tools master switch controls owner access. Only the owner can opt in to networking in the read-only Bash sandbox. That setting gives commands access to local services and private networks. It can expose project contents. Fixed repository queries stay offline.
+
 Egri lists the personal assistant’s permitted actions with short argument hints. Task dispatch uses the project and agent choices in the current request. For schedules and environment queries, the assistant can pass `help` as the action’s arguments to read its full schema without running the action. This can take another tool turn. Normal calls go directly to the existing validators. Detailed environment guidance requires a unique environment ID in the current message.
 
 The personal assistant sends each task title once, separate from instructions and the user's words. With memory enabled, the assistant sends task references, titles and read-only flags first, then the selected conversation history. Completion and pause flags follow as lists of references, followed by retrieved memories and the current question. A change in status keeps the system prompt and task list stable. Providers decide how much of the common prefix to cache.
