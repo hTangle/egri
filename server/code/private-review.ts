@@ -1,5 +1,5 @@
 import { securityContext } from '../assistant-security.ts'
-import { assistantTools } from '../../shared.ts'
+import { assistantLimits, assistantTools } from '../../shared.ts'
 import type { Bot, Channel, Message, Result, Source } from '../../shared.ts'
 import type { Hub } from '../hub.ts'
 import { hash, type Conversation } from '../store.ts'
@@ -172,6 +172,8 @@ export async function reviewPrivate(
             session: s.id,
             agent: 'claude',
             botModel: bot.model,
+            idleOnly: true,
+            timing: assistantLimits(bot),
             timeouts: hub.store.timeouts,
             security: securityContext(hub.store.db, 'owner', s.owner, s.id, authorized),
             system: dispatch.instructions,

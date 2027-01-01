@@ -55,6 +55,27 @@ test('超时设置只允许所有者更新，防止旧窗口覆盖，成员编�
     assert.deepEqual((await app.inject({ url: '/api/state', cookies })).json().timeouts, next)
     assert.equal((await app.inject({ url: '/api/state', cookies: secondary })).json().timeouts, undefined)
     assert.ok(!('timeouts' in profile(store.accounts.get('admin')!)))
+    hub.personal = async () => assert.fail('no model calls expected')
+    const bot = hub.saveBot(owner, {
+      id: '',
+      backend: 'personal',
+      name: 'legacy',
+      users: [],
+      prompt: '',
+      skills: [],
+      rules: [],
+      enabled: true,
+    })
+    store.bots.put({
+      ...store.bots.get(bot.id)!,
+      assistantLimits: {
+        idleMinutes: 45,
+        bashSeconds: 7,
+        historyMessages: 3,
+        historyChars: 2222,
+        toolChars: 1500,
+      },
+    })
     hub.saveMember(owner, { ...owner, name: 'owner' })
     assert.deepEqual(store.timeouts, next)
   } finally {
@@ -65,6 +86,13 @@ test('超时设置只允许所有者更新，防止旧窗口覆盖，成员编�
   const reopened = new Store(file, token)
   try {
     assert.deepEqual(reopened.timeouts, next)
+    assert.deepEqual(reopened.bots.all().find((b) => b.name === 'legacy')?.assistantLimits, {
+      idleMinutes: 45,
+      bashSeconds: 1800,
+      historyMessages: 3,
+      historyChars: 2222,
+      toolChars: 1500,
+    })
   } finally {
     reopened.db.close()
   }
@@ -107,19 +135,35 @@ test('终端断连、输入空闲和最长授权独立生效，过期后输入�
   assert.throws(() => ongoing(), /连接超时/)
 })
 
-test('短请求采用配置总时限，个人助手无进展仍使用自己的时限', (t) => {
+test('旧版执行时限只提高到无进展下限，保留较长设置和独立授权', (t) => {
+  const store = new Store(':memory:', secret())
+  t.after(() => store.db.close())
+  const settings = {
+    ...timeoutDefaults,
+    codingIdleMinutes: 1,
+    workerMaxMinutes: 11,
+    teamIdleMinutes: 44,
+    approvalMinutes: 7,
+    requestSeconds: 19,
+  }
+  store.accounts.put({ ...store.accounts.get('admin')!, timeouts: settings })
+  assert.deepEqual(store.timeouts, { ...timeoutDefaults, teamIdleMinutes: 44, approvalMinutes: 7 })
+})
+
+test('执行端拒绝短于 30 分钟的时限，进展续时且没有总时长限制', (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
   const events: string[] = []
-  const cfg = { ...timeoutDefaults, codingIdleMinutes: 1, requestSeconds: 19 }
-  const short = executionDeadline('assistant', (s) => events.push(s), undefined, cfg)
-  executionDeadline('idleOnly', (s) => events.push(s), { idleMinutes: 3 }, cfg)
-  t.mock.timers.tick(18999)
-  short.progress()
+  const coding = executionDeadline('interactive', () => events.push('coding'), undefined, {
+    codingIdleMinutes: 1,
+  })
+  executionDeadline('idleOnly', () => events.push('chat'), { idleMinutes: 3 })
+  t.mock.timers.tick(29 * 60000)
+  coding.progress()
   assert.deepEqual(events, [])
+  t.mock.timers.tick(60000)
+  assert.deepEqual(events, ['chat'])
+  t.mock.timers.tick(29 * 60000 - 1)
+  assert.deepEqual(events, ['chat'])
   t.mock.timers.tick(1)
-  assert.deepEqual(events, ['limit'])
-  t.mock.timers.tick(161000 - 1)
-  assert.deepEqual(events, ['limit'])
-  t.mock.timers.tick(1)
-  assert.deepEqual(events, ['limit', 'idle'])
+  assert.deepEqual(events, ['chat', 'coding'])
 })

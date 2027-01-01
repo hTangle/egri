@@ -84,7 +84,7 @@ for (const kind of [
         '#!/bin/sh',
         'cat >/dev/null',
         'case " $* " in *" --include-partial-messages "*) stream=yes;; *) stream=no;; esac',
-        'test "$stream" = ' + (review || idleOnly ? 'yes' : 'no') + ' || exit 1',
+        'test "$stream" = yes || exit 1',
         "cat <<'EOF_CLI'",
         ...events.map((e) => JSON.stringify(e)),
         'EOF_CLI',
@@ -109,7 +109,7 @@ for (const kind of [
         steps.push(step)
         if (succeeds) {
           if (step === retryingModel) t.mock.timers.tick(20 * minute)
-        } else t.mock.timers.tick(review || idleOnly ? 15 * minute : minute)
+        } else t.mock.timers.tick(15 * minute)
       },
     )
     if (succeeds) {
@@ -118,8 +118,8 @@ for (const kind of [
       assert.doesNotMatch(JSON.stringify(result), /PRIVATE/)
       return
     }
-    assert.equal(result.failure, idleOnly ? 'assistantIdle' : 'timeout')
-    if (idleOnly) assert.match(result.error!, /连续 30 分钟/)
+    assert.equal(result.failure, review ? 'timeout' : 'assistantIdle')
+    if (!review) assert.match(result.error!, /连续 30 分钟/)
     assert.equal(result.reviewTimeout, review ? 'reviewIdle' : undefined)
     assert.equal(steps.length, 2)
     assert.ok(steps.every((step) => step === retryingModel || step === '调用 Read'))
@@ -130,16 +130,18 @@ for (const kind of [
 test('网页咨询与私聊共用空闲计时，进展可跨越旧总时限，编程计时独立', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() })
   const reasons: string[] = []
-  const timing = { idleMinutes: 4 }
+  const timing = { idleMinutes: 34 }
   const web = executionDeadline('idleOnly', (reason) => reasons.push(reason), timing)
   const coding = executionDeadline('interactive', (reason) => reasons.push(reason), timing)
   assert.deepEqual(coding.remaining(), { idleMs: 30 * minute })
-  assert.deepEqual(web.remaining(), { idleMs: 4 * minute })
-  t.mock.timers.tick(3 * minute)
+  assert.deepEqual(web.remaining(), { idleMs: 34 * minute })
+  t.mock.timers.tick(33 * minute)
   assert.equal(web.remaining()?.idleMs, minute)
+  assert.deepEqual(reasons, ['idle'])
+  reasons.length = 0
   web.progress()
-  assert.equal(web.remaining()?.idleMs, 4 * minute)
-  t.mock.timers.tick(4 * minute - 1)
+  assert.equal(web.remaining()?.idleMs, 34 * minute)
+  t.mock.timers.tick(34 * minute - 1)
   assert.deepEqual(reasons, [])
   t.mock.timers.tick(1)
   assert.deepEqual(reasons, ['idle'])

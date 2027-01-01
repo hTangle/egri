@@ -1,16 +1,14 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
-import { execFile } from 'node:child_process'
+import { runTool as run } from '../tool-progress.ts'
 import { createHash } from 'node:crypto'
-import { promisify } from 'node:util'
 import { z } from 'zod'
 import type { SharedRepository, RepositoryBranch } from '../../shared.ts'
 import { ensure, Problem } from '../hub.ts'
 import { gitRead, gitRoot } from '../runtime/repository.ts'
 import { credential } from '../runtime/steps.ts'
 
-const run = promisify(execFile)
 const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
 const alias = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/
 export const remoteSpec = z.strictObject({
@@ -45,7 +43,6 @@ async function git(directory: string, args: string[], signal?: AbortSignal, obje
       {
         cwd: directory,
         signal,
-        timeout: 25000,
         maxBuffer: 8 * 1024 * 1024,
         env: {
           PATH,
@@ -158,7 +155,7 @@ async function fetchLegacy(directory: string, remote: Remote, branch: string, si
       [
         ...options,
         'fetch',
-        '--quiet',
+        '--progress',
         '--no-tags',
         '--no-prune',
         '--no-recurse-submodules',
@@ -197,7 +194,7 @@ export async function snapshot(repo: SharedRepository, signal?: AbortSignal) {
         directory,
         [
           'fetch',
-          '--quiet',
+          '--progress',
           '--no-tags',
           '--no-prune',
           '--no-prune-tags',

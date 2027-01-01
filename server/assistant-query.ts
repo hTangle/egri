@@ -1,3 +1,4 @@
+import { watchTool } from './tool-progress.ts'
 import type { AssistantLimits } from '../shared.ts'
 import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
@@ -114,10 +115,7 @@ export function runQuery(
         }
     }
     const cancel = () => stop('cancel')
-    const timer = setTimeout(
-      () => stop('timeout'),
-      environment ? 42000 : bin === '/usr/bin/ssh' ? 35000 : (limits?.bashSeconds ?? 18) * 1000,
-    )
+    watchTool(child, () => stop('timeout'), limits?.bashSeconds)
     signal.addEventListener('abort', cancel, { once: true })
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
       if (!stopped) stdout += chunk
@@ -129,7 +127,6 @@ export function runQuery(
     })
     child.on('error', reject)
     child.once('close', (code) => {
-      clearTimeout(timer)
       signal.removeEventListener('abort', cancel)
       if (signal.aborted) return reject(signal.reason)
       if (gitOutput)

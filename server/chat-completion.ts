@@ -2,7 +2,7 @@ import { permits, type Security } from './assistant-security.ts'
 import { safeContent } from './assistant-content.ts'
 import { timeoutDefaults } from '../timeouts.ts'
 import { turnActions } from './assistant-actions.ts'
-import { idleCompletion, type ToolCall } from './idle-completion.ts'
+import { idleCompletion } from './idle-completion.ts'
 import type { Model } from './hub.ts'
 import type { Result, VisionImage, AssistantAction } from '../shared.ts'
 import { imageUrl } from './vision.ts'
@@ -18,8 +18,8 @@ export async function chatCompletion(
   signal: AbortSignal,
   images?: VisionImage[],
   schedule?: ScheduleTool,
-  idleOnly = false,
-  timeouts: Pick<typeof timeoutDefaults, 'requestSeconds' | 'teamIdleMinutes'> = timeoutDefaults,
+  background = false,
+  timeouts: Pick<typeof timeoutDefaults, 'teamIdleMinutes'> = timeoutDefaults,
   names?: AssistantAction[],
   security?: Security,
 ): Promise<Result> {
@@ -53,46 +53,15 @@ export async function chatCompletion(
     ),
   ]
   const turn = turnActions(names)
-  const schemas = [...(schedule && !idleOnly ? [toolSchema] : []), ...turn.tools.map((t) => t.schema)]
+  const schemas = [...(schedule && !background ? [toolSchema] : []), ...turn.tools.map((t) => t.schema)]
   const tools = schemas.length
     ? schemas.map(({ name, description, inputSchema }) => ({
         type: 'function',
         function: { name, description, parameters: inputSchema },
       }))
     : undefined
-  const deadline = idleOnly
-    ? signal
-    : AbortSignal.any([signal, AbortSignal.timeout(timeouts.requestSeconds * 1000)])
-  async function complete() {
-    if (idleOnly)
-      return idleCompletion(model, name || model.name, messages, signal, timeouts.teamIdleMinutes, tools)
-    const response = await fetch(model.url.replace(/\/$/, '') + '/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + model.token },
-      signal: deadline,
-      body: JSON.stringify({ model: name || model.name, messages, tools }),
-    })
-    if (!response.ok) throw new Error()
-    const data = (await response.json()) as {
-      choices: [{ message: { content: string | null; tool_calls?: ToolCall[] } }]
-      usage?: {
-        prompt_tokens: number
-        completion_tokens: number
-        prompt_tokens_details?: { cached_tokens?: number }
-      }
-    }
-    const message = data.choices[0].message
-    const u = data.usage
-    return {
-      answer: message.content ?? undefined,
-      toolCalls: message.tool_calls,
-      usage: u && {
-        input: u.prompt_tokens,
-        output: u.completion_tokens,
-        cacheRead: u.prompt_tokens_details?.cached_tokens,
-      },
-    }
-  }
+  const complete = () =>
+    idleCompletion(model, name || model.name, messages, signal, timeouts.teamIdleMinutes, tools)
   const totals = { input: 0, output: 0, cacheRead: 0 }
   let measured = true
   let cached = true
@@ -116,7 +85,7 @@ export async function chatCompletion(
     const scheduling = toolCalls.some((c) => c.function?.name === toolSchema.name)
     if (
       scheduling &&
-      (!schedule || idleOnly || toolCalls.some((c) => c.function?.name !== toolSchema.name))
+      (!schedule || background || toolCalls.some((c) => c.function?.name !== toolSchema.name))
     )
       throw Error('未授权的工具组合')
     const calls = toolCalls.map((call) => {
@@ -139,7 +108,7 @@ export async function chatCompletion(
     }
     messages.push({ role: 'assistant', content: content ?? null, tool_calls: toolCalls })
     for (const { call, input, tool } of calls) {
-      deadline.throwIfAborted()
+      signal.throwIfAborted()
       if (security && !security.valid()) {
         security.log(call.function.name, 'revoked')
         throw Error('授权已变化')

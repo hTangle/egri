@@ -37,7 +37,7 @@ try {
         ...store.accounts.get('admin')!,
         timeouts: { ...store.timeouts, codingIdleMinutes: 1 },
       })
-    if (long) assert.equal(store.timeouts.codingIdleMinutes, 1)
+    if (long) assert.equal(store.timeouts.codingIdleMinutes, 30)
     const runtime = new Runtime(store, {
       roots: [directory],
       files: { [agent]: gateway.cli },
@@ -138,7 +138,7 @@ try {
         await delay(Math.max(0, 61500 - (Date.now() - start)))
         assert.equal(runtime.activeCounts().background, 1)
         assert.ok(await item.isVisible())
-        console.log('PASS', agent, 'survived idle deadline')
+        console.log('PASS', agent, 'survived legacy one-minute limit')
       }
       while (details().session.thinking) {
         deadline.throwIfAborted()

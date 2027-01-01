@@ -1,4 +1,4 @@
-import { timeoutDefaults, validTimeouts, type TimeoutSettings } from '../timeouts.ts'
+import { minimumIdleMinutes, timeoutDefaults, validTimeouts, type TimeoutSettings } from '../timeouts.ts'
 import { providerStorage } from './provider-storage.ts'
 import type { Work } from './work.ts'
 import { Ledger } from './ledger.ts'
@@ -247,7 +247,14 @@ class Sessions extends Records<Conversation> {
 
 export class Store {
   get timeouts(): TimeoutSettings {
-    const settings = this.accounts.get('admin')?.timeouts
+    // Old snapshots also stored a fixed short-request deadline. Preserve all other settings.
+    const { requestSeconds: _retired, ...settings } = (this.accounts.get('admin')?.timeouts ??
+      {}) as Partial<TimeoutSettings> & { requestSeconds?: number }
+    for (const key of ['codingIdleMinutes', 'teamIdleMinutes', 'workerMaxMinutes'] as const) {
+      const n = settings[key]
+      if (n !== undefined && Number.isInteger(n) && n > 0 && n < minimumIdleMinutes)
+        settings[key] = minimumIdleMinutes
+    }
     return validTimeouts(settings) ? settings : { ...timeoutDefaults }
   }
   readonly taskListeners = new Set<() => void>()
@@ -322,6 +329,20 @@ export class Store {
     this.notebook = new GroupNotebook(this.db)
     this.memory = new PrivateMemory(this.db)
     this.bots = new Records(this.db, 'bots')
+    // Upgrade only the old time fields. Keep all history, scope and permission settings intact.
+    for (const bot of this.bots.all()) {
+      const limits = bot.assistantLimits
+      if (!limits) continue
+      if (
+        limits.bashSeconds >= minimumIdleMinutes * 60 &&
+        (limits.idleMinutes ?? minimumIdleMinutes) >= minimumIdleMinutes
+      )
+        continue
+      limits.bashSeconds = Math.max(minimumIdleMinutes * 60, limits.bashSeconds)
+      if (limits.idleMinutes !== undefined)
+        limits.idleMinutes = Math.max(minimumIdleMinutes, limits.idleMinutes)
+      this.bots.put(bot)
+    }
     const admin = this.accounts.get('admin') ?? {
       id: 'admin',
       role: 'admin',

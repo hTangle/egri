@@ -1,6 +1,6 @@
 import { securityContext } from '../assistant-security.ts'
 import { z } from 'zod'
-import type { SharedRepository, Source } from '../../shared.ts'
+import { assistantLimits, type SharedRepository, type Source } from '../../shared.ts'
 import { ensure, type Hub } from '../hub.ts'
 import { privacyDecision, privacyInstruction, privateOutput, privateReply } from '../bot-privacy.ts'
 import { groupRule } from '../group-assistant.ts'
@@ -411,6 +411,8 @@ export class CodeSharing {
               agent: 'claude',
               group: e.group,
               security: securityContext(this.hub.store.db, 'repository', e.sender, e.chat, valid),
+              idleOnly: true,
+              timing: assistantLimits(bot),
               timeouts: this.hub.store.timeouts,
               botModel: bot.model,
               system: system + '\n' + skillProtocol,

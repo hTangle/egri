@@ -15,7 +15,7 @@ import { AssistantToolPanel } from './AssistantTools.tsx'
 import './assistant-capabilities.css'
 
 const fields = [
-  ['bashSeconds', 'Bash 超时', '秒', '每条本机只读命令'],
+  ['bashSeconds', 'Bash 无进展', '秒', '每条本机只读命令'],
   ['toolChars', '工具输出长度', '字符', '单次 Bash 或 Environment 查询'],
   ['historyMessages', '上下文消息数', '条', '按消息计，含本次提问'],
   ['historyChars', '历史上下文长度', '字符', '填 0 不带旧消息'],
@@ -110,15 +110,13 @@ export function AssistantCapabilities({ bot, change }: { bot: Bot; change: (next
         )}
         {limits.bashSeconds >= limits.idleMinutes * 60 && (
           <small className="group-notice">
-            {tr('等待 Bash 返回时也会计时。无进展时限不长于 Bash 超时，咨询可能先结束。')}
+            {tr('命令产生新输出时会同时重置两项计时。持续无输出时，较短的时限先生效。')}
           </small>
         )}
         <details className="capability-policy">
           <summary>{tr('这些设置会影响什么？')}</summary>
           <ul>
-            <li>
-              {tr('单条 Bash 超时后会结束该命令。查大型仓库时可以调长，助手仍能在本轮继续其他查询。')}
-            </li>
+            <li>{tr('只计算连续无进展的时间。命令持续产生新输出时可以一直执行。')}</li>
             <li>
               {tr(
                 'Bash 和环境查询支持按页或关键词查看。超出回传长度时优先保留首尾和相关页。助手可在同一次查询中指定页码、每页长度、关键词和历史线索。',

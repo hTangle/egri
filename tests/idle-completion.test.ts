@@ -6,7 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { chatCompletion } from '../server/chat-completion.ts'
 
 const minute = 60000
-async function fixture(t: TestContext, teamIdleMinutes = 30) {
+async function fixture(t: TestContext, teamIdleMinutes = 30, background = true) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
   const server = createServer()
   const cancel = new AbortController()
@@ -28,8 +28,8 @@ async function fixture(t: TestContext, teamIdleMinutes = 30) {
     cancel.signal,
     undefined,
     undefined,
-    true,
-    { requestSeconds: 10, teamIdleMinutes },
+    background,
+    { teamIdleMinutes },
   )
   const [req, res] = await request
   req.resume()
@@ -39,21 +39,22 @@ async function fixture(t: TestContext, teamIdleMinutes = 30) {
 }
 const frame = (delta: object) => 'data: ' + JSON.stringify({ choices: [{ delta }] }) + '\r\n\r\n'
 
-test('定时或群聊兼容模型按正文与思考续时，完整结束才返回答复，保留用量', async (t) => {
-  const { res, response } = await fixture(t)
-  for (const delta of [{ reasoning_content: 'PRIVATE' }, { content: '回' }, { content: '答' }]) {
+for (const background of [true, false])
+  test('兼容模型按正文与思考续时，完整结束才返回答复，保留用量 background=' + background, async (t) => {
+    const { res, response } = await fixture(t, 30, background)
+    for (const delta of [{ reasoning_content: 'PRIVATE' }, { content: '回' }, { content: '答' }]) {
+      t.mock.timers.tick(29 * minute)
+      const text = frame(delta)
+      res.write(text.slice(0, 12))
+      res.write(text.slice(12))
+      await wait(20)
+    }
     t.mock.timers.tick(29 * minute)
-    const text = frame(delta)
-    res.write(text.slice(0, 12))
-    res.write(text.slice(12))
-    await wait(20)
-  }
-  t.mock.timers.tick(29 * minute)
-  res.write(
-    'data: {"choices":[],"usage":{"prompt_tokens":16,"completion_tokens":3,"prompt_tokens_details":{"cached_tokens":8}}}\n\ndata: [DONE]\n\n',
-  )
-  assert.deepEqual(await response, { answer: '回答', usage: { input: 16, output: 3, cacheRead: 8 } })
-})
+    res.write(
+      'data: {"choices":[],"usage":{"prompt_tokens":16,"completion_tokens":3,"prompt_tokens_details":{"cached_tokens":8}}}\n\ndata: [DONE]\n\n',
+    )
+    assert.deepEqual(await response, { answer: '回答', usage: { input: 16, output: 3, cacheRead: 8 } })
+  })
 test('兼容模型心跳、空白与计量不会续时，丢弃半截正文', { timeout: 5000 }, async (t) => {
   const { res, response } = await fixture(t)
   res.write(frame({ content: 'PRIVATE' }))
@@ -83,8 +84,8 @@ test('用户取消优先于闲置超时，立即关闭兼容模型连接', async
   await assert.rejects(response)
 })
 test('团队流式答复按独立的无进展时限停止', { timeout: 5000 }, async (t) => {
-  const { response } = await fixture(t, 3)
-  t.mock.timers.tick(3 * minute)
+  const { response } = await fixture(t, 43)
+  t.mock.timers.tick(43 * minute)
   const result = await response
   assert.equal(result.failure, 'configuredIdle')
   assert.doesNotMatch(result.error!, /30 分钟/)

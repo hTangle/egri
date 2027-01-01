@@ -1,3 +1,4 @@
+import { minimumIdleMinutes } from './timeouts.ts'
 // Display identity only. Existing client storage, tokens and wire identifiers stay stable.
 export const brand = { name: 'Egri', icon: '/egri.svg?v=3', groupCommand: '!egri' } as const
 
@@ -254,8 +255,8 @@ export const assistantBounds = {
   groupChars: { min: 1000, max: 120000 },
   groupLineChars: { min: 100, max: 12000 },
   searchMessages: { min: 0, max: 500 },
-  idleMinutes: { min: 1, max: 120 },
-  bashSeconds: { min: 1, max: 1800 },
+  idleMinutes: { min: minimumIdleMinutes, max: 120 },
+  bashSeconds: { min: minimumIdleMinutes * 60, max: 7200 },
   toolChars: { min: 1000, max: 64000 },
   historyChars: { min: 0, max: 120000 },
   historyMessages: { min: 1, max: 100 },
@@ -272,8 +273,8 @@ export const assistantDefaults: EffectiveLimits = {
   groupChars: 48000,
   groupLineChars: 4800,
   searchMessages: 200,
-  idleMinutes: 30,
-  bashSeconds: 120,
+  idleMinutes: minimumIdleMinutes,
+  bashSeconds: minimumIdleMinutes * 60,
   toolChars: 48000,
   historyChars: 48000,
   historyMessages: 40,

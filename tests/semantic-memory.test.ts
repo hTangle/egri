@@ -1014,7 +1014,7 @@ test('私聊可调整历史条数与总长度，旧记录不再有隐藏的单�
   const change = (historyChars: number, historyMessages: number) =>
     hub.saveBot(owner, {
       ...store.bots.get(bot.id)!,
-      assistantLimits: { bashSeconds: 20, toolChars: 30000, historyChars, historyMessages },
+      assistantLimits: { bashSeconds: 1800, toolChars: 30000, historyChars, historyMessages },
     })
   store.add(session.id, { role: 'user', body: '更早的记录' })
   store.add(session.id, { role: 'assistant', body: '文'.repeat(17000) })

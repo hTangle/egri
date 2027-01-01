@@ -1,3 +1,4 @@
+import { toolProgress } from './tool-progress.ts'
 import { guardedCall, type Security } from './assistant-security.ts'
 import { assistantTag, keepProcess, type Consultation } from './assistant-process.ts'
 import { ProcessLease } from './runtime/process-pool.ts'
@@ -323,7 +324,7 @@ export async function execute(
   let terminal: 'selected' | 'invalid' | 'receipt' | undefined
   let usageFinal = false
   let flushTimer: NodeJS.Timeout | undefined
-  if (onProgress || onText || meter) args.push('--include-partial-messages')
+  if (bin === 'claude' && (onProgress || onText || meter)) args.push('--include-partial-messages')
   const actions = grants ? await installActions(grants, schedule) : undefined
   if (reads) reads.check()
   if (group && !group.turn.valid()) throw Error('群技能授权已变化')
@@ -504,16 +505,18 @@ export async function execute(
           const skill =
             typeof requested === 'string' && requested.startsWith('local:') ? requested.slice(6) : ''
           const grantedSkill = group?.turn.skills.has(skill) || reads?.skills.names.has(skill)
-          const reply = await guardedCall(
-            bot === 'group' ? 'group' : 'owner',
-            security,
-            internal ? skill : grantedSkill ? 'skill' : 'unknown',
-            !internal && grantedSkill ? skill : undefined,
-            () => grants.check(),
-            async () =>
-              group && !internal
-                ? groupSkillPermission(group.turn, event.request)
-                : skillPermission(grants, actions, event.request),
+          const reply = await toolProgress.run(onProgress, () =>
+            guardedCall(
+              bot === 'group' ? 'group' : 'owner',
+              security,
+              internal ? skill : grantedSkill ? 'skill' : 'unknown',
+              !internal && grantedSkill ? skill : undefined,
+              () => grants.check(),
+              async () =>
+                group && !internal
+                  ? groupSkillPermission(group.turn, event.request)
+                  : skillPermission(grants, actions, event.request),
+            ),
           )
           // The validated selection is terminal. The hub issues the card and
           // receipt; returning a Skill result would start another model round.
@@ -568,6 +571,8 @@ export async function execute(
         if (consulting && event.type === 'result' && event.api_error_status != null)
           limited = event.api_error_status === 429
         if (event.type === 'thread.started') result.resume = event.thread_id
+        if (onProgress && event.item?.type && ['item.started', 'item.completed'].includes(event.type))
+          onProgress()
         if (event.type === 'item.started') {
           const title = (
             {

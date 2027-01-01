@@ -49,19 +49,7 @@ export const claude: Factory = (prompt, ch) => {
   let started = false
   let content = false
   const manual = prompt.manualCompact || manualCompact('claude', prompt.text)
-  let nextTurn: ReturnType<typeof setTimeout> | undefined
-  function clearGap() {
-    clearTimeout(nextTurn)
-    nextTurn = undefined
-  }
-  function awaitNextTurn() {
-    // Only bound the gap between results and the next init, never a model
-    // response or a tool approval. Never resend an unacknowledged instruction.
-    // Restored notifications can straddle /compact, even before its first status.
-    if (manual || compact.running || background.size || executing.size) return
-    nextTurn ??= setTimeout(() => ch.done('Claude 未返回后续轮次，请核对会话记录后再继续'), 15000)
-    nextTurn.unref()
-  }
+  // The turn's idle clock covers the wait for a continuation as well.
   let message = ''
   let block = -1
   let key = ''
@@ -98,7 +86,6 @@ export const claude: Factory = (prompt, ch) => {
   const compact = claudeCompaction(
     ch,
     () => {
-      clearGap()
       control({ subtype: 'interrupt' })
     },
     manual,
@@ -229,23 +216,12 @@ export const claude: Factory = (prompt, ch) => {
     },
     interrupt() {
       clearTimeout(settled)
-      clearGap()
       control({ subtype: 'interrupt' })
     },
     receive(row) {
       if (row.session_id && row.session_id !== id) return ch.done('Claude 原生会话 ID 不匹配')
       if (row.type === 'control_response' && background.response(row)) return
       if (schedule?.receive(row)) return
-      if (
-        nextTurn &&
-        ((row.type === 'system' && row.subtype === 'init') ||
-          row.type === 'assistant' ||
-          row.type === 'stream_event' ||
-          row.type === 'result' ||
-          (row.type === 'user' && row.isReplay))
-      ) {
-        clearGap()
-      }
       if (
         row.type === 'user' &&
         row.isReplay &&
@@ -275,7 +251,6 @@ export const claude: Factory = (prompt, ch) => {
         if (row.subtype === 'task_started' && !str(row.task_id)) uncertain = true
         background.receive(row)
         if (background.size) {
-          clearGap()
           clearTimeout(settled)
           if (waiting) {
             clearTimeout(waiting)
@@ -291,8 +266,7 @@ export const claude: Factory = (prompt, ch) => {
           // Claude may start its own continuation after the last notification.
           // Only allow settling when its live set is empty and no new turn started.
           clearTimeout(settled)
-          if (pending) awaitNextTurn()
-          else settled = setTimeout(finishUsage, 1800).unref()
+          if (!pending) settled = setTimeout(finishUsage, 1800).unref()
         }
         return
       }
@@ -343,7 +317,6 @@ export const claude: Factory = (prompt, ch) => {
           )
         }
         compact.status(row)
-        if (compact.running) clearGap()
       }
       if (row.type === 'system' && row.subtype === 'init') {
         if (row.session_id !== id) return ch.done('Claude 原生会话 ID 不匹配')
@@ -366,7 +339,7 @@ export const claude: Factory = (prompt, ch) => {
         // On resume a restored background task notification emits a successful
         // zero-turn result before the init for the actual user message.
         if (!content && !key && !text && row.num_turns === 0 && !row.terminal_reason) {
-          if (!background.size) return awaitNextTurn()
+          if (!background.size) return
           held = true
           ch.phase?.('background')
           return
@@ -396,7 +369,7 @@ export const claude: Factory = (prompt, ch) => {
           content = false
           message = ''
           block = -1
-          return awaitNextTurn()
+          return
         }
         if (background.size) {
           held = true
@@ -442,7 +415,6 @@ export const claude: Factory = (prompt, ch) => {
                       ? timeout
                       : undefined,
                   )
-                  clearGap()
                   reportExecution()
                 }
                 ch.phase?.('tool')

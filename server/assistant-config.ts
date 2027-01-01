@@ -123,7 +123,7 @@ function config(hub: Hub, s: Conversation, web: boolean) {
             .join('、') || '已关闭'
         : '未启用'),
     '连续无进展上限　' + limits.idleMinutes + ' 分钟（不限制咨询总时长）',
-    '本机 Bash　' + limits.bashSeconds + ' 秒 · 查询返回最多 ' + limits.toolChars + ' 字符',
+    '本机 Bash 连续无输出　' + limits.bashSeconds + ' 秒 · 查询返回最多 ' + limits.toolChars + ' 字符',
     '咨询上下文　最多 ' +
       limits.historyMessages +
       ' 条（含本条），旧消息最多 ' +

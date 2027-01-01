@@ -18,7 +18,7 @@ import { assistantDefaults, type EffectiveLimits, type Job, type Result } from '
 export type Assistant = (
   job: Job & {
     timing?: Pick<EffectiveLimits, 'idleMinutes'>
-    timeouts?: Pick<TimeoutSettings, 'codingIdleMinutes' | 'requestSeconds'>
+    timeouts?: Pick<TimeoutSettings, 'codingIdleMinutes'>
     security?: Security
     group?: boolean
     nativeSkills?: GroupSkillTurn
@@ -55,13 +55,12 @@ export const personalAssistant: Assistant = async (job, signal, progress = () =>
   const views = new ReadViewCache()
   let retained = false
   const review = job.mrReview && !job.group
-  const idleOnly = job.idleOnly && !review
   const timing = job.timing ?? assistantDefaults
   const customIdle = timing.idleMinutes !== assistantDefaults.idleMinutes
   const timeout = new AbortController()
   const active = AbortSignal.any([signal, timeout.signal])
   const deadline = executionDeadline(
-    review ? 'interactive' : idleOnly ? 'idleOnly' : 'assistant',
+    review ? 'interactive' : 'idleOnly',
     () => timeout.abort(),
     timing,
     job.timeouts,
@@ -89,7 +88,7 @@ export const personalAssistant: Assistant = async (job, signal, progress = () =>
       progress,
       assistantSession(job),
       job.group || review ? undefined : job.schedule,
-      review || idleOnly ? deadline.progress : undefined,
+      deadline.progress,
       job.group && job.nativeSkills
         ? await stageGroupSkills(dir, job.nativeSkills)
         : job.readAccess && !review && !job.group
@@ -118,15 +117,13 @@ export const personalAssistant: Assistant = async (job, signal, progress = () =>
     if (timeout.signal.aborted && !signal.aborted && (review || result.failure !== 'limited'))
       return {
         ...(result.usage ? { usage: result.usage } : {}),
-        failure: idleOnly ? (customIdle ? 'configuredIdle' : 'assistantIdle') : 'timeout',
+        failure: review ? 'timeout' : customIdle ? 'configuredIdle' : 'assistantIdle',
         ...(review ? { reviewTimeout: 'reviewIdle' as const } : {}),
-        error: idleOnly
-          ? customIdle
+        error: review
+          ? failureNotices.reviewIdle
+          : customIdle
             ? '连续 ' + timing.idleMinutes + ' 分钟没有新的模型输出或工具进展，已停止本轮，未自动重发。'
-            : failureNotices.assistantIdle
-          : review
-            ? failureNotices.reviewIdle
-            : failureNotices.timeout,
+            : failureNotices.assistantIdle,
       }
     return result
   } finally {

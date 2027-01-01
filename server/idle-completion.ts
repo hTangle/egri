@@ -48,7 +48,7 @@ async function readAnswer(response: IncomingMessage, progress: () => void): Prom
       call.function.arguments += delta.function?.arguments ?? ''
       if (call.id.length > 256 || call.function.name.length > 100 || call.function.arguments.length > 32000)
         throw Error('工具参数过长')
-      if (delta.id || delta.function?.name || delta.function?.arguments) progress()
+      if (delta.id?.trim() || delta.function?.name?.trim() || delta.function?.arguments?.trim()) progress()
     }
     if (row.usage) {
       usage = {
@@ -57,7 +57,8 @@ async function readAnswer(response: IncomingMessage, progress: () => void): Prom
         cacheRead: row.usage.prompt_tokens_details?.cached_tokens,
       }
     }
-    if (choice?.finish_reason === 'tool_calls') toolEnd = finished = true
+    if (choice?.finish_reason === 'tool_calls' || (!stream && !choice?.finish_reason && calls.length))
+      toolEnd = finished = true
     else if (choice?.finish_reason && choice.finish_reason !== 'stop') throw Error('模型答复提前结束')
     if (
       [part?.content, part?.reasoning_content, part?.reasoning].some(

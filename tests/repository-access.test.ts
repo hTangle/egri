@@ -129,6 +129,8 @@ test('群代码分析在原请求中选择话题，私聊仍用原协议，保�
   assert.equal((await save([repo])).statusCode, 200)
   hub.saveBot(owner, { ...bot, defaultGroupRule: { ...bot.defaultGroupRule!, reply: 'auto' } })
   hub.personal = async (job) => {
+    assert.equal(job.idleOnly, true)
+    assert.equal(job.timing?.idleMinutes, 30)
     jobs.push(job)
     return {
       answer: job.group ? '排查入口\n\n```ts\n' + '    lookupInvoice()\n'.repeat(120) + '```' : '私聊答复',

@@ -349,12 +349,12 @@ test('网页个人助手无论是否整理记忆都共用空闲计时，忽略�
       ...bot,
       name: memory ? '开启记忆' : '普通咨询',
       assistantLimits: {
-        bashSeconds: 18,
+        bashSeconds: 1800,
         toolChars: 24000,
         historyChars: 12000,
         historyMessages: 14,
         webSeconds: 10,
-        idleMinutes: memory ? 9 : undefined,
+        idleMinutes: memory ? 49 : undefined,
       },
     })
     const session = hub.create(admin, { bot: id })
@@ -363,14 +363,14 @@ test('网页个人助手无论是否整理记忆都共用空闲计时，忽略�
   }
   assert.deepEqual(seen, [
     [true, 30, false],
-    [true, 9, false],
+    [true, 49, false],
   ])
 })
 
 test('个人助手限制仅限工作台所有者，拒绝越界、陈旧配置与跨后端提交', async (t) => {
   const { store, hub, admin, save, app, close } = setup()
   t.after(close)
-  const assistantLimits = { bashSeconds: 12, toolChars: 30000, historyChars: 45000, historyMessages: 18 }
+  const assistantLimits = { bashSeconds: 1800, toolChars: 30000, historyChars: 45000, historyMessages: 18 }
   const { id } = (await save({ ...bot, assistantLimits })).json()
   const saved = store.bots.get(id)!
   assert.deepEqual(saved.assistantLimits, assistantLimits)
@@ -395,8 +395,8 @@ test('个人助手限制仅限工作台所有者，拒绝越界、陈旧配置�
   )
   assert.equal((await save({ ...bot, backend: 'faq', assistantLimits })).statusCode, 400)
   for (const patch of [
-    { bashSeconds: 0 },
-    { bashSeconds: 1801 },
+    { bashSeconds: 1799 },
+    { bashSeconds: 7201 },
     { groupLineChars: 12001 },
     { groupChars: 120001 },
     { searchMessages: 501 },
@@ -404,7 +404,7 @@ test('个人助手限制仅限工作台所有者，拒绝越界、陈旧配置�
     { groupChars: 999 },
     { webSeconds: 9 },
     { webSeconds: 7201 },
-    { idleMinutes: 0 },
+    { idleMinutes: 29 },
     { idleMinutes: 121 },
     { toolChars: 64001 },
     { historyChars: -1 },

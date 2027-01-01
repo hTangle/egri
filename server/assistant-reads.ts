@@ -103,7 +103,7 @@ export function assistantReads(access: ReadAccess, signal: AbortSignal, cwd: str
       schema: {
         name: 'readonly_bash',
         description:
-          '单次最多 ' +
+          '连续无输出超时 ' +
           limits.bashSeconds +
           ' 秒，最多返回 ' +
           limits.toolChars +

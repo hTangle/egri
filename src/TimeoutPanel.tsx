@@ -16,14 +16,7 @@ import './timeouts.css'
 const groups = [
   ['任务与审批', 'approvalMinutes', 'dispatchMinutes', 'codingIdleMinutes'],
   ['终端设置', 'terminalIdleMinutes', 'terminalMaxMinutes', 'disconnectSeconds', 'readGrantMinutes'],
-  [
-    '其他时限',
-    'warmMinutes',
-    'scheduleGraceMinutes',
-    'requestSeconds',
-    'teamIdleMinutes',
-    'workerMaxMinutes',
-  ],
+  ['其他时限', 'warmMinutes', 'scheduleGraceMinutes', 'teamIdleMinutes', 'workerMaxMinutes'],
 ] as const
 const fields: Record<TimeoutKey, [string, string]> = {
   approvalMinutes: ['工具审批', '超时自动拒绝。等待审批期间暂停任务的无进展计时。'],
@@ -44,12 +37,11 @@ const fields: Record<TimeoutKey, [string, string]> = {
     '定时任务补执行窗口',
     '错过计划时间后，超出窗口就跳过本次。延长窗口可能让迟到的任务执行。',
   ],
-  requestSeconds: ['普通请求总时限', '适用于非流式模型请求、共享代码问答、回复起草和评审派发选择。'],
-  teamIdleMinutes: ['团队咨询无进展', '适用于团队智能体的群聊与定时执行。个人助手使用各自的设置。'],
-  workerMaxMinutes: [
-    '独立执行端总时限',
-    '仅限制独立 worker 的普通任务。群聊与定时咨询按无进展计时，不影响本机编程会话。',
+  teamIdleMinutes: [
+    '团队与兼容模型无进展',
+    '适用于团队咨询、定时执行和兼容模型请求。个人助手使用各自的设置。',
   ],
+  workerMaxMinutes: ['独立执行端无进展', '适用于独立执行端的开发任务。咨询任务使用团队无进展时限。'],
 }
 const same = (a: TimeoutSettings, b: TimeoutSettings) => timeoutKeys.every((k) => a[k] === b[k])
 

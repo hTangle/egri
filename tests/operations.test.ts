@@ -172,6 +172,8 @@ test('排队的交接只关联消费该项的轮次，审批有来源，按需�
   const hub = new Hub(store)
   const notes: string[] = []
   hub.personal = async (j) => {
+    assert.equal(j.idleOnly, true)
+    assert.equal(j.timing?.idleMinutes, 30)
     notes.push(j.prompt)
     return { answer: JSON.stringify({ answer: 'draft', memory: { action: 'invalid', text: 'PRIVATE' } }) }
   }

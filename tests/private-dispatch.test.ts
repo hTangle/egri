@@ -559,7 +559,12 @@ test('长答复绑定原轮次，重启续聊不串结果，旧授权或篡改�
   await until(() => f.cards.length === 1)
   await f.decide(0)
   await until(() => f.texts.some((x) => x.includes('原始结尾')))
-  assert.ok(f.posts.map((p) => p.text).join('').endsWith(text))
+  assert.ok(
+    f.posts
+      .map((p) => p.text)
+      .join('')
+      .endsWith(text),
+  )
   assert.doesNotMatch(f.texts.join(''), /查看完整结果/)
   const { hub, store } = await f.restart()
   const history = hub.native!.dispatches
@@ -653,7 +658,7 @@ test('关闭派发及定时管理后拒绝旧卡，保留本机查询权限，�
       assert.equal(job.readAccess?.permissions?.bash, true)
       assert.equal(job.readAccess?.dispatch, undefined)
       assert.equal(job.schedule, undefined)
-      assert.equal(job.timing?.idleMinutes, 6)
+      assert.equal(job.timing?.idleMinutes, 36)
       assert.equal(job.idleOnly, true)
       return { answer: '只读可用' }
     },
@@ -664,11 +669,11 @@ test('关闭派发及定时管理后拒绝旧卡，保留本机查询权限，�
   f.hub.saveBot(f.store.accounts.get('admin')!, {
     ...bot,
     assistantLimits: {
-      idleMinutes: 6,
+      idleMinutes: 36,
       webSeconds: 500,
       historyMessages: 10,
       historyChars: 1234,
-      bashSeconds: 30,
+      bashSeconds: 1800,
       toolChars: 2000,
     },
     assistantTools: { bash: true, skills: true, environment: true, dispatch: false, schedules: false },

@@ -237,6 +237,8 @@ test('管理员直发未登记 MR 先选 Agent 再按版本审批。不能改路
   const f = await privateFixture(
     async (job) => {
       selections++
+      assert.equal(job.idleOnly, true)
+      assert.equal(job.timing?.idleMinutes, 30)
       assert.ok(job.readAccess?.dispatchOnly)
       assert.deepEqual(job.readAccess.roots, [])
       assert.equal(job.schedule, undefined)

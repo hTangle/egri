@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import type { Member } from '../shared.ts'
+import { assistantLimits, type Member } from '../shared.ts'
 import { displayText } from './reply-envelope.ts'
 import { privateOutput } from './bot-privacy.ts'
 import { hideLocalPaths } from './assistant-paths.ts'
@@ -315,6 +315,8 @@ export function registerWorkApi(
                   botModel: bot.model,
                   system,
                   prompt: note,
+                  idleOnly: true,
+                  timing: assistantLimits(bot),
                   timeouts: store.timeouts,
                 },
                 signal,

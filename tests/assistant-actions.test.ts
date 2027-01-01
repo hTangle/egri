@@ -1,3 +1,4 @@
+import { jsonModel } from './json-model.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { once } from 'node:events'
@@ -98,7 +99,7 @@ test('流式回复工具按序合并分片，只有工具续答增加请求并�
 
 test('兼容模型的辅助工具参数损坏，仍保留独立正文，且不发起额外请求', async (t) => {
   let requests = 0
-  t.mock.method(globalThis, 'fetch', async () => {
+  const model = await jsonModel(t, async () => {
     requests++
     return Response.json({
       choices: [
@@ -114,7 +115,7 @@ test('兼容模型的辅助工具参数损坏，仍保留独立正文，且不�
     })
   })
   const result = await chatCompletion(
-    { url: 'http://127.0.0.1', name: 'fixture', token: 'fixture' },
+    model,
     undefined,
     'test',
     [],

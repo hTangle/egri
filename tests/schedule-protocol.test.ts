@@ -1,3 +1,4 @@
+import { jsonModel } from './json-model.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, realpathSync } from 'node:fs'
@@ -75,8 +76,7 @@ test('Codex 和 OpenCode 的 stdio 桥只开放定时工具，关闭后移除套
 test('兼容模型使用原生 function 调用并合计用量，不提供工具时不允许调用', async (t) => {
   const { tool, calls } = fake()
   const bodies: { tools?: { function: { name: string } }[]; messages: unknown[] }[] = []
-  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
-    const body = JSON.parse(String(init.body))
+  const model = await jsonModel(t, async (body) => {
     bodies.push(body)
     const message =
       body.messages.length === 2
@@ -98,7 +98,7 @@ test('兼容模型使用原生 function 调用并合计用量，不提供工具�
   })
   const ask = (schedule?: ScheduleTool) =>
     chatCompletion(
-      { url: 'http://127.0.0.1', name: 'test', token: 'test' },
+      model,
       undefined,
       'test',
       [{ role: 'user', content: '查看任务' }],
@@ -123,7 +123,7 @@ test('定时参数损坏不执行半批操作，保留独立正文、用量，�
     '{"answer":"周五有维护窗口。","memory":{"text":"PRIVATE"}}',
   ]
   const bad = ['{"action":', '{"action":"list","action":"cancel"}', '{"action":"invalid"}']
-  t.mock.method(globalThis, 'fetch', async () => {
+  const model = await jsonModel(t, async () => {
     const i = count++
     const tool_calls = ['{"action":"list"}', bad[i]].map((args, index) => ({
       id: String(index),
@@ -136,7 +136,7 @@ test('定时参数损坏不执行半批操作，保留独立正文、用量，�
   })
   for (const [i, text] of content.entries()) {
     const resp = await chatCompletion(
-      { url: 'http://127.0.0.1', name: 'test', token: 'test' },
+      model,
       undefined,
       'test',
       [{ role: 'user', content: text }],

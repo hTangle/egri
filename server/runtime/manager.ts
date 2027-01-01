@@ -1,3 +1,4 @@
+import { toolProgress } from '../tool-progress.ts'
 import { Development, type DevelopmentHooks, type Decision } from './development.ts'
 import { gatewayProvider } from '../integration-plugins.ts'
 import { randomUUID } from 'node:crypto'
@@ -2295,7 +2296,11 @@ export class Runtime {
           withUploads(documents, (suffix) => executor(path, { ...p, text: p.text + suffix }, out, signal))
       : executor
     const task = this.perform(
-      runWithFiles,
+      (...args) =>
+        toolProgress.run(
+          () => run.output.activity?.(),
+          () => runWithFiles(...args),
+        ),
       s,
       file,
       development?.prompt() ?? prompt,

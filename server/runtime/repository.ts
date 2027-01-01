@@ -1,5 +1,4 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { runTool as run } from '../tool-progress.ts'
 import { constants, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -12,7 +11,6 @@ import {
   type RepoStatus,
 } from '../../shared.ts'
 
-const run = promisify(execFile)
 const maxText = 512 * 1024
 const hidden =
   /^(?:\.|node_modules$|vendor$|dist$|build$|coverage$|target$|__pycache__$|secrets?(?:[._-]|$)|credentials?(?:[._-]|$)|id_(?:rsa|ed25519)|private[-_]?key|auth\.json$)/i
@@ -57,7 +55,6 @@ export async function gitRead(directory: string, args: string[], limit = 4 * 102
       ],
       {
         cwd: directory,
-        timeout: 10000,
         maxBuffer: limit,
         encoding: 'buffer',
         env: {

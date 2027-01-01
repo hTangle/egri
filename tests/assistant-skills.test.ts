@@ -155,7 +155,7 @@ test('技能脚本会读取原目录，拒绝写入，定时任务仅通过已�
   }
 })
 
-test('配置的查询长度贯穿工具与 CLI 回包，命令超时只终止本次查询', async (t) => {
+test('配置的查询长度贯穿工具与 CLI 回包，旧的短时限不会终止查询', async (t) => {
   if (
     process.platform !== 'darwin' &&
     !['/usr/bin/bwrap', '/usr/local/bin/bwrap', join(homedir(), '.local/bin/bwrap')].some(existsSync)
@@ -198,7 +198,7 @@ test('配置的查询长度贯穿工具与 CLI 回包，命令超时只终止本
     await run(1000, JSON.stringify({ command: 'cat big', view: { match: 'unused' } })),
     /查询结果过长/,
   )
-  assert.match(await run(30000, 'sleep 4'), /超时/)
+  assert.match(await run(30000, 'sleep 1.2; echo done'), /done/)
   assert.match(await run(30000, 'cat data'), /END$/)
 })
 

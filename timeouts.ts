@@ -1,17 +1,17 @@
 // Workbench-wide operator settings. Existing operations retain their original grants.
+export const minimumIdleMinutes = 30
 export const timeoutDefaults = {
   approvalMinutes: 2,
   dispatchMinutes: 2,
-  codingIdleMinutes: 30,
+  codingIdleMinutes: minimumIdleMinutes,
   terminalIdleMinutes: 15,
   terminalMaxMinutes: 120,
   readGrantMinutes: 5,
   disconnectSeconds: 95,
   warmMinutes: 10,
   scheduleGraceMinutes: 30,
-  requestSeconds: 120,
-  teamIdleMinutes: 30,
-  workerMaxMinutes: 30,
+  teamIdleMinutes: minimumIdleMinutes,
+  workerMaxMinutes: minimumIdleMinutes,
 }
 export type TimeoutSettings = typeof timeoutDefaults
 export type TimeoutKey = keyof TimeoutSettings
@@ -19,7 +19,7 @@ export const timeoutKeys = Object.keys(timeoutDefaults) as TimeoutKey[]
 export const timeoutBounds: Record<TimeoutKey, [number, number]> = {
   approvalMinutes: [1, 1440],
   dispatchMinutes: [1, 1440],
-  codingIdleMinutes: [1, 1440],
+  codingIdleMinutes: [minimumIdleMinutes, 1440],
   terminalIdleMinutes: [1, 1440],
   terminalMaxMinutes: [0, 1440],
   readGrantMinutes: [1, 1440],
@@ -27,9 +27,8 @@ export const timeoutBounds: Record<TimeoutKey, [number, number]> = {
   disconnectSeconds: [65, 600],
   warmMinutes: [0, 60],
   scheduleGraceMinutes: [1, 1440],
-  requestSeconds: [10, 1800],
-  teamIdleMinutes: [1, 1440],
-  workerMaxMinutes: [1, 1440],
+  teamIdleMinutes: [minimumIdleMinutes, 1440],
+  workerMaxMinutes: [minimumIdleMinutes, 1440],
 }
 export function validTimeouts(input: unknown): input is TimeoutSettings {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return false

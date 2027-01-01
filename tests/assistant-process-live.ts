@@ -209,12 +209,12 @@ try {
               console.log('Task center active and idle clock suspended')
             }
             if (long && ms > 61000 && !survived) {
-              assert.equal(store.timeouts.codingIdleMinutes, 1)
+              assert.equal(store.timeouts.codingIdleMinutes, 30)
               assert.ok(
                 await page.locator('.task-row').filter({ hasText: '后台运行中 1 项' }).first().isVisible(),
               )
               survived = true
-              console.log('Task visible beyond the configured 60s inactivity threshold', ms)
+              console.log('Task visible beyond the legacy 60s inactivity threshold', ms)
             }
           }
           if (active.background && !seen) {

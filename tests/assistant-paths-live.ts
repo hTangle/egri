@@ -45,13 +45,13 @@ try {
   const limits = expanded
     ? {
         searchMessages: 0,
-        bashSeconds: 1,
+        bashSeconds: 1800,
         toolChars: 32000,
         historyChars: 30000,
         historyMessages: 21,
         groupChars: 12000,
         groupLineChars: 1200,
-        idleMinutes: 2,
+        idleMinutes: 30,
       }
     : undefined
   const sample =
@@ -66,7 +66,7 @@ try {
   hub.personal = async (job, signal, progress) => {
     assert.equal(job.botModel, model)
     assert.equal(job.idleOnly, true)
-    assert.equal(job.timing?.idleMinutes, expanded ? 2 : 30)
+    assert.equal(job.timing?.idleMinutes, 30)
     assert.ok(!Object.hasOwn(job.timing!, 'webSeconds'))
     if (denied) {
       assert.equal(job.readAccess, undefined)
@@ -93,8 +93,8 @@ try {
         return response.updatedInput.args
       }
       assert.ok((await read('cat src/status.ts')) === sample)
-      assert.match((await read('sleep 4')) ?? '', /超时/)
-      console.log('verified 1s timeout and untruncated tool output', sample.length)
+      assert.match((await read('sleep 2; echo done')) ?? '', /done/)
+      console.log('verified idle floor and untruncated tool output', sample.length)
     }
     assert.ok(!job.system?.includes(dir))
     return personalAssistant(job, AbortSignal.any([limit, signal]), progress)
@@ -105,7 +105,7 @@ try {
     backend: 'personal',
     enabled: true,
     assistantLimits: slowWeb
-      ? { bashSeconds: 145, toolChars: 24000, historyChars: 12000, historyMessages: 14, webSeconds: 120 }
+      ? { bashSeconds: 1800, toolChars: 24000, historyChars: 12000, historyMessages: 14, webSeconds: 120 }
       : limits,
     assistantTools: expanded || slowWeb ? tools : undefined,
     model,

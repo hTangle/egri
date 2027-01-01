@@ -72,21 +72,15 @@ async function run(job: Job) {
   const timer = setInterval(() => void pulse(), 1500)
   const cwd = bot ? mkdtempSync(joinTmp()) : dirs[projects.findIndex((p) => p.name === job.project)]
   const idle = new AbortController()
-  const kind = bot && job.idleOnly ? 'teamIdleMinutes' : 'workerMaxMinutes'
+  const kind = bot ? 'teamIdleMinutes' : 'workerMaxMinutes'
   const [min, max] = timeoutBounds[kind]
   const minutes = job.workerMinutes ?? timeoutDefaults[kind]
   const duration =
     Number.isInteger(minutes) && minutes >= min && minutes <= max ? minutes : timeoutDefaults[kind]
-  const deadline =
-    kind === 'teamIdleMinutes'
-      ? executionDeadline('idleOnly', () => idle.abort(), { idleMinutes: duration })
-      : undefined
+  const deadline = executionDeadline('idleOnly', () => idle.abort(), { idleMinutes: duration })
   try {
     if (!cwd) throw new Error('项目不存在')
-    const signal = AbortSignal.any([
-      controller.signal,
-      deadline ? idle.signal : AbortSignal.timeout(duration * 60000),
-    ])
+    const signal = AbortSignal.any([controller.signal, idle.signal])
     const response = await execute(
       job,
       bot,
@@ -95,7 +89,7 @@ async function run(job: Job) {
       (step) => void pulse(step),
       undefined,
       undefined,
-      deadline?.progress,
+      deadline.progress,
     )
     const failure = duration === timeoutDefaults.teamIdleMinutes ? 'assistantIdle' : 'configuredIdle'
     const result = idle.signal.aborted
@@ -103,7 +97,7 @@ async function run(job: Job) {
       : response
     if (!controller.signal.aborted) await call('finish', { ...address, result })
   } finally {
-    deadline?.stop()
+    deadline.stop()
     clearInterval(timer)
     if (bot) rmSync(cwd, { recursive: true, force: true })
   }

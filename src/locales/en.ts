@@ -1146,7 +1146,7 @@ export const english: Readonly<Record<string, string>> = {
   '只有勾选的群可使用。': 'Only selected groups can use this.',
   '群内答复全群可见，发布不会向群发消息。':
     'Everyone in the group sees replies. Publishing sends no messages.',
-  'Bash 超时': 'Bash timeout',
+  'Bash 无进展': 'Bash inactivity',
   每条本机只读命令: 'Per local read-only command',
   工具输出长度: 'Tool output limit',
   字符: 'characters',
@@ -1176,11 +1176,11 @@ export const english: Readonly<Record<string, string>> = {
   '上下文按需选取，不会每轮发满。仅当前问题、精简至 5 条及以下或历史长度为 0 时不检索。':
     'The assistant selects relevant context as needed. No search when only the current question is included, the message limit is five or fewer, or history length is zero.',
   '当前仅发送本轮问题，不附加历史对话。': 'Only the current question is sent.',
-  '等待 Bash 返回时也会计时。无进展时限不长于 Bash 超时，咨询可能先结束。':
-    'Waiting for Bash counts as idle time. If the idle timeout is shorter than or equal to the Bash timeout, the chat may stop first.',
+  '命令产生新输出时会同时重置两项计时。持续无输出时，较短的时限先生效。':
+    'New command output resets both timers. If the command stays silent, the shorter limit applies.',
   '这些设置会影响什么？': 'What do these settings affect?',
-  '单条 Bash 超时后会结束该命令。查大型仓库时可以调长，助手仍能在本轮继续其他查询。':
-    'The Bash timeout stops one command. Increase it for large repositories. The assistant can continue with other queries this turn.',
+  '只计算连续无进展的时间。命令持续产生新输出时可以一直执行。':
+    'Only consecutive inactivity counts. A command with ongoing output can keep running.',
   'Bash 和环境查询支持按页或关键词查看。超出回传长度时优先保留首尾和相关页。助手可在同一次查询中指定页码、每页长度、关键词和历史线索。':
     'Bash and environment queries support pages and keywords. Long output prioritizes the start, end and relevant pages. The assistant can specify page, length, keywords and history hints together.',
   '私聊按最近对话和关键词相关性选取历史片段，优先保留近期更正。消息数包含当前问题，历史长度不含当前问题。历史不连续，长期记忆单独管理。':
@@ -2515,15 +2515,12 @@ export const english: Readonly<Record<string, string>> = {
   定时任务补执行窗口: 'Schedule catch-up window',
   '错过计划时间后，超出窗口就跳过本次。延长窗口可能让迟到的任务执行。':
     'Skip missed runs outside this window. Increasing it can start late tasks.',
-  普通请求总时限: 'Standard request timeout',
-  '适用于非流式模型请求、共享代码问答、回复起草和评审派发选择。':
-    'Applies to non-streaming calls, shared code Q&A, draft replies and review routing.',
-  团队咨询无进展: 'Team chat idle limit',
-  '适用于团队智能体的群聊与定时执行。个人助手使用各自的设置。':
-    'Applies to team groups and schedules. Personal assistants have separate limits.',
-  独立执行端总时限: 'Worker timeout',
-  '仅限制独立 worker 的普通任务。群聊与定时咨询按无进展计时，不影响本机编程会话。':
-    'Standard tasks on separate workers only. Groups and schedules use idle limits. Local coding sessions are unaffected.',
+  团队与兼容模型无进展: 'Team and compatible model inactivity',
+  '适用于团队咨询、定时执行和兼容模型请求。个人助手使用各自的设置。':
+    'Includes team chats, schedules and compatible model requests. Personal assistants use their own settings.',
+  独立执行端无进展: 'Worker inactivity',
+  '适用于独立执行端的开发任务。咨询任务使用团队无进展时限。':
+    'Applies to development tasks on standalone workers. Consultation tasks use the team inactivity limit.',
   已保存到工作台: 'Saved to workspace',
   '未保存，请核对设置后重试': 'Save failed. Check settings and retry.',
   恢复全部默认值: 'Restore all defaults',

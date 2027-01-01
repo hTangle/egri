@@ -1,13 +1,11 @@
 import { gatewayProvider } from '../integration-plugins.ts'
-import { execFile } from 'node:child_process'
+import { runTool as run } from '../tool-progress.ts'
 import { mkdir, readFile, writeFile, copyFile, lstat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { promisify } from 'node:util'
 import { z } from 'zod'
 import { deviceModelId, gatewayURL } from '../model-id.ts'
 
-const run = promisify(execFile)
 const rule = z.strictObject({
   action: z.string().min(1),
   resource: z.string(),
@@ -181,7 +179,6 @@ export async function privateOpenCodeEnv(
       cwd,
       env,
       signal,
-      timeout: 12000,
       maxBuffer: 4 * 1024 * 1024,
     },
   )
@@ -192,7 +189,6 @@ export async function privateOpenCodeEnv(
       cwd,
       env: next,
       signal,
-      timeout: 12000,
       maxBuffer: 4 * 1024 * 1024,
     })
     const configs = JSON.parse(raw.stdout)

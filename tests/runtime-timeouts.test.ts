@@ -204,7 +204,7 @@ test('审批比无进展时限长也可等待，多项审批全部结束才恢�
   const owner = store.accounts.get('admin')!
   store.accounts.put({
     ...owner,
-    timeouts: { ...store.timeouts, approvalMinutes: 4, codingIdleMinutes: 1 },
+    timeouts: { ...store.timeouts, approvalMinutes: 41, codingIdleMinutes: 31 },
   })
   await send()
   const { out, signal } = runs[0]
@@ -212,19 +212,19 @@ test('审批比无进展时限长也可等待，多项审批全部结束才恢�
   out.ask('first', 'Bash', {}, (ok) => decisions.push(ok))
   advance(45000)
   out.ask('second', 'Edit', {}, (ok) => decisions.push(ok))
-  assert.match(detail().approvals[0].hint!, /4 分钟/)
+  assert.match(detail().approvals[0].hint!, /41 分钟/)
   store.accounts.put(owner)
-  advance(4 * minute - 45000)
+  advance(41 * minute - 45000)
   assert.deepEqual(decisions, [false])
   assert.equal(detail().deadline, undefined)
   assert.equal(signal.aborted, false)
   advance(45000)
   assert.deepEqual(decisions, [false, false])
-  assert.deepEqual(detail().deadline, { idleMs: minute })
-  advance(minute)
+  assert.deepEqual(detail().deadline, { idleMs: 31 * minute })
+  advance(31 * minute)
   await tick()
   assert.ok(signal.aborted)
-  assert.match(detail().messages.at(-1)!.text, /连续 1 分钟/)
+  assert.match(detail().messages.at(-1)!.text, /连续 31 分钟/)
 })
 
 test('任务中心提前一次提示无进展，真实进展清除提示，审批不触发，过期留下中断证据', async (t) => {

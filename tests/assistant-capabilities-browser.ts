@@ -107,7 +107,7 @@ try {
   await dialog.getByText(/编程和评审不限总时长，连续 30 分钟/).waitFor()
   await dialog.getByText('查看固定限制与隐私保护', { exact: true }).click()
   assert.equal(await page.evaluate(() => performance.timeOrigin), start)
-  assert.equal(await field('Bash 超时').inputValue(), '120')
+  assert.equal(await field('Bash 无进展').inputValue(), '1800')
   for (const [key, value] of [
     ['历史检索范围', '200'],
     ['上下文消息数', '40'],
@@ -119,9 +119,9 @@ try {
   await field('历史检索范围').fill('501')
   assert.ok(await btn('保存智能体').isDisabled())
   await field('历史检索范围').fill('125')
-  await field('Bash 超时').fill('0')
+  await field('Bash 无进展').fill('1799')
   assert.equal(await btn('保存智能体').isDisabled(), true)
-  await field('Bash 超时').fill('64')
+  await field('Bash 无进展').fill('2400')
   assert.equal(await field('网页咨询超时').count(), 0)
   assert.equal(await field('连续无进展超时').inputValue(), '30')
   await dialog.getByText(/咨询不设总时限/).waitFor()
@@ -157,7 +157,7 @@ try {
     groupChars: 5500,
     groupLineChars: 500,
     idleMinutes: 45,
-    bashSeconds: 64,
+    bashSeconds: 2400,
     toolChars: 33000,
     historyMessages: 24,
     historyChars: 42000,

@@ -1,7 +1,6 @@
-import { execFile } from 'node:child_process'
+import { runTool as run } from '../tool-progress.ts'
 import { copyFile, lstat, mkdir, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { localQuery } from '../assistant-query.ts'
 import { reviewPlugin } from '../integration-plugins.ts'
 import type { ReviewPin } from '../code/merge-request.ts'
@@ -25,7 +24,6 @@ export async function fetchReview(view: string, pin: ReviewPin, signal: AbortSig
     ![pin.base, pin.head].every((v) => /^[0-9a-f]{40}$/.test(v))
   )
     throw Error('invalid pin')
-  const run = promisify(execFile)
   const args = [
     '-c',
     'core.hooksPath=/dev/null',
@@ -37,14 +35,14 @@ export async function fetchReview(view: string, pin: ReviewPin, signal: AbortSig
     'protocol.ssh.allow=always',
   ]
   await mkdir(view)
-  const options = { cwd: view, env, signal, timeout: 120000, maxBuffer: 1024 * 1024 }
+  const options = { cwd: view, env, signal, maxBuffer: 1024 * 1024 }
   await run('git', [...args, 'init', '--bare', '--template=', '-q', '.'], options)
   await run(
     'git',
     [
       ...args,
       'fetch',
-      '--quiet',
+      '--progress',
       '--no-tags',
       '--no-recurse-submodules',
       '--depth=32',

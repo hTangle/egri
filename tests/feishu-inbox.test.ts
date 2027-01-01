@@ -949,7 +949,7 @@ test('本人图文私聊不启用自动重放，仍使用个人助手的无进�
     })
     return { answer: '已核对图片' }
   }
-  for (const [index, minutes] of [30, 9].entries()) {
+  for (const [index, minutes] of [30, 39].entries()) {
     if (index) f.store.bots.put({ ...bot, assistantLimits: { ...assistantDefaults, idleMinutes: minutes } })
     const message = { ...event('image-' + minutes), text: '看图排查', imageKeys: ['picture'] }
     f.receive(message)

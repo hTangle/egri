@@ -1,3 +1,4 @@
+import { minimumIdleMinutes } from '../timeouts.ts'
 import { securityContext } from './assistant-security.ts'
 import { privateConsultation } from './assistant-process.ts'
 import type { ProcessPool } from './runtime/process-pool.ts'
@@ -1463,9 +1464,6 @@ export class Hub {
       const question = this.store.history(s.id, 1)[0]
       const timeouts = this.store.timeouts
       const background = !!(s.scheduleId || s.replyTo?.group)
-      // privateTurn controls owner-only replay and previews. Image messages skip
-      // replay but still report CLI progress and use the assistant's idle clock.
-      const idleOnly = bot.backend === 'personal' || background ? true : undefined
       const liveText = (preview: import('./reply-progress.ts').PreviewMode) => {
         const to = s.replyTo
         const feedback = this.feedback.get(job)
@@ -1697,7 +1695,7 @@ export class Hub {
                     assistantTools,
                     onText: preview(turn.input.records.length ? 'count' : 'answer'),
                     schedule,
-                    idleOnly,
+                    idleOnly: true,
                     timeouts,
                     timing: assistantLimits(bot),
                     readAccess: access,
@@ -1774,7 +1772,7 @@ export class Hub {
               schedule,
               cacheScope: cacheScope(this, s, 'answer'),
               reuse,
-              idleOnly,
+              idleOnly: true,
               timeouts,
               timing: assistantLimits(bot),
               onText: preview('plain'),
@@ -1800,7 +1798,7 @@ export class Hub {
               group: true,
               security,
               assistantTools,
-              idleOnly,
+              idleOnly: true,
               timeouts,
               timing: { idleMinutes: timeouts.teamIdleMinutes },
               system: systemPrompt,
@@ -1941,10 +1939,7 @@ export class Hub {
         const question = this.store.history(s.id, 1)[0]
         const turn = memoryTurn(this, s, bot, question)
         const timeouts = this.store.timeouts
-        const timing =
-          s.scheduleId || s.replyTo?.group
-            ? { idleOnly: true as const, workerMinutes: timeouts.teamIdleMinutes }
-            : { workerMinutes: timeouts.workerMaxMinutes }
+        const timing = { idleOnly: true as const, workerMinutes: timeouts.teamIdleMinutes }
         if (turn) return this.claimMemory(turn).then((request) => request && { ...request, ...timing })
         return {
           ...timing,
@@ -1990,6 +1985,7 @@ export class Hub {
         id: s.job!,
         session: s.id,
         agent: s.agent,
+        idleOnly: true,
         workerMinutes: this.store.timeouts.workerMaxMinutes,
         ...(owner.role === 'dev' ? { delegated: true } : {}),
         settings: s.pending ?? defaults,
@@ -2224,7 +2220,7 @@ export class Hub {
     }
     for (const s of this.store.sessions.jobs()) {
       if (s.privateTurn && s.status === 'waiting') {
-        if (Date.now() - s.privateTurn.started > 600000) {
+        if (Date.now() - s.privateTurn.started > minimumIdleMinutes * 60000) {
           this.store.interrupt(s)
           this.changed()
         }
@@ -2240,7 +2236,7 @@ export class Hub {
       if (
         s.job &&
         ((s.lease && Date.now() - s.lease > 25000 && !this.controllers.has(s.job)) ||
-          (!s.lease && Date.now() - s.updated > 300000))
+          (!s.lease && Date.now() - s.updated > minimumIdleMinutes * 60000))
       )
         this.finish(s.id, s.job, { error: '执行端未响应，任务已中断，请检查连接和项目状态。' })
     }
