@@ -1,5 +1,6 @@
 import type { WorkerActivity } from './runtime/native-work.ts'
 import { toolProgress } from './tool-progress.ts'
+import { localPreflight } from './assistant-web.ts'
 import { networkBridge } from './assistant-mcp.ts'
 import { guardedCall, type Security } from './assistant-security.ts'
 import { assistantTag, keepProcess, type Consultation } from './assistant-process.ts'
@@ -164,6 +165,9 @@ export function assistantOptions(personal: boolean, reads = false, web: string[]
     JSON.stringify({
       disableAllHooks: true,
       autoMemoryEnabled: false,
+      ...(personal && reads && web.includes('WebFetch') && localPreflight()
+        ? { skipWebFetchPreflight: true }
+        : {}),
       ...(reads
         ? {
             permissions: { ask: ['Skill', ...web], deny: ['Bash', 'Write', 'Edit', 'NotebookEdit'] },

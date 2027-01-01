@@ -98,6 +98,8 @@ For example, install [Firecrawl Local](https://github.com/firecrawl/firecrawl/tr
 }
 ```
 
+Hosts where Claude Code cannot reach its WebFetch domain check can explicitly set `EGRI_WEBFETCH_PREFLIGHT=public` in the service environment. This replaces the CLI's remote reputation check for authorized assistant WebFetch calls with a local public address check. Only standard HTTP(S) URLs with a hostname and exclusively public DNS answers pass this check. This does not assess a site's reputation or pin later DNS resolutions. Use host egress controls for network isolation. The default keeps the CLI check. This setting does not grant web access or change other CLI sessions.
+
 The private tools master switch controls owner access. Only the owner can opt in to networking in the read-only Bash sandbox. That setting gives commands access to local services and private networks. It can expose project contents. Fixed repository queries stay offline.
 
 Egri lists the personal assistant’s permitted actions with short argument hints. Task dispatch uses the project and agent choices in the current request. For schedules and environment queries, the assistant can pass `help` as the action’s arguments to read its full schema without running the action. This can take another tool turn. Normal calls go directly to the existing validators. Detailed environment guidance requires a unique environment ID in the current message.

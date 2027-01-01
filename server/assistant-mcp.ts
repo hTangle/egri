@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { parse } from 'smol-toml'
 import { z } from 'zod'
 import type { NetworkGrant } from '../shared.ts'
+import { localPreflight, publicPage } from './assistant-web.ts'
 import { safeContent } from './assistant-content.ts'
 import type { Security } from './assistant-security.ts'
 
@@ -190,6 +191,10 @@ export function networkBridge(grant: NetworkGrant, security: Security, signal: A
       const g = entries.find((g) => g.tools.some((t) => name === 'mcp__' + g.alias + '__' + t))
       if (!g && !web.includes(name)) return
       const safe = await safeContent(JSON.stringify(input))
+      if (safe && name === 'WebFetch' && localPreflight() && active() && !(await publicPage(input.url))) {
+        security.log('WebFetch', 'invalid')
+        return { behavior: 'deny', message: '仅允许可解析的公网网页，不能访问本地、私有地址或自定义端口。' }
+      }
       const permitted = safe && (g ? !!current(g) : active())
       security.log(g ? 'mcp' : name, permitted ? 'allowed' : safe ? 'revoked' : 'sensitive', g?.id)
       return permitted
