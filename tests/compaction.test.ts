@@ -61,11 +61,16 @@ test('恢复时的空通知不能在 15 秒后中断手动压缩或原生自动�
     }
   }
   const d = driver(undefined, '普通指令')
+  d.turn.startDeadline()
   d.system({ subtype: 'init' })
   d.receive(empty)
   d.system({ status: 'compacting', parent_agent_id: 'child' })
-  t.mock.timers.tick(15001)
-  assert.match(d.errors[0]!, /后续轮次/)
+  t.mock.timers.tick(30 * 60000 - 1)
+  assert.deepEqual(d.errors, [])
+  assert.equal(d.turn.stopped, false)
+  t.mock.timers.tick(1)
+  assert.equal(d.turn.timedOut, true)
+  d.turn.close()
 })
 
 test('Claude 手动压缩先于 init，重试独立计时，成功零轮直接结束', (t) => {
