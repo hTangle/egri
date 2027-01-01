@@ -7,6 +7,7 @@ import { available } from './work.ts'
 import { phaseLabels, workProgress } from './work-progress.ts'
 import { hideLocalPaths } from './assistant-paths.ts'
 import { shareableText } from './runtime/steps.ts'
+import { displayField, parseEnvelope } from './reply-envelope.ts'
 import { privateOutput } from './bot-privacy.ts'
 
 const ref = z.number().int().min(1)
@@ -20,7 +21,8 @@ const intent = z.discriminatedUnion('egriTask', [
   z.strictObject({ egriTask: z.literal('status'), ref: ref.optional() }),
   z.strictObject({ egriTask: z.enum(['pause', 'resume']), ref }),
 ])
-export const trackingControl = (answer?: string) => !!answer && /"egriTask"\s*:/.test(answer)
+export const trackingControl = (answer?: string) =>
+  !!answer && /"egriTask"\s*:/.test(answer) && !displayField(parseEnvelope(answer))
 const invalid = '未更改跟踪状态，请在任务中心核对，或说清要跟踪的具体事项。'
 
 // A reference is scoped to this prompt. Never copy tool results,
@@ -59,13 +61,7 @@ export function trackingForTurn(store: Store, initial: Conversation, hub?: Hub) 
       )
         return invalid
       const current = (s.tasks ??= [])
-      let raw: unknown
-      try {
-        raw = JSON.parse(text.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''))
-      } catch {
-        return invalid
-      }
-      const parsed = intent.safeParse(raw)
+      const parsed = intent.safeParse(parseEnvelope(text))
       if (!parsed.success) return invalid
       const a = parsed.data
       if (a.egriTask === 'develop') return development?.start(s, a) ?? invalid

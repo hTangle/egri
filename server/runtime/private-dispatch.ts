@@ -1,4 +1,5 @@
 import type { Decision } from './development.ts'
+import { displayText, unconfirmedAction, unconfirmedReceipt } from '../reply-envelope.ts'
 import { privateOutput } from '../bot-privacy.ts'
 import { AnalysisControl, identify } from './analysis-control.ts'
 import { adaptiveReview, cleanAnswer } from './cross-review.ts'
@@ -379,11 +380,16 @@ export class PrivateDispatches {
           ),
       ].join('\n'),
       attempted: () => attempted,
-      offer: () => {
+      offer: (explanation?: string) => {
         if (!check()) return '未能核对本次授权，未启动任务。'
         if (!selected && pins) return '个人助手未选定评审 Agent。未启动任务，未拉取仓库。'
-        if (!selected)
-          return '未启动任务。个人助手没有提交有效的项目和 Agent，请在同一条消息里说明已登记的项目名和具体需求。'
+        if (!selected) {
+          const body = displayText(explanation)
+          const safe = body && !privateOutput(body) && !unconfirmedAction(body) && !unconfirmedReceipt(body)
+          const notice =
+            '未启动任务。个人助手没有提交有效的项目和 Agent，请在同一条消息里说明已登记的项目名和具体需求。'
+          return safe ? body + '\n\n' + notice : notice
+        }
         const target = targets[selected.project - 1]
         if (
           !pins &&

@@ -5,6 +5,7 @@ import { privacyDecision, privacyInstruction, privateOutput, privateReply } from
 import { groupRule } from '../group-assistant.ts'
 import { hideLocalPaths } from '../assistant-paths.ts'
 import { markdownExcerpt } from '../feishu-markdown.ts'
+import { displayText } from '../reply-envelope.ts'
 import { decodeRoutedAnswer, routedAnswer } from '../group-reply.ts'
 import { hash, key } from '../store.ts'
 import type { Runtime } from '../runtime/manager.ts'
@@ -404,7 +405,11 @@ export class CodeSharing {
       if (privacyDecision(result.answer)) return privateReply
       const selectedReply = !structured ? undefined : selectReferences(result.answer ?? '', snippets)
       const routed = !structured && automatic ? decodeRoutedAnswer(result) : selectedReply
-      const answer = (routed ?? result).answer?.trim()
+      const answer = routed
+        ? routed.answer?.trim()
+        : structured
+          ? result.answer?.trim()
+          : displayText(result.answer)
       if (result.error || !answer || !shareableText('代码答复', answer))
         return '本次未获得可安全展示的分析结果。'
       if (privateOutput(answer, bot)) return privateReply

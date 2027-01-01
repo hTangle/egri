@@ -53,6 +53,7 @@ import { ownerReviewEvent, ownerReviewRoute, reviewPrivate } from './code/privat
 import { failedToolReply, hasToolMarkup } from './tool-reply.ts'
 import { privacyDecision, privacyInstruction, privateOutput, privateReply } from './bot-privacy.ts'
 import { readInstructionsFor } from './assistant-reads.ts'
+import { displayField, parseEnvelope, displayText } from './reply-envelope.ts'
 import { trackingForTurn, trackingControl } from './assistant-tracking.ts'
 import { configForTurn, configReceipt, webConfigMessages } from './assistant-config.ts'
 import { replyOrigin, enqueueReply, currentReply, sendReply, deliveryParts } from './feishu-replies.ts'
@@ -1620,11 +1621,19 @@ export class Hub {
             ),
           )
         }
+        // On paths without a memory turn (attachments, disabled memory,
+        // schedules), strip optional metadata before appending a receipt.
+        if (!turn && !answer.error && answer.answer && bot.backend !== 'faq' && !s.replyTo?.group) {
+          const text = displayField(parseEnvelope(answer.answer))
+          if (text) answer = { ...answer, answer: text }
+        }
         let dispatchQuestion: string | undefined
-        if (receipt)
-          answer = { usage: answer.usage, answer: [answer.answer, receipt].filter(Boolean).join('\n\n') }
-        else if (dispatch?.attempted() && !answer.error && !controller.signal.aborted) {
-          answer = { usage: answer.usage, answer: dispatch.offer() }
+        if (receipt) {
+          const body = displayText(answer.answer)
+          const safe = body && !privateOutput(body, bot) ? body : undefined
+          answer = { usage: answer.usage, answer: [safe, receipt].filter(Boolean).join('\n\n') }
+        } else if (dispatch?.attempted() && !answer.error && !controller.signal.aborted) {
+          answer = { usage: answer.usage, answer: dispatch.offer(answer.answer) }
           dispatchQuestion = question.id
         }
         if (!dispatch && !receipt && question.draftReason && !answer.error && answer.answer) {
@@ -1681,11 +1690,15 @@ export class Hub {
                   timeouts,
                 )
           if (this.closing || controller.signal.aborted) return response
-          if (
-            dispatch?.attempted() ||
-            privacyDecision(response.answer) ||
-            (tracking && trackingControl(response.answer))
-          )
+          if (dispatch?.attempted()) {
+            // A rejected dispatch may still carry useful text. Recheck the
+            // memory snapshot without ever committing a simultaneous write.
+            if (dispatch.action.selected?.() || response.error) return failedToolReply(response)
+            const body = displayText(response.answer)
+            if (!body || privateOutput(body, bot)) return { usage: response.usage }
+            return memoryAnswer(this, turn, { answer: body, usage: response.usage })
+          }
+          if (privacyDecision(response.answer) || (tracking && trackingControl(response.answer)))
             return failedToolReply(response)
           return memoryAnswer(this, turn, failedToolReply(response))
         })
@@ -2015,8 +2028,11 @@ export class Hub {
     )
       r = decodeRoutedAnswer(r)
     const activeBot = s.bot && this.store.bots.get(s.bot)
-    if (activeBot && activeBot.backend !== 'faq' && r.answer && privateOutput(r.answer, activeBot)) {
-      r = { ...r, answer: privateReply }
+    if (activeBot && activeBot.backend !== 'faq' && r.answer) {
+      // Independent workers and fixed group routes can bypass local parsing.
+      // Final projection is display-only and cannot route or execute anything.
+      const text = displayText(r.answer)
+      r = { ...r, answer: text && !privateOutput(text, activeBot) ? text : privateReply }
     }
     const citations =
       !privacy && !s.groupRoom && !r.error && r.answer && r.answer !== privateReply && s.teamSources?.length

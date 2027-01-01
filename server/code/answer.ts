@@ -1,5 +1,7 @@
 import { z } from 'zod'
-import { parseEnvelope, replyMode, chooseReply } from '../group-reply.ts'
+import { parseEnvelope, containsControl } from '../reply-envelope.ts'
+import { hasToolMarkup } from '../tool-markup.ts'
+import { replyMode, chooseReply } from '../group-reply.ts'
 import type { evidence } from './repository-search.ts'
 
 type Sources = Awaited<ReturnType<typeof evidence>>['sources']
@@ -25,15 +27,15 @@ export function answerFormat(automatic: boolean) {
 const decision = z.object({
   action: z.enum(['code', 'reply', 'clarify']),
   answer: z.string().trim().min(1).max(32000),
-  references: z.array(z.int().positive()).max(8),
+  references: z.array(z.int().positive()).max(8).nullish(),
   replyMode,
 })
 
 // Model-supplied paths, repositories and line numbers never become reference links.
 export function selectReferences(raw: string, sources: ReturnType<typeof numbered>) {
   const parsed = decision.safeParse(parseEnvelope(raw)).data
-  if (!parsed) return
-  const selected = new Set(parsed.references)
+  if (!parsed || containsControl(parsed.answer) || hasToolMarkup(parsed.answer)) return
+  const selected = new Set(parsed.references ?? [])
   if ((parsed.action === 'code') !== !!selected.size) return
   const cited = sources
     .map((s) => ({ ...s, passages: s.passages.filter((p) => selected.has(p.id)) }))

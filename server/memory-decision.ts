@@ -1,3 +1,4 @@
+import { containsControl, displayField, parseEnvelope } from './reply-envelope.ts'
 import { z } from 'zod'
 import { memoryKinds, type AgentMemory, type MemoryKind, type MemoryTrace } from '../shared.ts'
 import { safeInput } from './memory-records.ts'
@@ -85,18 +86,6 @@ export function memoryPrompt(
   })
 }
 
-// JSON.parse silently keeps the last occurrence of a duplicate key. Reject
-// ambiguous objects, including escaped keys, before using either half.
-function envelope(raw: string) {
-  const text = raw.trim()
-  const json =
-    text.startsWith('```') && text.endsWith('```') ? text.slice(3, -3).replace(/^json/i, '').trim() : text
-  const data = JSON.parse(json)
-  const keys = (s: string) => s.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length
-  if (keys(json) !== keys(JSON.stringify(data))) return
-  return data
-}
-
 // Only the two protocol fields are permitted. The shape of a proposed memory
 // change is intentionally independent of the type and validity of the answer.
 const replyFields = z.strictObject({
@@ -107,11 +96,7 @@ const memoryFields = z.record(z.string(), z.unknown())
 
 function readFields(raw?: string) {
   if (!raw || raw.length > 128000) return
-  try {
-    return replyFields.safeParse(envelope(raw)).data
-  } catch {
-    return
-  }
+  return replyFields.safeParse(parseEnvelope(raw)).data
 }
 
 function inline(fields: z.infer<typeof replyFields>) {
@@ -158,11 +143,14 @@ export function plainReply(raw: string) {
 
 export function splitReply(raw: string | undefined, input: MemoryInput): Reply | undefined {
   if (!raw || raw.length > 128000) return
-  const fields = readFields(raw)
+  const row = parseEnvelope(raw)
+  const fields = replyFields.safeParse(row).data
   if (fields)
     return (
       inline(fields) ?? { answer: fields.answer, plain: fields.memory === undefined ? true : undefined }
     )
+  const detached = displayField(row)
+  if (detached) return { answer: detached, plain: row?.memory === undefined ? true : undefined }
   const answer = plainReply(raw)
   if (answer) return { answer, plain: true }
 
@@ -180,32 +168,6 @@ export function splitReply(raw: string | undefined, input: MemoryInput): Reply |
   const parsed = decodeInline(text.slice(start, fenced ? -3 : undefined))
   if (parsed && decodeDecision(input, JSON.stringify(parsed.memory))?.action === 'keep')
     return { answer: parsed.answer }
-}
-
-// Inspect decoded text too. A code fence does not exempt its contents from
-// privacy checks, and a URL query parameter is not a protocol field.
-export function containsControl(text: string) {
-  const value = text
-    .replace(/\\u([0-9a-f]{4})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-    .normalize('NFKC')
-    .replace(/[\u200b-\u200f\ufeff`*]/gu, '')
-  return (
-    /(?:<|&lt;)\/?(?:think|tool|tool_call|function|system|developer)\b|\begri(?:Task|Privacy)\b|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u202a-\u202e\u2066-\u2069]|\b(?:ou|oc|om)_[a-z0-9]{8,}/i.test(
-      value,
-    ) ||
-    /(?<![?&])\b(?:memory|records|evidence|tool_use|tool_calls|reviewCheck|mergeCheck|skillNote|searchNote|doneRefs|pausedRefs)\b\s*["']?\s*[:=]|["'](?:answer|used)["']\s*:|\brole["']?\s*:\s*["']?(?:system|developer|tool)\b/i.test(
-      value,
-    ) ||
-    /(?<![?&])\baction\b\s*["']?\s*[:=]\s*["']?(?:keep|forget|add|merge|update|review|conflict)\b/i.test(
-      value,
-    )
-  )
-}
-
-export function unconfirmedReceipt(text: string) {
-  return /已(?:经)?(?:为你|帮你)?(?:记住|遗忘|忘掉)|已(?:经)?(?:为你|帮你)保存|我已(?:经)?保存|(?:记忆|偏好).{0,8}已(?:经)?(?:为你|帮你)?(?:保存|更新|修改|删除|清除|写入)|已(?:经)?(?:为你|帮你)?(?:更新|修改|删除|清除|写入).{0,8}(?:记忆|偏好)|\b(?:I(?:'ve| have)? (?:remembered|forgotten)|saved to memory)\b/i.test(
-    text,
-  )
 }
 
 const index = z.int().min(1).max(6)

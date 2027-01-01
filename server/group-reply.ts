@@ -1,3 +1,5 @@
+import { containsControl, parseEnvelope, displayField } from './reply-envelope.ts'
+import { hasToolMarkup } from './tool-markup.ts'
 import { z } from 'zod'
 import type { Channel, GroupPolicy, Result, Source, Message } from '../shared.ts'
 
@@ -20,26 +22,21 @@ export const routedAnswer = [
   chooseReply,
 ].join('\n')
 
-export function parseEnvelope(raw: string): unknown {
-  try {
-    return JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''))
-  } catch {
-    return undefined
-  }
-}
-
 export function plainAnswer(raw: string) {
-  return /^(?:\{|```json|\[\[)|"(?:topics|action|replyMode|answer)"\s*:/i.test(raw.trim()) ? undefined : raw
+  const text = raw.trim()
+  if (!text || /^\s*(?:\{|\[\s*\{|\[\[)/.test(text) || containsControl(text) || hasToolMarkup(text)) return
+  return text
 }
 
-const answerSchema = z.object({ answer: z.string().trim().min(1), replyMode })
+// The minimal routing protocol carries no write or participation authority.
 export function decodeRoutedAnswer(result: Result): GroupResult {
   if (result.error || !result.answer) return result
-  const parsed = answerSchema.safeParse(parseEnvelope(result.answer)).data
+  const row = parseEnvelope(result.answer)
+  const answer = displayField(row) ?? plainAnswer(result.answer)
   return {
     ...result,
-    answer: parsed?.answer ?? plainAnswer(result.answer) ?? '未能解析本次答复，请重新提问。',
-    replyMode: parsed?.replyMode,
+    answer: answer ?? '未能解析本次答复，请重新提问。',
+    replyMode: answer && row ? replyMode.parse(row.replyMode) : undefined,
   }
 }
 

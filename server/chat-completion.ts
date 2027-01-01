@@ -1,9 +1,11 @@
 import { timeoutDefaults } from '../timeouts.ts'
 import { idleCompletion } from './idle-completion.ts'
 import type { Model } from './hub.ts'
-import type { VisionImage } from '../shared.ts'
+import type { Result, VisionImage } from '../shared.ts'
 import { imageUrl } from './vision.ts'
-import { toolSchema, type ScheduleTool } from './runtime/schedule-tool.ts'
+import { displayText, parseEnvelope, unconfirmedAction, unconfirmedReceipt } from './reply-envelope.ts'
+import { privateOutput } from './bot-privacy.ts'
+import { toolInput, toolSchema, type ScheduleTool } from './runtime/schedule-tool.ts'
 
 type ToolCall = { id: string; function: { name: string; arguments: string } }
 
@@ -17,7 +19,7 @@ export async function chatCompletion(
   schedule?: ScheduleTool,
   idleOnly = false,
   timeouts: Pick<typeof timeoutDefaults, 'requestSeconds' | 'teamIdleMinutes'> = timeoutDefaults,
-) {
+): Promise<Result> {
   const messages: object[] = [
     { role: 'system', content: system },
     ...inputs.map((item, i) =>
@@ -72,19 +74,30 @@ export async function chatCompletion(
     totals.input += usage?.prompt_tokens ?? 0
     totals.output += usage?.completion_tokens ?? 0
     totals.cacheRead += usage?.prompt_tokens_details?.cached_tokens ?? 0
+    const consumed = measured ? { ...totals, cacheRead: cached ? totals.cacheRead : undefined } : undefined
     if (!m.tool_calls?.length) {
       if (typeof m.content !== 'string' || !m.content) throw new Error()
-      return {
-        answer: m.content,
-        usage: measured ? { ...totals, cacheRead: cached ? totals.cacheRead : undefined } : undefined,
-      }
+      return { answer: m.content, usage: consumed }
     }
     if (!schedule || m.tool_calls.length > 4 || round === 3) throw Error('工具调用未完成')
+    // Check the whole batch before the first side effect. A bad argument
+    // should neither commit a prefix of the batch nor discard a separate answer.
+    const calls = m.tool_calls.map((call) => {
+      if (call.function?.name !== toolSchema.name) throw Error('未知工具')
+      const arg = call.function.arguments
+      const input =
+        typeof arg === 'string' && arg.trimStart().startsWith('{') ? parseEnvelope(arg) : undefined
+      return { call, input: toolInput.safeParse(input).data }
+    })
+    if (calls.some((c) => !c.input)) {
+      const body = typeof m.content === 'string' ? displayText(m.content) : undefined
+      const safe = body && !privateOutput(body) && !unconfirmedAction(body) && !unconfirmedReceipt(body)
+      return { answer: (safe ? body + '\n\n' : '') + '定时任务参数无效，本次操作未执行。', usage: consumed }
+    }
     messages.push({ role: 'assistant', content: m.content, tool_calls: m.tool_calls })
-    for (const call of m.tool_calls) {
+    for (const { call, input } of calls) {
       deadline.throwIfAborted()
-      if (call.function.name !== toolSchema.name) throw Error('未知工具')
-      const reply = schedule.call(JSON.parse(call.function.arguments))
+      const reply = schedule.call(input)
       messages.push({ role: 'tool', tool_call_id: call.id, content: reply.text })
     }
   }

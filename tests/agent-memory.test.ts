@@ -441,7 +441,10 @@ test('同一个团队智能体切换到独立咨询执行端时，按发起账�
   const job = (await hub.claim('bot', worker))!
   assert.match(job.system!, /GROUP_STYLE/)
   assert.doesNotMatch(JSON.stringify(job), /PRIVATE_STYLE|PERSON_A/)
-  hub.finish(job.session, job.id, { answer: 'OK' })
+  hub.finish(job.session, job.id, {
+    answer: JSON.stringify({ answer: 'OK', replyMode: 42, topics: 'PRIVATE' }),
+  })
+  assert.equal(store.history(job.session, 1)[0].body, 'OK')
   const record = hub.get(first.user, job.session)
   hub.update(record, { unlink: 'feishu' })
   assert.throws(() => hub.bind(record, { platform: 'feishu', chat: 'other' }), /只允许绑定个人/)

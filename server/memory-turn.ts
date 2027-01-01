@@ -7,14 +7,8 @@ import { hideLocalPaths } from './assistant-paths.ts'
 import { privateOutput, privateReply } from './bot-privacy.ts'
 import { hasToolMarkup } from './tool-markup.ts'
 import { failureNotices } from './reply-progress.ts'
-import {
-  containsControl,
-  inlineSystem,
-  memoryPrompt,
-  splitReply,
-  unconfirmedReceipt,
-  type MemoryInput,
-} from './memory-decision.ts'
+import { inlineSystem, memoryPrompt, splitReply, type MemoryInput } from './memory-decision.ts'
+import { containsControl, unconfirmedReceipt } from './reply-envelope.ts'
 import { replyOrigin } from './feishu-replies.ts'
 
 export type MemoryTurn = {

@@ -5,7 +5,7 @@ import { hash, type Conversation } from '../store.ts'
 import { platformAdmin } from '../platform-access.ts'
 import { credential } from '../runtime/steps.ts'
 import { privateOutput, privacyDecision, privacyInstruction, privateReply } from '../bot-privacy.ts'
-import { decodeInline } from '../memory-decision.ts'
+import { displayText } from '../reply-envelope.ts'
 import { routingMaterial } from './mr-routing.ts'
 import { maxReviews, reviewLinks, reviewMaterial } from './merge-request.ts'
 
@@ -259,7 +259,7 @@ export async function reviewPrivate(
   if (result.error) return result
   if (privacyDecision(result.answer)) return { answer: privateReply, usage: result.usage }
   // A wrapped review is display-only. Never include its memory decision in the report.
-  const answer = decodeInline(result.answer)?.answer || result.answer?.trim()
+  const answer = displayText(result.answer)
   if (!answer || privateOutput(answer, bot))
     return { answer: '评审未返回可安全展示的结果。\n' + scope, usage: result.usage }
   return { answer: 'MR 评审 · 只读\n' + scope + '\n\n' + answer, usage: result.usage }

@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Member } from '../shared.ts'
+import { displayText } from './reply-envelope.ts'
 import { privateOutput } from './bot-privacy.ts'
 import { hideLocalPaths } from './assistant-paths.ts'
 import { nativeOwner } from './runtime/http.ts'
@@ -339,11 +340,12 @@ export function registerWorkApi(
         '交接或配置已变化，未采用草稿',
         409,
       )
+      const answer = displayText(result.answer)
       ensure(
-        result.answer && !result.error && !credential.test(result.answer),
+        answer && !result.error && !credential.test(answer) && !privateOutput(answer, bot),
         '未生成可用草稿，请检查模型或手动编辑',
       )
-      return { response: hideLocalPaths(result.answer, hub.personalRoots).slice(0, 6000) }
+      return { response: hideLocalPaths(answer, hub.personalRoots).slice(0, 6000) }
     } finally {
       writing.delete(w.id)
       hub.controllers.delete(job)

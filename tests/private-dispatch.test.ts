@@ -502,6 +502,30 @@ test('旧授权失效后不补发到新身份，失败的工具卡不会因状�
   assert.ok(!f.texts.some((x) => x.includes('被拒绝')))
 })
 
+test('派发参数错误保留独立技术解释，不提交记忆或启动开发', async (t) => {
+  const f = await setup(
+    t,
+    async () => assert.fail(),
+    async (job) => {
+      await assert.rejects(job.readAccess!.dispatch!.call({ agent: 'other', project: 1 }))
+      return {
+        answer: JSON.stringify({
+          answer: '排序器缺少稳定的次级排序条件。',
+          memory: { action: 'add', text: 'PRIVATE' },
+        }),
+      }
+    },
+  )
+  f.hub.personalMemory = true
+  f.submit('bad-action-with-body', request)
+  await until(() => f.texts.length > 0)
+  assert.match(f.texts[0], /排序器缺少稳定的次级排序条件/)
+  assert.match(f.texts[0], /未启动任务/)
+  assert.doesNotMatch(f.texts[0], /memory|PRIVATE/)
+  assert.equal(f.runtime.index().sessions.length, 0)
+  assert.equal(f.cards.length, 0)
+})
+
 test('模型尝试派发但参数不符时不展示虚假成功，不启动 CLI', async (t) => {
   const f = await setup(
     t,

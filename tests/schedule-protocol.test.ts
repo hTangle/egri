@@ -114,6 +114,45 @@ test('兼容模型使用原生 function 调用并合计用量，不提供工具�
   assert.deepEqual(calls, [{ action: 'list' }])
 })
 
+test('定时参数损坏不执行半批操作，保留独立正文、用量，不补调或谎报成功', async (t) => {
+  const { tool, calls } = fake()
+  let count = 0
+  const content = [
+    '凌晨有维护窗口。',
+    '已为你创建 PRIVATE',
+    '{"answer":"周五有维护窗口。","memory":{"text":"PRIVATE"}}',
+  ]
+  const bad = ['{"action":', '{"action":"list","action":"cancel"}', '{"action":"invalid"}']
+  t.mock.method(globalThis, 'fetch', async () => {
+    const i = count++
+    const tool_calls = ['{"action":"list"}', bad[i]].map((args, index) => ({
+      id: String(index),
+      function: { name: toolName, arguments: args },
+    }))
+    return Response.json({
+      choices: [{ message: { content: content[i], tool_calls } }],
+      usage: { prompt_tokens: 9, completion_tokens: 7 },
+    })
+  })
+  for (const [i, text] of content.entries()) {
+    const resp = await chatCompletion(
+      { url: 'http://127.0.0.1', name: 'test', token: 'test' },
+      undefined,
+      'test',
+      [{ role: 'user', content: text }],
+      new AbortController().signal,
+      undefined,
+      tool,
+    )
+    assert.match(resp.answer!, /未执行/)
+    assert.doesNotMatch(resp.answer!, /PRIVATE|memory/)
+    if (i !== 1) assert.match(resp.answer!, /维护窗口/)
+    assert.equal(resp.usage?.output, 7)
+  }
+  assert.equal(count, 3)
+  assert.deepEqual(calls, [])
+})
+
 test('时间范围在改期时保留，可以单独变更和清除', () => {
   const c = toolTiming(
     { action: 'create', cron: '15 9 * * 1#2', from: '2027-01-01', until: '2027-12-31' },

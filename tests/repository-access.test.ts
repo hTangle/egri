@@ -653,7 +653,7 @@ test('间接提问由同一轮选择源码依据，越界编号不展示，不�
           ? { action: 'code', answer: '命中', references: [source.id, source.id] }
           : mode === 'bad'
             ? { action: 'code', answer: '不可见', references: [999] }
-            : { action: mode, answer: '一般答复', references: [] },
+            : { action: mode, answer: '一般答复', references: mode === 'reply' ? undefined : null },
       ),
     }
   }

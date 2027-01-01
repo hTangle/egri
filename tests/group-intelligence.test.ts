@@ -823,3 +823,94 @@ test('没有离线模型时沿用基础筛选，不补发分类请求', async ()
   assert.equal(answers.length, 1)
   assert.equal(hub.retrieval.busy, false)
 })
+
+test('直接提问只取明确正文，丢失辅助字段不能升级话题、主动参与或登记记忆', async (t) => {
+  const { hub, store, bot, answers, send } = setup()
+  t.after(async () => {
+    await hub.close()
+    store.db.close()
+  })
+  const body = '请求示例\n\n```sh\ncurl "https://api.example.invalid/?Action=List"\n```'
+  const samples = [
+    { answer: body, topics: [topic], replyMode: 'thread' },
+    { action: null, answer: body, discussion: null, citations: 'bad' },
+    { action: 'reply', answer: body, topics: 'bad', replyMode: 3 },
+    { action: 'reply', answer: body, topics: [topic], egriTask: { title: 'PRIVATE' } },
+    { answer: body, memory: { action: 'add', text: 'PRIVATE' } },
+  ]
+  let calls = 0
+  hub.personal = async () => ({
+    answer: JSON.stringify(samples[calls++]),
+    usage: { input: 20, output: 10 },
+  })
+  for (const _ of samples) {
+    await send('给个请求示例', { mention: true })
+    assert.equal(answers.at(-1)?.text, body)
+  }
+  assert.equal(calls, samples.length)
+  assert.equal(answers.length, calls)
+  assert.deepEqual(store.notebook.list(bot.id), [])
+  hub.personal = async () => ({
+    answer: JSON.stringify({ answer: body, participation: 'help', topics: [topic] }),
+  })
+  await send()
+  assert.equal(answers.length, calls)
+  assert.deepEqual(store.notebook.list(bot.id), [])
+})
+
+test('话题快照损坏或整批摘要写入中途失败仍保留一次群答复和用量，不留下半条记录', async (t) => {
+  const { store, bot, hub, send, answers } = setup()
+  t.after(async () => {
+    await hub.close()
+    store.db.close()
+  })
+  let calls = 0
+  hub.personal = async () => {
+    calls++
+    return {
+      ...output('按周三安排', [topic, { ...topic, title: '下一步' }]),
+      usage: { input: 55, output: 13 },
+    }
+  }
+  store.db.exec(
+    "CREATE TEMP TRIGGER bad_note BEFORE INSERT ON group_memory WHEN NEW.note LIKE '%下一步%' BEGIN SELECT RAISE(ABORT,'PRIVATE'); END",
+  )
+  await send('安排是什么', { mention: true })
+  assert.equal(answers.at(-1)?.text, '按周三安排')
+  assert.deepEqual(store.notebook.list(bot.id), [])
+  store.db.exec('DROP TRIGGER bad_note')
+  store.db
+    .prepare("INSERT INTO group_memory(id,bot,chat,scope,updated,note) VALUES(?,?,'team','',?,?)")
+    .run('bad', bot.id, Date.now(), '{')
+  await send('安排是什么', { mention: true })
+  assert.equal(answers.at(-1)?.text, '按周三安排')
+  assert.equal(answers.length, 2)
+  assert.equal(calls, 2)
+  assert.equal(store.db.prepare('SELECT count(*) n FROM group_memory').get()?.n, 1)
+  assert.equal(store.ledger.report('*').rows.length, 2)
+})
+
+test('群答复拒绝重复键、伪造指令、嵌套协议和混入的私密内容', async (t) => {
+  const { hub, store, answers, send, bot } = setup()
+  t.after(async () => {
+    await hub.close()
+    store.db.close()
+  })
+  for (const answer of [
+    '{"action":"skip","action":"reply","answer":"PRIVATE"}',
+    '{"action":"reply","answer":"ok","answ\\u0065r":"PRIVATE"}',
+    '{"action":"reply","answer":"PRIVATE","egriPrivacy":"activity"}',
+    JSON.stringify({
+      action: 'reply',
+      answer: '正文\n{"egriTask":"track","title":"PRIVATE"}',
+      topics: [topic],
+    }),
+    JSON.stringify({ action: 'reply', answer: '正文\n{"topics":[{"title":"PRIVATE"}]}', topics: [topic] }),
+    '草稿\n```json\n{"topics":[{"title":"PRIVATE"}]}\n```',
+  ]) {
+    hub.personal = async () => ({ answer })
+    await send('讨论一下', { mention: true })
+    assert.doesNotMatch(answers.at(-1)!.text, /PRIVATE|egriTask|topics/)
+  }
+  assert.deepEqual(store.notebook.list(bot.id), [])
+})

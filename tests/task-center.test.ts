@@ -743,3 +743,36 @@ test('已读交接只跟进一次，认领幂等，阶段改变或关闭后不�
   assert.equal((await notices())[0].read, true)
   assert.equal(calls(), 1)
 })
+
+test('咨询答复中误附的跟踪或记忆字段不执行、不替换正文，无论是否开启记忆', async (t) => {
+  const { hub, s, store, ask, bot, calls, close } = fixture()
+  t.after(close)
+  const body = '先保存文件，再重新加载页面。'
+  for (const enabled of [true, false]) {
+    hub.personalMemory = enabled
+    for (const extra of [
+      { egriTask: { title: 'PRIVATE' } },
+      { egriTask: 'track', title: 'PRIVATE', acceptance: 'PRIVATE' },
+      { egriTask: 'develop', project: 'PRIVATE', title: 'PRIVATE', agent: 'claude' },
+      { egriTask: 'status', ref: 'PRIVATE', memory: { action: 'add', text: 'PRIVATE' } },
+      { doneRefs: 'PRIVATE', pausedRefs: [2] },
+      { memory: { action: 'keep', used: [2] } },
+    ]) {
+      assert.equal(await ask({ answer: body, ...extra }), body)
+      assert.ok(!store.sessions.get(s.id)?.tasks?.length)
+      assert.deepEqual(store.memory.list(bot.id, 'admin'), [])
+      assert.doesNotMatch(JSON.stringify(store.history(s.id, 2)), /PRIVATE/)
+    }
+  }
+  assert.equal(calls(), 12)
+  assert.equal(store.work.all().length, 0)
+})
+
+test('重复任务控制字段不授权任何操作，也不能谎报成功', async (t) => {
+  const { hub, store, s, ask, close } = fixture()
+  t.after(close)
+  const turn = trackingForTurn(store, s, hub)
+  assert.match(turn.apply('{"egriTask":"status","egriTask":"track","title":"PRIVATE"}', true), /未更改/)
+  assert.doesNotMatch((await ask({ egriTask: 'track', answer: '已经为你跟踪 PRIVATE' }))!, /PRIVATE/)
+  assert.ok(!store.sessions.get(s.id)?.tasks?.length)
+})

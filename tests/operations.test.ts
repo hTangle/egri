@@ -166,7 +166,7 @@ test('排队的交接只关联消费该项的轮次，审批有来源，按需�
   const notes: string[] = []
   hub.personal = async (j) => {
     notes.push(j.prompt)
-    return { answer: 'draft' }
+    return { answer: JSON.stringify({ answer: 'draft', memory: { action: 'invalid', text: 'PRIVATE' } }) }
   }
   let release!: () => void
   const runtime = new Runtime(store, {
