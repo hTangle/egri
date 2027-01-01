@@ -114,12 +114,13 @@ try {
     // Verify explicit approval of the scope change in a disposable store with a stub CLI only.
     await button('关闭').click()
     await f.receive(f.roots[0].id, '话题提问')
-    await page.getByText('等待你的回答').waitFor()
+    const form = page.locator('form.question-card')
+    await form.getByText('等待你的回答').waitFor()
     const question = f.cards.at(-1)!
     const options = JSON.parse(question.content).body.elements
     const pick = options.find((item: { text?: { content: string } }) => item.text?.content === '保留')
     assert.equal((await f.click(question.id, pick.behaviors[0].value)).toast.type, 'success')
-    await page.getByText('等待你的回答').waitFor({ state: 'hidden' })
+    await form.waitFor({ state: 'hidden' })
     await page.getByText('已选择保留', { exact: true }).waitFor()
     assert.match(f.patches.at(-1)!.content, /已回答/)
     assert.equal(f.runtime.detail(id).queue, undefined)
