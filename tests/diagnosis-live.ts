@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { environmentId, environmentTool } from '../server/assistant-environment.ts'
-import { remoteFailure } from '../server/assistant-query.ts'
+import { remoteFailure } from '../server/legacy-environment.ts'
 import { assistantReads, readInstructions } from '../server/assistant-reads.ts'
 import { stageSkills } from '../server/assistant-skills.ts'
 import { execute } from '../server/runner.ts'

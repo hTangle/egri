@@ -36,44 +36,13 @@ export function redactText(raw: string) {
     .join('\n')
 }
 
-// Never forward SSH diagnostics. They can include hostnames, login names and local paths.
 export class RemoteReadError extends Error {
   retryConnection = false
   blocksHost = false
 }
 
-export function remoteFailure(code: number | null, stderr: string) {
-  if (code === 255) {
-    let message = 'SSH 连接未建立，无法确定具体原因。'
-    let retryConnection = false
-    if (/host key|host identification|offending .* key/i.test(stderr))
-      message = 'SSH 主机身份未通过校验，请由管理员核实主机指纹。'
-    else if (/permission denied|authentication failed|too many authentication failures/i.test(stderr))
-      message = 'SSH 身份认证未通过，请管理员检查运行工作台的服务器账号登录状态和目标机授权。'
-    else if (/could not resolve hostname|name or service not known/i.test(stderr))
-      message = '工作台服务器无法解析目标主机名，请检查服务器的域名解析。'
-    else if (/connection refused/i.test(stderr))
-      message = '目标拒绝 SSH 连接，请核对环境登记的端口和 SSH 服务状态。'
-    else if (/network is unreachable|no route to host/i.test(stderr))
-      message = '工作台服务器没有到目标主机的可用网络路径。'
-    else if (
-      /timed out during (?:banner exchange|key exchange)|connection timed out during identification/i.test(
-        stderr,
-      )
-    ) {
-      message = '已发起连接，但等待 SSH 握手超时，尚未验证账号。请检查连接路径和 SSH 服务。'
-      retryConnection = true
-    } else if (
-      /(?:kex_exchange_identification|ssh_exchange_identification):.*(?:reset|closed)/i.test(stderr)
-    ) {
-      message = '对端在 SSH 握手时断开连接，尚未验证账号。请检查代理或 SSH 服务的接入限制。'
-      retryConnection = true
-    } else if (/connection timed out/i.test(stderr)) {
-      message = '从工作台服务器连接目标 SSH 端口超时，未进入账号认证。请核对网络路径和入站访问规则。'
-      retryConnection = true
-    }
-    return Object.assign(new RemoteReadError(message), { blocksHost: true, retryConnection })
-  }
+// No raw diagnostics, server names or local paths may reach the assistant.
+export function queryFailure(stderr: string) {
   if (/forbidden|unauthorized|you must be logged in/i.test(stderr))
     return new RemoteReadError('已连接主机，但集群未授权该查询。可继续核对其他已获授权的状态。')
   if (/notfound|not found in namespace/i.test(stderr))
@@ -83,21 +52,30 @@ export function remoteFailure(code: number | null, stderr: string) {
   return new RemoteReadError('远端查询未成功，尚无该项证据。请核对查询范围。')
 }
 
+type QueryAdapter = {
+  work?: string
+  result(code: number | null, stdout: string, stderr: string): string
+}
+
 export function runQuery(
   bin: string,
   args: string[],
   signal: AbortSignal,
   cwd = '/',
-  kind: 'local' | 'git' | 'environment' = 'local',
+  kind: 'local' | 'git' | QueryAdapter = 'local',
   limits?: AssistantLimits,
 ) {
   const gitOutput = kind === 'git'
-  const environment = kind === 'environment'
+  const adapter = typeof kind === 'object' ? kind : undefined
   signal.throwIfAborted()
   return new Promise<string>((resolve, reject) => {
     const child = spawn(bin, args, {
       cwd,
-      env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8' },
+      env: {
+        PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+        LANG: 'en_US.UTF-8',
+        ...(adapter?.work && { HOME: adapter.work, TMPDIR: adapter.work }),
+      },
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     })
@@ -133,15 +111,13 @@ export function runQuery(
         return stopped || code !== 0 ? reject(Error('Git 读取失败或超过安全上限')) : resolve(stdout)
       if (stopped === 'size') return resolve('查询结果过长，请缩小范围。')
       if (stopped) return resolve('等待查询结果超时，未取得完整结果。')
-      if (environment && !stderr.includes('EGRI_ENV_SSH_READY')) {
-        return reject(
-          Object.assign(new RemoteReadError('环境技能未取得唯一且有效的部署节点，尚未连接目标。'), {
-            blocksHost: true,
-          }),
-        )
-      }
-      if ((environment || bin === '/usr/bin/ssh') && code !== 0) return reject(remoteFailure(code, stderr))
-      if (code !== 0) return resolve('只读查询失败（退出码 ' + code + '），请核对权限和查询参数。')
+      if (adapter) {
+        try {
+          stdout = adapter.result(code, stdout, stderr)
+        } catch (error) {
+          return reject(error)
+        }
+      } else if (code !== 0) return resolve('只读查询失败（退出码 ' + code + '），请核对权限和查询参数。')
       // Page only after masking the complete output, including cross-page secrets.
       resolve((limits ? redactText(stdout) : displayQuery(stdout)) || '查询成功，没有输出。')
     })

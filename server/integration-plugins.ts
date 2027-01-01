@@ -69,8 +69,11 @@ export const environmentPlugin = plugin('EGRI_ENVIRONMENT_PLUGIN', (value) =>
           (key) => !['bash', 'skills', 'dispatch', 'schedules', 'environment', 'constructor'].includes(key),
         )
         .optional(),
-      resolveTarget: z.custom<Resolve>((fn) => typeof fn === 'function'),
+      transport: z.enum(['skill', 'legacy']).default('legacy'),
+      scratchRoot: z.string().refine(isAbsolute).optional(),
+      resolveTarget: z.custom<Resolve>((fn) => typeof fn === 'function').optional(),
     })
+    .refine((p) => (p.transport === 'skill' ? p.allowNative : !!p.resolveTarget))
     .parse(value),
 )
 

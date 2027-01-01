@@ -325,7 +325,7 @@ export type AssistantHost = {
   sandbox: boolean
   projects: number
   skills: number
-  environment: 'disabled' | 'native' | 'strict' | 'unavailable' | 'changed'
+  environment: 'disabled' | 'skill' | 'native' | 'strict' | 'unavailable' | 'changed'
   memory: boolean
   dispatch: boolean
   schedules: boolean

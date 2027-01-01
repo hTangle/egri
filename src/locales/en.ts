@@ -1230,8 +1230,8 @@ export const english: Readonly<Record<string, string>> = {
     'minutes without model output or tool progress. Adjust in Settings → Timeouts.',
   '禁止使用 MCP 和直接写入。本机 Bash 命令最多 4,000 字符。单次查询的原始输出超过 512,000 字符时会中止，请缩小查询范围。返回结果会过滤疑似凭据，回复会隐藏本机路径。':
     'MCP and direct writes are blocked. Bash commands allow 4,000 characters. Queries stop above 512,000 raw characters. Narrow the query if needed. Results filter likely credentials and replies hide local paths.',
-  '环境查询仅支持状态与日志等只读操作。原生脚本每次最多 42 秒，严格模式 SSH 最多 35 秒。部分连接失败可重试一次。容器日志最多 300 行。':
-    'Environment queries are read-only. Native scripts allow 42 seconds, strict SSH 35 seconds. Some connection failures retry once. Container logs allow 300 lines.',
+  '环境查询仅支持只读操作，沿用工具的无进展时限。私聊每次最多查询 300 行容器日志，群聊只返回日志统计。':
+    'Read-only environment queries use the tool inactivity timeout. Private queries can read up to 300 container log lines. Groups receive log counts only.',
   '群聊开启近期讨论后，常规读取最近 24 小时、最多 30 条。历史摘录受上方两项群聊长度限制。 总结范围在「群规则」单独设置，最多':
     'With recent discussions enabled, regular reads cover up to 30 messages in 24 hours, subject to the group limits above. Set summary limits in Group rules. Maximum',
   '天、': 'days,',
@@ -1292,6 +1292,7 @@ export const english: Readonly<Record<string, string>> = {
   未通过检测或未接入: 'Check failed or unavailable',
   '· 不继承开发会话的 Full Access': '· Separate from coding session Full Access',
   环境技能: 'Environment skill',
+  '由已核准的技能建立连接，仅接收只读查询结果': 'The approved skill connects and returns read-only results',
   '使用已授权原生脚本的 SSH 校验设置': 'Use SSH verification settings from the authorized script',
   '严格校验 SSH 主机身份': 'Strict SSH host checks',
   '授权脚本已变化，已阻止执行': 'Script changed. Execution blocked.',

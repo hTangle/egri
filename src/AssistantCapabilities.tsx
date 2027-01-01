@@ -145,7 +145,7 @@ export function AssistantCapabilities({ bot, change }: { bot: Bot; change: (next
             </li>
             <li>
               {tr(
-                '环境查询仅支持状态与日志等只读操作。原生脚本每次最多 42 秒，严格模式 SSH 最多 35 秒。部分连接失败可重试一次。容器日志最多 300 行。',
+                '环境查询仅支持只读操作，沿用工具的无进展时限。私聊每次最多查询 300 行容器日志，群聊只返回日志统计。',
               )}
             </li>
             <li>

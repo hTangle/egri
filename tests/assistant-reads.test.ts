@@ -19,7 +19,8 @@ import { join } from 'node:path'
 import { command, execute } from '../server/runner.ts'
 import { assistantReads } from '../server/assistant-reads.ts'
 import { localQuery, displayQuery } from '../server/assistant-query.ts'
-import { environmentId, remoteQuery, sshArgs } from '../server/assistant-environment.ts'
+import { environmentId, remoteQuery } from '../server/assistant-environment.ts'
+import { sshArgs } from '../server/legacy-environment.ts'
 import { failedToolReply } from '../server/tool-reply.ts'
 import { fixture } from './feishu-fixture.ts'
 
@@ -41,13 +42,17 @@ test('只接受本条消息标明的一个环境编号，不能从引用、命�
 test('远端命令结构固定，目标仅来自唯一环境记录，严格校验 SSH 主机且不更新已信任清单', () => {
   const info = { deploy_machine: 'test.invalid', shell_user: 'diagnosis', ssh_port: '2222', env_id: env }
   const row = { code: 0, count: 1, data: [info] }
-  const argv = sshArgs(env, row, {
-    query: 'logs',
-    namespace: 'apps',
-    pod: 'bot-0',
-    previous: true,
-    lines: 23,
-  })
+  const argv = sshArgs(
+    env,
+    row,
+    remoteQuery({
+      query: 'logs',
+      namespace: 'apps',
+      pod: 'bot-0',
+      previous: true,
+      lines: 23,
+    }),
+  )
   assert.ok(argv.includes('StrictHostKeyChecking=yes'))
   assert.ok(argv.includes('UpdateHostKeys=no'))
   assert.ok(argv.includes('BatchMode=yes'))
@@ -62,7 +67,7 @@ test('远端命令结构固定，目标仅来自唯一环境记录，严格校�
       { shell_user: 'another user' },
     ].map((change) => ({ ...row, data: [{ ...info, ...change }] })),
   ])
-    assert.throws(() => sshArgs(env, bad, { query: 'status' }))
+    assert.throws(() => sshArgs(env, bad, remoteQuery({ query: 'status' })))
   for (const bad of [
     { query: 'restart' },
     { query: 'logs', namespace: 'apps', pod: '-f' },

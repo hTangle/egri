@@ -28,7 +28,15 @@ function pinned(home: string, root: string) {
     if (!script) return
     return {
       script,
-      digest: hash(JSON.stringify(['group-environment-v1', p.skill, p.script, root, script])),
+      digest: hash(
+        JSON.stringify([
+          p.transport === 'skill' ? 'group-environment-skill-v1' : 'group-environment-v1',
+          p.skill,
+          p.script,
+          root,
+          script,
+        ]),
+      ),
     }
   } catch {
     return

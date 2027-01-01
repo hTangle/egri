@@ -29,7 +29,11 @@ export async function assistantHost(
   let environment: AssistantHost['environment'] = environmentPlugin ? 'unavailable' : 'disabled'
   if (environmentSkill) {
     try {
-      environment = nativeEnvironmentScript(environmentSkill) ? 'native' : 'strict'
+      environment = nativeEnvironmentScript(environmentSkill)
+        ? environmentPlugin?.transport === 'skill'
+          ? 'skill'
+          : 'native'
+        : 'strict'
     } catch {
       environment = 'changed'
     }

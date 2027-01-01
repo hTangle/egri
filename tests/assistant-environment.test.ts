@@ -7,8 +7,8 @@ import { nativeEnvironmentScript } from '../server/environment-skill.ts'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { environmentId, environmentTool, remoteQuery, sshArgs } from '../server/assistant-environment.ts'
-import { remoteFailure } from '../server/assistant-query.ts'
+import { environmentId, environmentTool, remoteQuery } from '../server/assistant-environment.ts'
+import { remoteFailure, sshArgs } from '../server/legacy-environment.ts'
 import { assistantReads } from '../server/assistant-reads.ts'
 import { stageSkills } from '../server/assistant-skills.ts'
 
@@ -45,7 +45,7 @@ test('站点别名与通用编号共用引用过滤和唯一性检查', () => {
 
 test('Environment 只接收本轮唯一编号，节点、调度约束和事件均限固定字段', () => {
   assert.equal(environmentId(JSON.stringify({ Environment: '[' + url + '](' + url + ')' })), id)
-  const argv = sshArgs(id, info, { query: 'nodes', selector: 'pool=infra' })
+  const argv = sshArgs(id, info, remoteQuery({ query: 'nodes', selector: 'pool=infra' }))
   for (const flag of [
     'StrictHostKeyChecking=yes',
     'UpdateHostKeys=no',

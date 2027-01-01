@@ -148,7 +148,7 @@ test(
   { skip: process.platform === 'win32' },
   async () => {
     const { spawnSync } = await import('node:child_process')
-    const { groupConnectionGuard } = await import('../server/environment-skill.ts')
+    const { groupConnectionGuard } = await import('../server/legacy-environment.ts')
     const query = groupRemoteQuery({ query: 'pods', filter: 'demo' })
     const path = 'export PATH=/usr/bin:/bin'
     const host = 'demo@server.invalid'

@@ -28,7 +28,22 @@ See the [validation and filtering code](../server/code/merge-request.ts). Worksp
 
 ## Environment provider
 
-`EGRI_ENVIRONMENT_PLUGIN` exports `skill` (a lowercase skill name), `script` (a shell script basename), and `async resolveTarget(id, signal, request)`. An optional `label` can name the site in an explicit environment ID request. If an existing installation has a custom boolean permission key, `permissionAlias` maps it to `environment` in the assistant settings while retaining the stored key for rollback. The optional `allowNative` flag defaults to false. Install the matching skill with a `SKILL.md` file and a `scripts/<script>` file in the operator's local Claude skills directory.
+Set `EGRI_ENVIRONMENT_PLUGIN` to a trusted operator module. To let a skill handle connections, use a module like this one.
+
+```js
+export const skill = 'sample-query'
+export const script = 'read.sh'
+export const transport = 'skill'
+export const allowNative = true
+```
+
+Install the skill in `~/.claude/skills/<skill>/` with a `SKILL.md` and `scripts/<script>`. Review the script and its dependencies before approving them. The script runs as the service account and must resolve the exact requested ID, enforce access on the target, protect credentials and handle cleanup. Keep all executables outside untrusted worktrees. Store the reviewed script’s lowercase SHA-256 digest alone in `~/.config/egri/<skill>.skill.sha256` with mode 0600. Missing or changed approvals block execution. Do not automatically approve file changes.
+
+Egri requires permission and a single explicit 24-character hexadecimal environment ID in the current message. It passes that ID and a fixed read-only shell query as two separate arguments to the verified Bash script. The skill chooses how to connect and must execute the second argument intact, preserve stdout and return its exit status. Egri accepts one complete result between per-call markers, removes connection banners and filters sensitive output. A failed call cannot fall back to a direct connection. The script gets a private temporary HOME and TMPDIR for each call, with a minimal system PATH. Set the optional `scratchRoot` to an existing absolute directory for these temporary folders.
+
+### Legacy registry adapters
+
+Existing modules without a transport setting keep their previous connection checks and approvals. This mode exports `skill` (a lowercase skill name), `script` (a shell script basename), and `async resolveTarget(id, signal, request)`. An optional `label` can name the site in an explicit environment ID request. If an existing installation has a custom boolean permission key, `permissionAlias` maps it to `environment` in the assistant settings while retaining the stored key for rollback. The optional `allowNative` flag defaults to false. Install the matching skill with a `SKILL.md` file and a `scripts/<script>` file in the operator's local Claude skills directory.
 
 The request function has the standard fetch signature. Use a fixed trusted directory endpoint, reject redirects and respect the abort signal. Return a single record in the following shape.
 
@@ -46,7 +61,7 @@ Leave native mode disabled unless the operator reviewed the entire script and it
 
 When native mode and the script pin are configured, the owner can grant group queries from **Local Skills → Configure group queries**. A legacy document grant or a bulk selection cannot enable this capability. It inherits the skill defaults for current and future enabled groups. Additional group exclusions survive disabling access. A new script fingerprint requires a new grant.
 
-The current message must mention the assistant and specify one environment ID. The server binds the ID, validates the registry target and checks the actual SSH arguments against a fixed query. The native adapter can prepend a literal PATH and use its reviewed host-key, known-hosts and log-level options. Groups can check host and service status, pod placement, node capacity and pod event summaries. Log queries return remote aggregate counts only. There is no shell input, arbitrary host selection, file or credential access, or write operation. Grant access only if group members may see these details for environments reachable by the adapter.
+The current message must mention the assistant and specify one environment ID. The server binds the ID and the reviewed script version, limits the query to permitted fields and rechecks authorization before returning results. Changing the transport requires separate approval. Groups can check host and service status, pod placement, node capacity and pod event summaries. Log queries return remote aggregate counts only. There is no shell input, arbitrary host selection, file or credential access, or write operation. Grant access only if group members may see these details for environments reachable by the adapter.
 
 The [test fixtures](../tests/fixtures) demonstrate the module exports with synthetic data. They are for offline testing only.
 

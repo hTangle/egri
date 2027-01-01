@@ -183,6 +183,7 @@ export function AssistantToolPanel({
               {
                 {
                   disabled: tr('未配置环境插件'),
+                  skill: tr('由已核准的技能建立连接，仅接收只读查询结果'),
                   native: tr('使用已授权原生脚本的 SSH 校验设置'),
                   strict: tr('严格校验 SSH 主机身份'),
                   changed: tr('授权脚本已变化，已阻止执行'),
