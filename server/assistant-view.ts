@@ -1,7 +1,7 @@
 import { lstat, mkdir, mkdtemp, readdir, realpath, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { admissible, publicName, readSnapshot, safeContent } from './assistant-content.ts'
+import { admissible, publicName, readSnapshot, safeContent, textFileName } from './assistant-content.ts'
 import { visiblePath, gitRead } from './runtime/repository.ts'
 import { projectName } from './assistant-paths.ts'
 
@@ -111,11 +111,7 @@ export async function withReadView(
               if (!visiblePath(path) || !publicName(path) || (allowed && !allowed.has(path))) return
               const src = join(root, path)
               if (f.isDirectory()) return src
-              if (
-                !f.isFile() ||
-                /\.(?:zip|gz|tar|png|webp|pdf|jpe?g|gif|woff2?|mp[34]|exe|wasm)$/i.test(path)
-              )
-                return
+              if (!f.isFile() || !textFileName(path)) return
               if (++count > 100000) throw Error('view too large')
               const dest = join(view, path)
               const stamp = await version(src).catch(() => undefined)

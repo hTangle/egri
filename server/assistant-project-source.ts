@@ -2,10 +2,10 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { admissible, publicName, readSnapshot, safeContent } from './assistant-content.ts'
+import { admissible, publicName, readSnapshot, safeContent, textFileName } from './assistant-content.ts'
 import { directRepository, gitRead, visiblePath } from './runtime/repository.ts'
 import { localView, reader } from './runtime/review-git.ts'
-export const permitted = (path: string) => visiblePath(path) && publicName(path)
+export const permitted = (path: string) => visiblePath(path) && publicName(path) && textFileName(path)
 export const relativeFile = z.string().refine(permitted)
 export const lines = { start: z.int().positive().optional(), end: z.int().positive().optional() }
 

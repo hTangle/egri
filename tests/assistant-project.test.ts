@@ -103,7 +103,9 @@ test(
   async (t) => {
     const { p, call, reads, views } = setup(t)
     p.put('src/data.ts', 'keep hidden\n' + sample)
+    p.put('report.pdf', 'keep hidden')
     p.commit()
+    await assert.rejects(call('git_show', { path: 'report.pdf' }))
     p.put('src/data.ts', 'safe now')
     await assert.rejects(call('git_show', { path: 'src/data.ts', end: 1 }))
     await assert.rejects(call('git_blame', { path: 'src/data.ts' }))
@@ -125,6 +127,7 @@ test(
     for (const path of [
       'omit.ts',
       'extra.ts',
+      'report.pdf',
       'new.ts',
       'symlink.ts',
       'hardlink.ts',

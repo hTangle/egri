@@ -34,6 +34,11 @@ export async function safeContent(content: string): Promise<boolean> {
 const privateName =
   /^(?:\.|ssh$|kubeconfig|netrc$|vault(?:[._-]|$)|secrets?(?:[._-]|$)|credentials?(?:[._-]|$)|id_(?:rsa|dsa|ecdsa|ed25519)|private[-_]?key|auth\.json$|(?:application|settings|config)[.-](?:prod(?:uction)?|local|private)(?:[.-]|$)|(?:service[-_]?account|client[-_]?secret)(?:[.-]|$))|(?:^|[._-])(?:passwords?|credentials?|secrets?|tokens?|keytab|keystore|tfstate|dump|bak|log|env)(?:[._-]|$)|\.(?:der|pem|key|pfx|p12|jks|kdbx|crt|cer|db|sqlite3?)(?:$|[-.])/i
 
+// Reject non-source formats even if a particular file decodes as UTF-8.
+export function textFileName(path: string) {
+  return !/\.(?:zip|gz|tar|png|webp|pdf|jpe?g|gif|woff2?|mp[34]|exe|wasm)$/i.test(path)
+}
+
 export function publicName(path: string) {
   return !literal.test(path) && path.split('/').every((name) => name && !privateName.test(name))
 }
