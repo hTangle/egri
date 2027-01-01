@@ -1,5 +1,6 @@
 import { Foreground, nativeTimeout, requestTimeout } from './native-work.ts'
 import { OpenCodeJobs } from './opencode-background.ts'
+import { acpTodos, reportPlan } from './todos.ts'
 import { PiReply } from './pi/reply.ts'
 import { piTool, type PiGuard } from './pi/bridge.ts'
 import { steerRpc } from './steering.ts'
@@ -23,6 +24,7 @@ export function acp(
   let denied = false
   let jobs: OpenCodeJobs | undefined
   const foreground = new Foreground(ch)
+  const todos = acpTodos(ch)
   let prompted = false
   let emitted = false
   let since = 0
@@ -309,11 +311,13 @@ export function acp(
       // session/load replays the full transcript before its response.
       if (!prompted || !session || method !== 'session/update' || p.sessionId !== session) return
       const update = obj(p.update)
+      if (update.sessionUpdate === 'plan') return reportPlan(ch, update.entries)
       if (update.sessionUpdate === 'usage_update') return ch.usage(acpContext(update))
       if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
         const call = str(update.toolCallId)
         if (foreground.finished(call) && (update.status === 'pending' || update.status === 'in_progress'))
           return
+        todos(update)
         toolSeen = true
         if (update.sessionUpdate === 'tool_call') flush()
         const raw = obj(update.rawOutput)

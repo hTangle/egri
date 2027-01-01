@@ -152,6 +152,14 @@
   color: var(--brand);
   background: var(--soft);
 }
+.thread-bar .toolbar .with-progress {
+  display: flex;
+  width: auto;
+  padding: 0 7px;
+  gap: 5px;
+  font: 12px var(--mono);
+  font-variant-numeric: tabular-nums;
+}
 .popover {
   right: 45px;
   min-width: 155px;
@@ -355,18 +363,55 @@
   font: 12px var(--mono);
   color: var(--muted);
 }
-.checklist {
-  display: grid;
-  list-style: none;
+.overview .session-plan h4 {
   margin: 0;
+}
+.session-plan button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 5px;
+  padding: 3px 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.session-plan button:hover {
+  color: var(--brand);
+}
+.session-plan .count {
+  margin-left: auto;
+}
+.checklist {
+  --step-gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+  margin: 10px 0 0;
   padding: 0;
-  gap: 12px;
+  gap: var(--step-gap);
 }
 .checklist li {
+  align-items: flex-start;
+  line-height: 18px;
   font-size: 13px;
   color: var(--muted);
   gap: 10px;
   position: relative;
+}
+.checklist li > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.checklist li > :is(svg, small) {
+  flex: none;
+}
+.checklist small {
+  font-size: 11px;
+  font-weight: 500;
+}
+.checklist [data-step='in_progress'] small {
+  color: var(--warning);
 }
 .checklist i {
   display: grid;
@@ -380,12 +425,12 @@
 }
 .checklist li:not(:last-child):before {
   content: '';
-  height: calc(100% - 7px);
+  bottom: calc(2px - var(--step-gap));
   background: var(--soft);
   width: 1px;
   position: absolute;
   left: 8px;
-  top: calc(50% + 10px);
+  top: 19px;
 }
 .checklist [data-step='in_progress'] {
   color: var(--ink);
@@ -1104,7 +1149,7 @@
     margin-bottom: 8px;
   }
   .checklist {
-    gap: 9px;
+    --step-gap: 9px;
   }
   .overview .changed {
     margin: 12px 0 4px;

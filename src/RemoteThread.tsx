@@ -1,5 +1,6 @@
 import { dateLocale, tr } from './i18n.ts'
 import { useReturnPosition } from './workspace-update.ts'
+import { replyChecklist } from './reply-checklist.ts'
 import { PageState } from './PageState.tsx'
 import { SessionJobs } from './RunningTasks.tsx'
 import { DeadlineStatus, ActivitySummary } from './RunProgress.tsx'
@@ -258,20 +259,79 @@ function SessionMRs({ links }: { links: NonNullable<RemoteDetail['mergeRequests'
   )
 }
 
+function todoProgress(todos: RemoteDetail['todos']) {
+  return todos.filter((t) => t.status === 'completed').length + '/' + todos.length
+}
+
+function todoLabel(status: string, running: boolean) {
+  if (status === 'completed') return tr('已完成')
+  if (status === 'in_progress') return running ? tr('进行中') : tr('未完成')
+  if (status === 'cancelled' || status === 'canceled') return tr('已取消')
+  return tr('待处理')
+}
+
+function SessionTodos({
+  todos,
+  running,
+  title,
+}: {
+  todos: RemoteDetail['todos']
+  running: boolean
+  title: string
+}) {
+  const [open, setOpen] = useState(true)
+  return (
+    <section aria-label={title} className="session-plan">
+      <h4>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          {title}
+          <span className="count" aria-live="polite">
+            {todoProgress(todos)}
+          </span>
+        </button>
+      </h4>
+      {open && (
+        <ol className="checklist">
+          {todos.map((t, i) => {
+            const state = t.status === 'in_progress' && !running ? 'incomplete' : t.status
+            return (
+              <li key={i} data-step={state}>
+                {state === 'completed' ? (
+                  <i>
+                    <Check size={12} strokeWidth={3} />
+                  </i>
+                ) : state === 'in_progress' ? (
+                  <i />
+                ) : (
+                  <CircleDashed size={17} />
+                )}
+                <span dir="auto">{t.content}</span>
+                <small>{todoLabel(t.status, running)}</small>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+    </section>
+  )
+}
+
 function Sidebar({
   d,
+  checklist,
   git,
   show,
   close,
 }: {
   d: RemoteDetail
+  checklist: RemoteDetail['todos']
   git?: RemoteFiles
   show: ShowTool
   close: () => void
 }) {
   const { data } = useUI()
   const { session: s, todos, tokens } = d
-  const done = todos.filter((t) => t.status === 'completed').length
   const branch = git?.text?.match(/^# branch\.head (.+)$/m)?.[1]
   const files = git?.diffs ?? []
   return (
@@ -286,33 +346,15 @@ function Sidebar({
       {!!s.workNow?.jobs.length && (
         <SessionJobs key={'jobs/' + s.id} session={s.id} jobs={s.workNow.jobs} />
       )}
-      {!!d.mergeRequests?.length && <SessionMRs key={s.id} links={d.mergeRequests} />}
-      {todos.length > 0 && (
-        <section>
-          <div className="section-title">
-            <h4>{tr('任务进度')}</h4>
-            <span className="count">
-              {done} / {todos.length}
-            </span>
-          </div>
-          <ol className="checklist">
-            {todos.map((t, i) => (
-              <li key={i} data-step={t.status}>
-                {t.status === 'completed' ? (
-                  <i>
-                    <Check size={12} strokeWidth={3} />
-                  </i>
-                ) : t.status === 'in_progress' ? (
-                  <i />
-                ) : (
-                  <CircleDashed size={17} />
-                )}
-                <span>{t.content}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
+      {checklist.length > 0 && (
+        <SessionTodos
+          key={'todos/' + s.id}
+          todos={checklist}
+          running={s.thinking}
+          title={todos.length ? tr('任务进度') : tr('回复清单')}
+        />
       )}
+      {!!d.mergeRequests?.length && <SessionMRs key={s.id} links={d.mergeRequests} />}
       {d.isolatedReview ? (
         <section>
           <h4>{tr('临时只读评审')}</h4>
@@ -1002,6 +1044,17 @@ export default function RemoteThread({
     polling,
     network,
   } = useRemoteDetail(id, data.demo, version, remote.api)
+  const last = d?.messages.at(-1)
+  const finalReply =
+    !d?.todos.length &&
+    !d?.session.thinking &&
+    last?.role === 'agent' &&
+    !last.live &&
+    !last.scheduleReceipt
+      ? last.text
+      : ''
+  const checkboxes = useMemo(() => replyChecklist(finalReply), [finalReply])
+  const checklist = d?.todos.length ? d.todos : checkboxes
   const list = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const [awayFromRequest, setAwayFromRequest] = useState(false)
@@ -1241,6 +1294,11 @@ export default function RemoteThread({
         }
         menu={menu}
         detail={!!documentLink || detail}
+        detailProgress={
+          checklist.length && !documentLink && !side
+            ? { name: d.todos.length ? tr('任务进度') : tr('回复清单'), value: todoProgress(checklist) }
+            : undefined
+        }
         showDetail={documentLink ? closePreview : showDetail}
         project={projectName(s.directory)}
         location={[
@@ -1677,7 +1735,13 @@ export default function RemoteThread({
                   />
                 </aside>
               ) : (
-                <Sidebar d={d} git={git} show={show} close={() => showDetail(false)} />
+                <Sidebar
+                  d={d}
+                  checklist={checklist}
+                  git={git}
+                  show={show}
+                  close={() => showDetail(false)}
+                />
               )}
             </>
           )

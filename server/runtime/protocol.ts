@@ -22,6 +22,7 @@ export function obj(value: unknown): Frame {
 }
 export const str = (value: unknown) => (typeof value === 'string' ? value : '')
 export type Prompt = {
+  enableTodoTools?: true
   nativeTiming?: import('../../timeouts.ts').NativeTiming
   continuation?: true
   plugin?: { name: string; args: string[]; profile?: 'pi' }
@@ -81,6 +82,7 @@ export type SteerInput = Pick<Prompt, 'text' | 'images'> & { id: string }
 export type SteerResult = 'accepted' | 'rejected' | 'unknown'
 export type Steer = (input: SteerInput, settle: (result: SteerResult) => void) => 'await-replay' | void
 export type Output = {
+  todos?(change: import('./todos.ts').TodoUpdate): void
   processStarted?(pid: number): void
   processExited?(): void
   pluginStatus?(status: Partial<PluginCapabilities>): void

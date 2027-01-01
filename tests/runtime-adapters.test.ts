@@ -8,6 +8,7 @@ import { Turn } from '../server/runtime/turn.ts'
 import { obj } from '../server/runtime/protocol.ts'
 import type { NativeAgent, Frame, Prompt } from '../server/runtime/protocol.ts'
 import type { RemoteMessage } from '../shared.ts'
+import { applyTodos, type Todo } from '../server/runtime/todos.ts'
 
 function driver(
   agent: NativeAgent,
@@ -28,6 +29,10 @@ function driver(
     },
     save: (m) => saved.push(m),
   })
+  let todos: Todo[] = []
+  turn.output.todos = (change) => {
+    todos = applyTodos(todos, change)
+  }
   const adapter = { claude, codex, opencode }[agent](
     { agent, directory: '/project', text: 'hi', nativeId, ...settings },
     {
@@ -40,8 +45,114 @@ function driver(
     },
   )
   adapter.start()
-  return { turn, saved, events, written, ids, ends, ...adapter }
+  return { turn, saved, events, written, ids, ends, todos: () => todos, ...adapter }
 }
+
+test('Codex 只采用当前线程和轮次的结构化计划，空计划清除进度', () => {
+  const d = driver('codex', 'thread')
+  d.receive({ id: 1, result: {} })
+  d.receive({
+    id: 2,
+    result: {
+      thread: { id: 'thread' },
+      cwd: '/project',
+      sandbox: { type: 'workspaceWrite' },
+      approvalPolicy: 'untrusted',
+    },
+  })
+  d.receive({ id: 3, result: { turn: { id: 'turn' } } })
+  const plan = (plan: unknown, threadId = 'thread', turnId = 'turn') =>
+    d.receive({ method: 'turn/plan/updated', params: { plan, threadId, turnId, explanation: 'hidden' } })
+  plan([
+    { step: '读取', status: 'completed' },
+    { step: '验证', status: 'inProgress' },
+  ])
+  plan([], 'child')
+  plan([], 'thread', 'old')
+  plan([{ step: '', status: 'bad' }])
+  assert.deepEqual(d.todos(), [
+    { content: '读取', status: 'completed' },
+    { content: '验证', status: 'in_progress' },
+  ])
+  plan([])
+  assert.deepEqual(d.todos(), [])
+  d.turn.close()
+})
+
+test('OpenCode 接收 ACP 计划，忽略历史与其他会话，隐藏敏感内容', () => {
+  const d = driver('opencode', 's')
+  const plan = (content: string, sessionId = 's') =>
+    d.receive({
+      method: 'session/update',
+      params: {
+        sessionId,
+        update: {
+          sessionUpdate: 'plan',
+          entries: [{ content, status: 'pending', priority: 'high' }],
+        },
+      },
+    })
+  d.receive({ id: 1, result: { agentCapabilities: { loadSession: true } } })
+  plan('历史')
+  d.receive({ id: 2, result: {} })
+  plan('其他', 'other')
+  assert.deepEqual(d.todos(), [])
+  plan('准备部署')
+  assert.deepEqual(d.todos(), [{ content: '准备部署', status: 'pending' }])
+  plan('token=PRIVATE_VALUE')
+  assert.doesNotMatch(JSON.stringify(d.todos()), /PRIVATE_VALUE/)
+  const tool = (update: Frame) =>
+    d.receive({
+      method: 'session/update',
+      params: { sessionId: 's', update },
+    })
+  const todos = [{ content: '校验结果', status: 'completed' }]
+  tool({
+    sessionUpdate: 'tool_call',
+    toolCallId: 'a',
+    title: 'todowrite',
+    status: 'in_progress',
+    rawInput: { todos },
+  })
+  assert.notDeepEqual(d.todos(), todos)
+  tool({ sessionUpdate: 'tool_call_update', toolCallId: 'a', status: 'completed' })
+  assert.deepEqual(d.todos(), todos)
+  tool({
+    sessionUpdate: 'tool_call',
+    toolCallId: 'b',
+    name: 'todowrite',
+    status: 'failed',
+    rawInput: { todos: [] },
+  })
+  assert.deepEqual(d.todos(), todos)
+  d.turn.close()
+})
+
+test('Claude 主会话按成功回执更新 TodoWrite 和 Tasks，失败、回放和子任务不覆盖', () => {
+  const d = driver('claude', 'original')
+  d.receive({ type: 'system', subtype: 'init', session_id: 'original' })
+  const invoke = (name: string, input: Frame, result: Frame, flags: Frame = {}, error = false) => {
+    const use = { type: 'tool_use', id: name, name, input }
+    const reply = { type: 'tool_result', tool_use_id: name, is_error: error }
+    d.receive({ type: 'assistant', message: { content: [use] }, ...flags })
+    d.receive({ type: 'user', message: { content: [reply] }, tool_use_result: result, ...flags })
+  }
+  invoke('TodoWrite', { todos: [] }, { newTodos: [{ content: '编写测试', status: 'in_progress' }] })
+  for (const flags of [{ parent_tool_use_id: 'child' }, { isReplay: true }])
+    invoke('TodoWrite', { todos: [] }, {}, flags)
+  invoke('TodoWrite', { todos: [] }, {}, {}, true)
+  assert.deepEqual(d.todos(), [{ content: '编写测试', status: 'in_progress' }])
+  invoke('TaskCreate', { subject: '初稿' }, { task: { id: '7', subject: '审查' } })
+  invoke('TaskUpdate', { taskId: '7', status: 'completed' }, { success: false })
+  assert.deepEqual(d.todos(), [{ id: '7', content: '审查', status: 'pending' }])
+  invoke('TaskUpdate', { taskId: '7', status: 'in_progress' }, { success: true })
+  assert.equal(d.todos()[0].status, 'in_progress')
+  invoke('TaskList', {}, { tasks: [{ id: '7', subject: '审查', status: 'completed' }] })
+  assert.equal(d.todos()[0].status, 'completed')
+  invoke('TaskUpdate', { taskId: '7', status: 'deleted' }, { success: true })
+  assert.deepEqual(d.todos(), [])
+  d.turn.close()
+})
 
 test('Claude 只上报主轮次的阶段，准备参数和重试不生成步骤，并行工具全部返回后才进入等待', () => {
   const d = driver('claude', 'original')

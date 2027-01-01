@@ -16,6 +16,8 @@ const sources: Record<NativeAgent, Reader> = {
   opencode: openCodeHistory,
 }
 export type Session = RemoteSession & {
+  todos?: import('../todos.ts').Todo[]
+  dormantTasks?: import('../todos.ts').Todo[]
   agent: Target['agent']
   mrReview?: true
   dispatchTurn?: true
@@ -256,7 +258,13 @@ export class History {
       }
       // A thread created by Egri can later be continued from the CLI as well.
       if (added.length || !s.imported)
-        this.sessions.put({ ...s, imported: true, updated: Math.max(s.updated, source.entry.modified) })
+        this.sessions.put({
+          ...s,
+          todos: added.length ? undefined : s.todos,
+          dormantTasks: added.length ? undefined : s.dormantTasks,
+          imported: true,
+          updated: Math.max(s.updated, source.entry.modified),
+        })
       return { id: s.id, added: added.length }
     })
   }

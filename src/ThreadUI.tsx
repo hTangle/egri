@@ -29,6 +29,7 @@ export function ThreadBar({
   channel,
   menu,
   detail,
+  detailProgress,
   showDetail,
   settings,
   sync,
@@ -46,6 +47,7 @@ export function ThreadBar({
   settings?: () => void
   sync?: () => void
   extra?: ReactNode
+  detailProgress?: { name: string; value: string }
   children?: ReactNode
   rename?: () => void
 }) {
@@ -93,12 +95,15 @@ export function ThreadBar({
         </button>
         <div className="separator" />
         <button
-          className="icon"
+          className={detailProgress ? 'icon with-progress' : 'icon'}
           title={tr('会话详情')}
+          aria-label={tr('会话详情')}
+          aria-description={detailProgress && detailProgress.name + ' ' + detailProgress.value}
           aria-pressed={detail}
           onClick={() => showDetail(!detail)}
         >
           <PanelRight size={18} />
+          {detailProgress && <span>{detailProgress.value}</span>}
         </button>
         {more && (
           <>

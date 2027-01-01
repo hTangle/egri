@@ -51,8 +51,22 @@ const runtime = new Runtime(store, {
     },
   },
   run: async (_, prompt, out, signal) => {
+    if (prompt.text === '清单示例') {
+      out.finish('list', '- [x] 整理需求\n- [ ] 运行测试')
+      return
+    }
+    if (prompt.text === '无清单') {
+      out.finish('plain', '普通答复')
+      return
+    }
     assert.equal(prompt.text, '后台任务布局检查')
     out.native(crypto.randomUUID())
+    const tasks = [
+      { content: '读取需求', status: 'completed' },
+      { content: prompt.directory === two ? '核对文档' : '核对布局', status: 'in_progress' },
+      { content: '运行回归测试', status: 'pending' },
+    ] as const
+    out.todos!([...tasks])
     const titles = prompt.directory === two ? ['校验文档引用', '生成配置说明'] : ['检查组件布局']
     const jobs = titles.map((title, i) => ({
       id: crypto.randomUUID(),
@@ -72,6 +86,7 @@ const runtime = new Runtime(store, {
     return new Promise((resolve) => {
       signal.addEventListener('abort', () => resolve('cancelled'), { once: true })
       finishJobs.push(() => {
+        out.todos!(tasks.map(({ content }) => ({ content, status: 'completed' })))
         out.background!(0)
         out.finish('reply', '检查完成')
         resolve(undefined)
@@ -353,6 +368,17 @@ try {
   assert.match(await items.first().innerText(), /运行中/)
   assert.match(await items.nth(1).innerText(), /等待中/)
   assert.doesNotMatch(await list.innerText(), /后台任务|校验文档引用|检查组件布局/)
+  const plan = page.locator('.overview .checklist')
+  const progress = page.getByTitle('会话详情', { exact: true })
+  await plan.getByText('核对文档').waitFor()
+  assert.equal(await progress.innerText(), '1/3')
+  assert.deepEqual(await plan.locator('small').allTextContents(), ['已完成', '进行中', '待处理'])
+  const planToggle = page.locator('.overview .session-plan button')
+  await planToggle.click()
+  await plan.waitFor({ state: 'detached' })
+  assert.match(await planToggle.innerText(), /1\/3/)
+  await planToggle.click()
+  await plan.getByText('核对文档').waitFor()
   await shot('session-jobs')
   await items.first().click()
   await btn('查看最新输出').click()
@@ -360,11 +386,16 @@ try {
   await btn('关闭').click()
   await row(titles[8]).click()
   await jobs.getByText('检查组件布局').waitFor()
+  await plan.getByText('核对布局').waitFor()
+  assert.doesNotMatch(await plan.innerText(), /核对文档/)
   assert.equal(await items.count(), 1)
   await page.setViewportSize({ width: 390, height: 844 })
   await jobs.waitFor({ state: 'hidden' })
+  assert.equal(await progress.innerText(), '1/3')
   await page.getByTitle('会话详情').click()
   await items.first().waitFor()
+  await plan.getByText('核对布局').waitFor()
+  assert.ok(await plan.evaluate((n) => n.scrollWidth <= n.clientWidth + 1))
   assert.ok(await items.first().evaluate((n) => n.scrollWidth <= n.clientWidth + 1))
   await shot('session-jobs-mobile')
   await items.first().click()
@@ -373,7 +404,22 @@ try {
   await btn('关闭').click()
   for (const finish of finishJobs) finish()
   await jobs.waitFor({ state: 'detached' })
+  await progress.getByText('3/3').waitFor()
+  assert.equal(await plan.locator('[data-step="completed"]').count(), 3)
   assert.equal(await links.count(), 5)
+  await page.reload()
+  await progress.getByText('3/3').waitFor()
+  await progress.click()
+  await plan.getByText('核对布局').waitFor()
+  assert.equal(await plan.locator('[data-step="completed"]').count(), 3)
+  await runtime.request({ op: 'send', id: ids[8], text: '清单示例' })
+  await planToggle.getByText('回复清单').waitFor()
+  await plan.getByText('整理需求').waitFor()
+  assert.deepEqual(await plan.locator('small').allTextContents(), ['已完成', '待处理'])
+  assert.equal(runtime.detail(ids[8]).todos.length, 0)
+  await runtime.request({ op: 'send', id: ids[8], text: '无清单' })
+  await plan.waitFor({ state: 'detached' })
+  assert.equal(await progress.innerText(), '')
   assert.equal(runtime.activeCounts().background, 0)
   console.log(
     'PASS background jobs only in selected session details, distinct outputs on desktop and mobile',

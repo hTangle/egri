@@ -1,6 +1,7 @@
 import { claudeTiming } from './native-timeouts.ts'
 import { Foreground, nativeTimeout, requestTimeout } from './native-work.ts'
 import { BackgroundTasks } from './claude-background.ts'
+import { claudeTodos } from './todos.ts'
 import { reviewPolicy } from './review-brief.ts'
 import { assistantOptions } from '../runner.ts'
 import { claudeContent } from '../vision.ts'
@@ -58,6 +59,7 @@ export const claude: Factory = (prompt, ch) => {
   let key = ''
   const activeTools = new Set<string>()
   const background = new BackgroundTasks(ch)
+  const todos = claudeTodos(ch)
   // Only a native root tool invocation can hold the foreground clock. UI step
   // previews, text, retry events and untrusted output never establish liveness.
   const foreground = new Foreground(ch)
@@ -399,6 +401,7 @@ export const claude: Factory = (prompt, ch) => {
             if (part.type === 'tool_use' && row.type === 'assistant') {
               if (!str(part.id) || str(part.id).length > 512) uncertain = true
               if (!child) {
+                todos(part)
                 content = true
                 if (str(part.id)) activeTools.add(str(part.id))
                 if (str(part.name))
@@ -413,6 +416,7 @@ export const claude: Factory = (prompt, ch) => {
                 parents.set(str(part.id), str(row.parent_tool_use_id))
               ch.step(str(part.id), { name: str(part.name), input: part.input, child })
             } else if (part.type === 'tool_result' && row.type === 'user') {
+              if (!child) todos(part, row.tool_use_result)
               parents.delete(str(part.tool_use_id))
               ch.step(str(part.tool_use_id), {
                 output: toolText(part.content),

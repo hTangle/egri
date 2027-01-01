@@ -1,4 +1,5 @@
 import { codexTiming, openCodeTiming, supportsOpenCodeTiming } from './native-timeouts.ts'
+import { todoEnvironment } from './native-options.ts'
 import { shellProbe } from './native-work.ts'
 import { openPiGuard, type PiGuard } from './pi/bridge.ts'
 import { commandResult } from './history/opencode.ts'
@@ -128,8 +129,10 @@ async function invokeCli(
       return signal.aborted ? '任务已中断' : '无法核对 OpenCode 权限或模型网关，未发送任务。'
     }
   }
+  const base = env
+  if (prompt.enableTodoTools) env = await todoEnvironment(file, prompt, base, signal)
   if (prompt.agent === 'opencode' && prompt.nativeTiming?.opencodeMcpMinutes) {
-    const next = openCodeTiming(prompt, env)
+    const next = openCodeTiming(prompt, env, env !== base)
     if (next !== env && (await supportsOpenCodeTiming(file, env, signal))) env = next
   }
   const extraArgs = prompt.agent === 'codex' ? await codexTiming(prompt, env) : []

@@ -24,6 +24,71 @@ function local(run: Execute) {
   return { runtime, store, create, detail }
 }
 
+test('任务清单实时通知并保留到本轮结束，不进入索引，不串会话或接受迟到更新', async () => {
+  let output!: Parameters<Execute>[2]
+  let release!: () => void
+  const { runtime, store, create, detail } = local(async (_, prompt, out) => {
+    out.native('tasks')
+    output = out
+    if (prompt.text === '开始')
+      await new Promise<void>((r) => {
+        release = r
+      })
+    out.finish('result', 'OK')
+  })
+  const id = create()
+  const other = create()
+  const send = (text: string) => runtime.request({ op: 'send', id, text })
+  send('开始')
+  await tick()
+  let notices = 0
+  const unsubscribe = runtime.subscribe(id, () => notices++)
+  const first = output
+  first.todos?.([{ id: '2', content: '本轮测试', status: 'in_progress' }])
+  first.todos?.([{ id: '2', content: '本轮测试', status: 'in_progress' }])
+  assert.equal(notices, 1)
+  assert.deepEqual(detail(id).todos, [{ content: '本轮测试', status: 'in_progress' }])
+  assert.deepEqual(detail(other).todos, [])
+  assert.doesNotMatch(JSON.stringify(runtime.index()), /本轮测试/)
+  first.todos?.({ id: '2', status: 'completed' })
+  unsubscribe()
+  release()
+  await tick()
+  assert.deepEqual(detail(id).todos, [{ content: '本轮测试', status: 'completed' }])
+  send('另一个问题')
+  await tick()
+  first.todos?.([{ content: '迟到', status: 'pending' }])
+  assert.deepEqual(detail(id).todos, [])
+  assert.doesNotMatch(JSON.stringify(runtime.index()), /本轮测试/)
+  assert.doesNotMatch(JSON.stringify(detail(id).session), /本轮测试/)
+  await runtime.shutdown()
+  store.db.close()
+})
+
+test('Claude can resume a native task by ID after unrelated turns, but not after an explicit clear', async () => {
+  const { runtime, store, create, detail } = local(async (_, prompt, out) => {
+    out.native('checklist')
+    if (prompt.text === 'create') out.todos?.({ id: '7', content: 'check', status: 'pending' })
+    if (prompt.text === 'clear') out.todos?.([])
+    if (prompt.text === 'done') out.todos?.({ id: '7', status: 'completed' })
+    out.finish('result', 'OK')
+  })
+  const id = create()
+  const send = async (text: string) => {
+    await runtime.request({ op: 'send', id, text })
+    await tick()
+    return detail(id).todos
+  }
+  assert.deepEqual(await send('create'), [{ content: 'check', status: 'pending' }])
+  assert.deepEqual(await send('question'), [])
+  assert.deepEqual(await send('question'), [])
+  assert.deepEqual(await send('done'), [{ content: 'check', status: 'completed' }])
+  assert.deepEqual(await send('clear'), [])
+  assert.deepEqual(await send('done'), [])
+  await runtime.shutdown()
+  store.db.close()
+})
+
 test('Full Access 仅显式 /plan 单轮进入计划，运行中权限不改变后续设置和发送授权', async () => {
   const modes: string[] = []
   let release!: () => void

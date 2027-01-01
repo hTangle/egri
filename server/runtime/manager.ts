@@ -1,5 +1,6 @@
 import { nativeTiming, nativeTimeouts } from './native-timeouts.ts'
 import { toolProgress } from '../tool-progress.ts'
+import { applyTodos } from './todos.ts'
 import { Development, type DevelopmentHooks, type Decision } from './development.ts'
 import { gatewayProvider } from '../integration-plugins.ts'
 import { randomUUID } from 'node:crypto'
@@ -442,6 +443,8 @@ export class Runtime {
   private summary(s: Session, queue?: { queuedCount: number; queuePaused: boolean }) {
     const {
       usage: _usage,
+      todos: _todos,
+      dormantTasks: _dormantTasks,
       titlePending: _titlePending,
       compaction: _compaction,
       checkpoint: _checkpoint,
@@ -693,7 +696,7 @@ export class Runtime {
       queue,
       messages: [...page.messages, ...(this.runs.get(id)?.turn.live ?? [])],
       approvals: this.approvals(id),
-      todos: [],
+      todos: (s.todos ?? []).map(({ content, status }) => ({ content, status })),
     }
   }
   private consoles = new Map<string, { ticket: string; expires: number }>()
@@ -1952,6 +1955,12 @@ export class Runtime {
       !/^\/[\p{L}\d_-]+(?=\s|$)/u.test(text.trimStart())
     s.updated = Date.now()
     s.thinking = true
+    if (!resume) {
+      // A later TaskUpdate can name an earlier task even after intervening
+      // turns with no checklist. Keep the IDs local to this native session.
+      if (s.todos) s.dormantTasks = s.todos.some((t) => t.id) ? s.todos : undefined
+      s.todos = undefined
+    }
     s.compaction = undefined
     s.continuation = resume
       ? { trigger: resume.trigger, state: 'checking', completed: resume.completed }
@@ -2047,6 +2056,7 @@ export class Runtime {
         // Records.put uses SQLite REPLACE. A reused ID must never evict an earlier binding.
         const owner = this.history.lookup(s, nativeId)
         if (owner && owner.id !== s.id) return run.abort('该原生会话已经关联其他工作台会话')
+        if (s.nativeId !== nativeId) s.dormantTasks = undefined
         s.nativeId = nativeId
         if (s.checkpoint?.grant) s.checkpoint.grant.nativeId = nativeId
         this.sessions.put(s)
@@ -2196,6 +2206,16 @@ export class Runtime {
       }
       run.output.steering = undefined
     }
+    run.output.todos = (change) => {
+      if (run.stopped || this.runs.get(id) !== running) return
+      const before = s.todos ?? s.dormantTasks ?? []
+      const next = applyTodos(before, change)
+      if (before === next || JSON.stringify(s.todos) === JSON.stringify(next)) return
+      s.todos = next
+      s.dormantTasks = undefined
+      this.sessions.put(s)
+      this.events.emit(id)
+    }
     if (s.plugin) {
       run.output.pluginStatus = (patch) => {
         const info = s.plugin
@@ -2262,8 +2282,28 @@ export class Runtime {
           })
     // Snapshot once per turn, including any continuation of this turn.
     const timing = nativeTiming(s.agent, timeouts)
+    const enableTodoTools =
+      !source &&
+      !device &&
+      !delegated &&
+      !development &&
+      !scheduled &&
+      !reviewRevision &&
+      !resume &&
+      !queuedWork?.length &&
+      !models.manualCompact &&
+      (s.agent === 'claude' || s.agent === 'opencode')
     const invoke: Execute = (path, p, out, signal) =>
-      launch(path, timing ? { ...p, nativeTiming: timing } : p, out, signal)
+      launch(
+        path,
+        {
+          ...p,
+          ...(enableTodoTools && { enableTodoTools: true as const }),
+          ...(timing && { nativeTiming: timing }),
+        },
+        out,
+        signal,
+      )
     const compactModel = s.compactModel
     const recover =
       !resume &&

@@ -1,26 +1,13 @@
-import { constants } from 'node:fs'
-import { open, stat } from 'node:fs/promises'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { config } from './native-options.ts'
+export { supportsOpenCodeTiming } from './native-options.ts'
 import { parse } from 'smol-toml'
 import { obj, type Prompt, type RuntimeAgent } from './protocol.ts'
 import { nativeDefaults, nativeKeys, type NativeTiming, type NativeLimits } from '../../timeouts.ts'
 
 // No project paths or CLI execution. Show only numeric overrides in recognized
 // sections. These are user settings, not a guess at the per-request policy.
-async function config(file: string) {
-  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-  try {
-    const stat = await handle.stat()
-    if (!stat.isFile() || stat.size > 1024 * 1024) throw Error('invalid settings')
-    return await handle.readFile('utf8')
-  } finally {
-    await handle.close()
-  }
-}
-
 export async function nativeTimeouts(home = homedir(), env = process.env) {
   const result: NativeLimits = { claude: {}, codex: {}, opencode: {} }
   function add(agent: keyof NativeLimits, key: string, value: unknown, scale = 1) {
@@ -138,37 +125,13 @@ export async function codexTiming(p: Prompt, env: NodeJS.ProcessEnv) {
   return args
 }
 
-const inspectVersion = promisify(execFile)
-let openCodeVersion: { tag: string; supported: boolean } | undefined
-
-// Older OpenCode builds can interpret mcp.timeout as a server declaration.
-// Probe only on opt-in and cache the result until the executable changes.
-export async function supportsOpenCodeTiming(file: string, env: NodeJS.ProcessEnv, signal: AbortSignal) {
-  try {
-    const info = await stat(file)
-    const tag = JSON.stringify([file, info.dev, info.ino, info.size, info.mtimeMs])
-    if (openCodeVersion?.tag === tag) return openCodeVersion.supported
-    const version = await inspectVersion(file, ['--version'], {
-      env,
-      signal,
-      timeout: 4000,
-      maxBuffer: 8192,
-    })
-    const supported = /^(?:opencode\s+)?v?2\.\d+\.\d+\b/i.test(version.stdout.trim())
-    openCodeVersion = { tag, supported }
-    return supported
-  } catch {
-    return false
-  }
-}
-
 // OpenCode v2 separates tool execution from the transport startup and catalog
 // timeouts. Only merge JSON we created ourselves. Preserve user inline config.
-export function openCodeTiming(p: Prompt, env: NodeJS.ProcessEnv) {
+export function openCodeTiming(p: Prompt, env: NodeJS.ProcessEnv, generated = false) {
   const minutes = p.nativeTiming?.opencodeMcpMinutes
   if (!minutes || p.permission === 'read-only' || p.deviceTask) return env
   const inline = env.OPENCODE_CONFIG_CONTENT
-  if (inline && !p.privateTask && !p.continuation) return env
+  if (inline && !generated && !p.privateTask && !p.continuation) return env
   const content = inline ? JSON.parse(inline) : {}
   content.mcp = { ...content.mcp, timeout: { ...content.mcp?.timeout, execution: minutes * 60000 } }
   return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify(content) }

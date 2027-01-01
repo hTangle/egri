@@ -14,6 +14,12 @@ Choose **View Git** in session details to see the current branch and tracked cha
 
 Expand a turn’s execution steps to inspect individual tools. The heading stays visible as you scroll through long runs. Collapse it there to return to that part of the conversation.
 
+When the agent shares a checklist, the **Session details** button shows the number of completed items. Expand **Task progress** to see each item’s status. Egri reads Codex turn plans, Claude Code TodoWrite and Tasks results, and ACP plans from OpenCode and compatible adapters. A turn can end with unfinished items. The last reported list stays visible after a refresh until a new request starts. Later Claude updates can resume tasks by ID.
+
+For local web coding sessions, Egri opts into [Claude Code task tools](https://code.claude.com/docs/en/interactive-mode#task-list) and [OpenCode’s experimental todo tool](https://opencode.ai/docs/config/#todos) on OpenCode 2.4 and later 2.x builds. These switches apply only to the launched process. Egri leaves the CLI settings files untouched. Agents decide whether to use these tools. Some CLI and model combinations do not offer a planning tool.
+
+If no native plan is visible and the final answer contains a top-level Markdown checklist, **Reply checklist** shows the checked and unchecked items separately. This read-only view does not generate model requests, mark tasks as verified, or create new work in the task center.
+
 If the service restarts or an executor exits before reporting the end of its background jobs, Egri records how many were still outstanding. It pauses the queue and shows a warning in the conversation. Check task details and the files before resuming. The service cannot confirm the final state of a disconnected external process.
 
 ## Recovering an interrupted coding turn

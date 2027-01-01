@@ -295,6 +295,9 @@ export const english: Readonly<Record<string, string>> = {
   会话详情: 'Session details',
   关闭详情: 'Close details',
   任务进度: 'Task progress',
+  回复清单: 'Reply checklist',
+  进行中: 'In progress',
+  已取消: 'Canceled',
   临时只读评审: 'Temporary read-only review',
   '固定版本评审中，结束时清理临时仓库。':
     'Reviewing a fixed revision. Egri will remove the temporary repository afterwards.',

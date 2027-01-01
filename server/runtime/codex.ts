@@ -6,6 +6,7 @@ import { codexQuestion } from './questions.ts'
 import { imageUrl } from '../vision.ts'
 import { CodexMeter } from './usage.ts'
 import { CodexJobs } from './codex-background.ts'
+import { reportPlan } from './todos.ts'
 import { toolText } from './steps.ts'
 import { obj, str, rpc } from './protocol.ts'
 import type { Factory, Frame } from './protocol.ts'
@@ -263,6 +264,7 @@ export const codex: Factory = (prompt, ch) => {
       }
       if (method === 'serverRequest/resolved') return ch.withdraw(String(p.requestId))
       if (!active(p)) return
+      if (method === 'turn/plan/updated') return reportPlan(ch, p.plan)
       if (method === 'thread/tokenUsage/updated') {
         const usage = meter.update(obj(p.tokenUsage))
         if (usage) ch.usage(usage)
