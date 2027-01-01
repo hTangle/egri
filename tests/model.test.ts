@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { Hub } from '../server/hub.ts'
+import { markdown } from '../server/assistant-actions.ts'
 import { privacyInstruction } from '../server/bot-privacy.ts'
 import { Store, secret } from '../server/store.ts'
 
@@ -65,7 +66,12 @@ test('对话模型只获得当前咨询的消息、系统提示和该机器人�
   assert.equal(calls[1].model, 'test')
   assert.deepEqual(
     calls[1].messages.map((m) => m.content),
-    ['简洁回答\n\n' + privacyInstruction + '\n\n流程\n申请流程说明', '申请资料', '咨询结果', '接下来呢'],
+    [
+      '简洁回答\n\n' + privacyInstruction + '\n\n' + markdown + '\n\n流程\n申请流程说明',
+      '申请资料',
+      '咨询结果',
+      '接下来呢',
+    ],
   )
   store.db.close()
 })
