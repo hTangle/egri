@@ -28,8 +28,9 @@
     <meta property="og:image:alt" content="Egri 工作台中的 Codex 会话、Git 差异和回归测试审批请求" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" href="../assets/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="../assets/valley.webp" as="image" />
-    <link rel="stylesheet" href="../site.css" />
+    <link rel="stylesheet" href="../site.css?v=2" />
+    <link rel="stylesheet" id="night" href="../night.css" media="not (prefers-color-scheme: light)" />
+    <script src="../theme.js"></script>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -47,7 +48,7 @@
         "inLanguage": "zh-CN"
       }
     </script>
-    <script src="../site.js" defer></script>
+    <script src="../site.js?v=2" defer></script>
   </head>
   <body id="top">
     <header>
@@ -88,6 +89,57 @@
             <path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z" /></svg
           >English</a
         >
+        <label class="appearance" hidden>
+          <svg
+            data-icon="system"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.85"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="2" y="4" width="20" height="13" rx="2" />
+            <path d="M12 17v4m-4 0h8" />
+          </svg>
+          <svg
+            data-icon="dark"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.85"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" />
+          </svg>
+          <svg
+            data-icon="light"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.85"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5m11-11L19 5" />
+          </svg>
+          <select aria-label="显示主题" id="theme">
+            <option value="system">跟随系统</option>
+            <option value="dark">深色</option>
+            <option value="light">浅色</option>
+          </select>
+        </label>
         <a class="source" href="https://github.com/hTangle/egri" aria-label="Egri on GitHub"
           ><svg
             width="20"
@@ -128,8 +180,8 @@
         <div class="landscape"></div>
         <h1>你的编程智能体，<br /><em>随时随地。</em></h1>
         <p>
-          用 Egri 在自己的机器上运行 Claude Code、Codex 和 OpenCode。
-          <br />用浏览器查看代码改动，在手机上审批命令。
+          用 Egri 在自己的机器上运行 <br class="mobile-break" />Claude Code、Codex 和 OpenCode。
+          <br />用浏览器查看改动，在手机上审批命令。
         </p>
         <div class="actions">
           <a class="button main" href="#start"
@@ -186,13 +238,19 @@
               >
                 <path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" /></svg
             ></span>
-            <img
-              src="../assets/egri-workspace-zh-CN.png"
-              width="2070"
-              height="1293"
-              alt="Egri 工作台中的 Codex 会话、Git 差异和回归测试审批请求"
-              fetchpriority="high"
-            />
+            <picture>
+              <source
+                media="not (prefers-color-scheme: light)"
+                srcset="../assets/egri-workspace-zh-CN-dark.png"
+              />
+              <img
+                src="../assets/egri-workspace-zh-CN.png"
+                width="2070"
+                height="1293"
+                alt="Egri 工作台中的 Codex 会话、Git 差异和回归测试审批请求"
+                fetchpriority="high"
+              />
+            </picture>
           </a>
         </figure>
         <div class="columns">
@@ -338,13 +396,19 @@
             ></a>
           </div>
           <div class="phone">
-            <img
-              src="../assets/egri-approval-mobile-zh-CN.png"
-              width="618"
-              height="1328"
-              alt="审批命令"
-              loading="lazy"
-            />
+            <picture>
+              <source
+                media="not (prefers-color-scheme: light)"
+                srcset="../assets/egri-approval-mobile-zh-CN-dark.png"
+              />
+              <img
+                src="../assets/egri-approval-mobile-zh-CN.png"
+                width="618"
+                height="1328"
+                alt="审批命令"
+                loading="lazy"
+              />
+            </picture>
             <img
               src="../assets/egri-tasks-mobile-zh-CN.png"
               width="618"
@@ -353,14 +417,20 @@
               loading="lazy"
               hidden
             />
-            <img
-              src="../assets/egri-usage-mobile-zh-CN.png"
-              width="618"
-              height="1328"
-              alt="比较 Token 用量"
-              loading="lazy"
-              hidden
-            />
+            <picture>
+              <source
+                media="not (prefers-color-scheme: light)"
+                srcset="../assets/egri-usage-mobile-zh-CN-dark.png"
+              />
+              <img
+                src="../assets/egri-usage-mobile-zh-CN.png"
+                width="618"
+                height="1328"
+                alt="比较 Token 用量"
+                loading="lazy"
+                hidden
+              />
+            </picture>
           </div>
         </div>
       </section>

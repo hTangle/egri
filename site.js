@@ -30,9 +30,10 @@ preview.addEventListener("click", (event) => {
   if (event.ctrlKey || event.metaKey || event.shiftKey || !dialog.showModal) return;
   event.preventDefault();
   if (!dialog.querySelector("img")) {
-    const image = preview.querySelector("img").cloneNode();
+    const picture = preview.querySelector("picture").cloneNode(true);
+    const image = picture.querySelector("img");
     image.className = "land";
-    dialog.append(image);
+    dialog.append(picture);
   }
   dialog.showModal();
   dialog.scrollLeft = (dialog.scrollWidth - dialog.clientWidth) / 2;

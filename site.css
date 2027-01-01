@@ -12,6 +12,9 @@
   font-display: swap;
 }
 :root {
+  color-scheme: light;
+  --scenery: url("assets/valley.webp");
+  --haze: #e3faf587;
   --ink: #102e32;
   --jade: #006e60;
   --body: #465e5d;
@@ -142,9 +145,42 @@ nav svg {
 .language svg {
   width: 18px;
 }
+.appearance {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-left: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.appearance:hover,
+.appearance:focus-within {
+  background: #809fa733;
+}
+.appearance:focus-within {
+  outline: 2px solid var(--jade);
+}
+.appearance select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font: inherit;
+}
+.appearance svg {
+  display: none;
+}
+[data-mode="system"] [data-icon="system"],
+[data-mode="light"] [data-icon="light"],
+[data-mode="dark"] [data-icon="dark"] {
+  display: block;
+}
 .source {
-  padding: 0 0 0 20px;
-  margin-left: 20px;
+  padding: 0 0 0 18px;
+  margin-left: 9px;
   border-left: 1px solid #16393f38;
 }
 .source svg {
@@ -169,8 +205,8 @@ nav svg {
   width: 100%;
   height: calc(100% + clamp(180px, 18vw, 295px));
   background:
-    linear-gradient(var(--sky), #e3faf587 29%, transparent 63%),
-    url("assets/valley.webp") center bottom / 100% 100% no-repeat;
+    linear-gradient(var(--sky), var(--haze) 29%, transparent 63%),
+    var(--scenery) center bottom / 100% 100% no-repeat;
   z-index: -1;
   pointer-events: none;
 }
@@ -431,7 +467,7 @@ footer a:not(.brand):hover,
   min-width: 0;
 }
 .commands {
-  background: var(--ink);
+  background: #102e32;
   border-radius: 17px;
   color: #f2fffa;
   overflow: hidden;
@@ -516,6 +552,7 @@ dialog img {
   border-radius: 12px;
 }
 dialog button {
+  color: #102e32;
   background: white;
   border-radius: 100%;
   padding: 10px;
@@ -532,7 +569,7 @@ body:has(dialog[open]) {
   .landscape {
     background:
       linear-gradient(var(--sky) 16%, transparent 63%),
-      url("assets/valley.webp") center bottom / 100% 84% no-repeat;
+      var(--scenery) center bottom / 100% 84% no-repeat;
   }
   .columns {
     gap: 28px;
@@ -548,7 +585,7 @@ body:has(dialog[open]) {
     font-size: 13px;
   }
 }
-@media (max-width: 850px) {
+@media (max-width: 920px) {
   .wrap {
     width: 90%;
   }
@@ -583,11 +620,14 @@ body:has(dialog[open]) {
     background-size:
       100% 100%,
       100% 70%;
-    background-image: linear-gradient(var(--sky) 30%, transparent 63%), url("assets/valley.webp");
+    background-image: linear-gradient(var(--sky) 30%, transparent 63%), var(--scenery);
+  }
+  .appearance {
+    margin-left: 4px;
   }
   .source {
-    margin-left: 14px;
-    padding-left: 14px;
+    margin-left: 4px;
+    padding-left: 12px;
   }
   #toggle {
     display: block;
@@ -677,13 +717,13 @@ body:has(dialog[open]) {
     height: 17px;
   }
   .landscape {
-    height: calc(100% + 47vw);
+    height: calc(100% + 47vw + 12px);
     background:
       linear-gradient(var(--sky) calc(100% - 55vw), transparent calc(100% - 35vw)),
-      url("assets/valley.webp") center bottom / 100% 55vw no-repeat;
+      var(--scenery) center bottom / 100% 55vw no-repeat;
   }
   #workspace {
-    padding-top: 41vw;
+    padding-top: calc(41vw + 12px);
     width: 94%;
   }
   figure {
@@ -770,6 +810,11 @@ body:has(dialog[open]) {
     padding: 5px;
   }
 }
+@media (max-width: 360px) {
+  .source {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
@@ -784,5 +829,16 @@ body:has(dialog[open]) {
     to {
       opacity: 1;
     }
+  }
+}
+.mobile-break {
+  display: none;
+}
+@media (max-width: 650px) {
+  .hero:lang(zh-CN) p {
+    font-size: clamp(14px, 4vw, 15px);
+  }
+  .hero:lang(zh-CN) p br {
+    display: initial;
   }
 }

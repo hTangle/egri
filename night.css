@@ -1,0 +1,65 @@
+:root {
+  color-scheme: dark;
+  --ink: #eff7fa;
+  --body: #b9cad7;
+  --jade: #6ce6cc;
+  --line: #294053;
+  --sky: #030a20;
+  --haze: #030a2000;
+  --scenery: url("assets/night.webp");
+}
+body {
+  background: #0a121c;
+}
+.source {
+  border-color: #d6eef05c;
+}
+.hero p {
+  color: #d0dfeb;
+}
+.main {
+  color: #072825;
+  background: #76ebd4;
+  box-shadow:
+    0 4px 8px #0003,
+    inset 0 -2px 0 #06292442;
+}
+.main:hover {
+  color: #072825;
+  background: #9df8df;
+}
+.light {
+  color: var(--ink);
+  background: #13293e;
+  box-shadow: inset 0 0 0 1px #bad2ef5c;
+}
+.light:hover {
+  background: #214057;
+}
+figure {
+  background: #19324c91;
+  border-color: #90c9dc6b;
+  box-shadow: 0 24px 50px -14px #0007;
+}
+.bar {
+  background: #111e2d;
+  color: #b3c6d5;
+  border-color: var(--line);
+}
+#mobile,
+.phone {
+  background: #101e2c;
+}
+.commands {
+  background: #122638;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+:focus-visible {
+  outline-color: #fac57e;
+}
+@media (max-width: 920px) {
+  nav {
+    background: #142436;
+    border: 1px solid var(--line);
+  }
+}
