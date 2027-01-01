@@ -207,7 +207,7 @@ test('分项关闭工具时不发布技能、目录或被禁用的调用入口',
   const skill = join(home, '.claude/skills/report')
   mkdirSync(skill, { recursive: true })
   writeFileSync(join(skill, 'SKILL.md'), '用于总结')
-  const env = join(home, '.claude/skills/example-environment')
+  const env = join(home, '.claude/skills/example-env-query')
   mkdirSync(join(env, 'scripts'), { recursive: true })
   writeFileSync(join(env, 'SKILL.md'), '仅测试')
   writeFileSync(join(env, 'scripts/lookup.sh'), 'exit 1')

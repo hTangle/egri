@@ -1,4 +1,4 @@
-export const skill = 'example-environment'
+export const skill = 'example-env-query'
 export const label = 'sample-site'
 export const script = 'lookup.sh'
 export const allowNative = true

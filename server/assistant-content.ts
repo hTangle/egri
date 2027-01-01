@@ -40,7 +40,12 @@ export function publicName(path: string) {
 
 // A local veto always wins over inherited visibility, including for nested projects.
 // Test the marker itself, without following it, so even a broken symlink opts out.
-export function admissible(directory: string, skill = false) {
+export function admissible(directory: string, skill = false, environmentSkill?: string) {
+  // Only the configured environment adapter may have "env" in its exact
+  // installed skill ID. Never relax the file filter for the project or Bash.
+  const name = basename(directory)
+  const checkedName =
+    skill && environmentSkill === name ? name.replace(/(^|[-_])env(?=[-_]|$)/g, '$1environment') : name
   try {
     const home = homedir()
     if (
@@ -50,7 +55,7 @@ export function admissible(directory: string, skill = false) {
       realpathSync(directory) !== directory ||
       home === directory ||
       home.startsWith(directory + '/') ||
-      !publicName(basename(directory))
+      !publicName(checkedName)
     )
       return false
     for (let current = directory; current !== '/'; current = dirname(current)) {

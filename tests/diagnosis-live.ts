@@ -23,7 +23,7 @@ try {
   const home = join(dir, 'isolated')
   const localSkills = join(home, '.claude/skills')
   mkdirSync(localSkills, { recursive: true })
-  const skill = join(localSkills, 'example-environment')
+  const skill = join(localSkills, 'example-env-query')
   mkdirSync(join(skill, 'scripts'), { recursive: true })
   writeFileSync(join(skill, 'SKILL.md'), 'Offline test fixture')
   writeFileSync(join(skill, 'scripts/lookup.sh'), `ssh -p 22 fixture@fixture.invalid "$2"`)

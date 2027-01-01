@@ -13,7 +13,7 @@ import { assistantReads } from '../server/assistant-reads.ts'
 import { stageSkills } from '../server/assistant-skills.ts'
 
 const id = 'a'.repeat(24)
-const name = 'example-environment'
+const name = 'example-env-query'
 const info = {
   code: 0,
   count: 1,
@@ -115,6 +115,9 @@ ssh -o StrictHostKeyChecking=no -p 22 reader@fixture.invalid "export PATH=/usr/b
   assert.ok(!available('帮我看一下').includes('environment_status'))
   assert.ok(!available(url, true).includes('environment_status'))
   assert.ok(available(url).includes('environment_status'))
+  writeFileSync(join(root, '.egri-private'), '')
+  assert.equal((await stageSkills(join(home, 'other'), home)).environmentSkill, undefined)
+  rmSync(join(root, '.egri-private'))
   let runs = 0
   const call = () =>
     environmentTool(id, sig, () => sig.throwIfAborted(), root, {
@@ -167,7 +170,7 @@ test(
     })
     const root = join(home, '.claude/skills', name)
     const file = join(root, 'scripts/lookup.sh')
-    const pin = join(home, '.config/egri/example-environment.sha256')
+    const pin = join(home, '.config/egri/example-env-query.sha256')
     mkdirSync(join(root, 'scripts'), { recursive: true })
     mkdirSync(join(home, '.config/egri'), { recursive: true })
     writeFileSync(

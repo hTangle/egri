@@ -147,7 +147,7 @@ export async function discoverSkills(
       const root = await realpath(join(dir, name)).catch(() => undefined)
       if (
         !root ||
-        !admissible(root, true) ||
+        !admissible(root, true, dir === dirs[0] && name === environmentPlugin?.skill ? name : undefined) ||
         root === home ||
         dirname(root) === '/' ||
         (await realpath(file).catch(() => undefined)) !== join(root, 'SKILL.md')

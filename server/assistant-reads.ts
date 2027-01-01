@@ -33,7 +33,7 @@ export function readInstructionsFor(tools: AssistantTools, question?: string) {
       !targeted &&
       '查询指定环境需要本人在本轮提供唯一环境编号（含链接）。缺少时询问，禁止通过其他通道访问。',
     targeted &&
-      '涉及指定环境的排查，首先调用 Skill local:environment_status，通过该技能只读核实状态、调度和日志。args 传 JSON 字符串，如 {"query":"pods","filter":"服务名"}。链接中的 env_id 已算本人提供的编号。缺少唯一编号才询问编号，已给编号但工具缺失就说明本轮无法访问。仅查主机概况不能证明服务状态。连接或身份校验被阻断时，不重复尝试或改走其他通道。仅根据工具明确返回的失败阶段解释原因，未进入认证不可称为账号或凭据故障，不承诺本轮结束后自动重试。若未取得任何现场证据，直接用一句话说明具体阻碍和下一步，不重复提问内容或环境 ID，不展开推测或未核实的原因。',
+      '涉及指定环境的排查，首先调用 Skill local:environment_status，通过该技能只读核实状态、调度和日志。args 传 JSON 字符串，如 {"query":"pods","filter":"服务名"}。链接中的 env_id 已算本人提供的编号。缺少唯一编号才询问编号，已给编号但工具缺失就说明本轮无法访问。仅查主机概况不能证明服务状态。连接或身份校验被阻断时，不重复尝试或改走其他通道。单条仓库查询失败不代表仓库权限被拒。仅根据工具明确返回的失败阶段解释原因，未进入认证不可称为账号或凭据故障，不承诺本轮结束后自动重试。若未取得任何现场证据，直接用一句话说明具体阻碍和下一步，不重复提问内容或环境 ID，不展开推测或未核实的原因。',
     '回答先说实际查到了什么，再给有依据的结论。区分实测、推断和未核实项。没有可继续的查询时，简短说明已确认的事实、具体阻碍和解除阻碍所需的最小一步。除非用户要求通用教程，不要罗列常见原因、排查清单或占位命令。',
   ]
     .filter(Boolean)
@@ -132,6 +132,13 @@ export function assistantReads(access: ReadAccess, signal: AbortSignal, cwd: str
   if (permissions.dispatch && access.dispatch) actions.push(access.dispatch)
   return {
     check,
+    missingEnvironment: !!(
+      environmentPlugin &&
+      id &&
+      permissions.environment &&
+      !access.dispatchOnly &&
+      !skills.environmentSkill
+    ),
     allowSchedules: permissions.schedules && !access.dispatchOnly,
     toolChars: limits.toolChars,
     dispatchOnly: access.dispatchOnly,

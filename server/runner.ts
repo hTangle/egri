@@ -222,7 +222,10 @@ export function command(
       ...assistantOptions(bot === 'personal' || bot === 'group', !!reads),
       ...(job.botModel ? ['--model', job.botModel] : []),
       '--system-prompt',
-      job.system || '回答用户提出的问题。',
+      (job.system || '回答用户提出的问题。') +
+        (bot === 'personal' && access && !('kind' in access) && access.missingEnvironment
+          ? '\n本轮实际状态：环境编号已识别，但服务器未能加载受限的环境查询工具。不要尝试连接，明确说明尚未连接目标，请管理员核对本机技能安装和权限。'
+          : ''),
     ]
   }
   const { model, effort, mode } = job.settings ?? defaults
