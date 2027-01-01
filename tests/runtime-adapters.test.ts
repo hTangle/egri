@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { nativeDefaults } from '../timeouts.ts'
 import assert from 'node:assert/strict'
 import { claude } from '../server/runtime/claude.ts'
 import { codex } from '../server/runtime/codex.ts'
@@ -11,7 +12,9 @@ import type { RemoteMessage } from '../shared.ts'
 function driver(
   agent: NativeAgent,
   nativeId?: string,
-  settings: Pick<Prompt, 'model' | 'effort' | 'permission' | 'images'> & { text?: string } = {},
+  settings: Pick<Prompt, 'model' | 'effort' | 'permission' | 'images' | 'nativeTiming' | 'continuation'> & {
+    text?: string
+  } = {},
 ) {
   const saved: RemoteMessage[] = [],
     events: RemoteMessage[] = [],
@@ -1437,4 +1440,19 @@ test('silent Claude MCP and Read tools hold the turn until matching results, wit
   assert.match(d.ends[0]!, /原生 CLI/)
   assert.doesNotMatch(d.ends[0]!, /private-source/)
   assert.equal(d.turn.timedOut, false)
+})
+
+test('Claude native timeouts merge into the continuation settings without replacing approval rules', () => {
+  const timing = { ...nativeDefaults, claudeBashMinutes: 30, claudeBashMaxMinutes: 40 }
+  const cli = driver('claude', 'original', { nativeTiming: timing, continuation: true })
+  const i = cli.args.indexOf('--settings')
+  assert.ok(i > 0)
+  assert.equal(i, cli.args.lastIndexOf('--settings'))
+  assert.deepEqual(JSON.parse(cli.args[i + 1]), {
+    permissions: { ask: ['Bash', 'Write', 'Edit'] },
+    env: { BASH_DEFAULT_TIMEOUT_MS: '1800000', BASH_MAX_TIMEOUT_MS: '2400000' },
+  })
+  assert.ok(cli.args.includes('--strict-mcp-config'))
+  assert.equal(cli.args[cli.args.indexOf('--permission-prompt-tool') + 1], 'stdio')
+  assert.ok(!driver('claude').args.includes('--settings'))
 })

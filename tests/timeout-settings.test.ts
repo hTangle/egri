@@ -20,7 +20,15 @@ test('超时设置只允许所有者更新，防止旧窗口覆盖，成员编�
   const hub = new Hub(store)
   const runtime = new Runtime(store, { roots: [dir], files: {} })
   const app = appFor(hub, { runtime })
-  const next = { ...timeoutDefaults, approvalMinutes: 30, terminalMaxMinutes: 0, warmMinutes: 0 }
+  const next = {
+    ...timeoutDefaults,
+    claudeBashMinutes: 40,
+    codexMcpMinutes: 31,
+    opencodeMcpMinutes: 90,
+    approvalMinutes: 30,
+    terminalMaxMinutes: 0,
+    warmMinutes: 0,
+  }
   try {
     const owner = profile(store.accounts.get('admin')!)
     const other = hub.saveMember(owner, {
@@ -50,6 +58,9 @@ test('超时设置只允许所有者更新，防止旧窗口覆盖，成员编�
     for (const bad of [
       {},
       { ...next, extra: 1 },
+      { ...next, claudeBashMaxMinutes: 39 },
+      { ...next, codexMcpMinutes: '60' },
+      { ...next, opencodeMcpMinutes: -1 },
       { ...next, disconnectSeconds: 64 },
       { ...next, approvalMinutes: 0 },
       { ...next, terminalMaxMinutes: '120' },
@@ -204,4 +215,134 @@ test('native limits expose only user durations, without provider names, paths or
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
+})
+
+test('old settings inherit the CLI without changing non-default grants and connection guards', (t) => {
+  const store = new Store(':memory:', secret())
+  t.after(() => store.db.close())
+  const existing = {
+    ...timeoutDefaults,
+    approvalMinutes: 16,
+    dispatchMinutes: 18,
+    disconnectSeconds: 81,
+    readGrantMinutes: 9,
+    terminalMaxMinutes: 66,
+  }
+  const legacy = Object.fromEntries(
+    Object.entries(existing).filter(([k]) => !/^(claude|codex|opencode)/.test(k)),
+  )
+  store.accounts.put({ ...store.accounts.get('admin')!, timeouts: legacy as typeof existing })
+  assert.deepEqual(store.timeouts, existing)
+})
+
+test('CLI overrides only apply to the chosen local executor and preserve its permissions', async (t) => {
+  const { nativeTiming, codexTiming, openCodeTiming, claudeTiming } =
+    await import('../server/runtime/native-timeouts.ts')
+  const { readFileSync, writeFileSync } = await import('node:fs')
+  const dir = mkdtempSync(join(tmpdir(), 'egri-override-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const t1 = {
+    ...timeoutDefaults,
+    claudeBashMinutes: 40,
+    claudeBashMaxMinutes: 90,
+    claudeStallMinutes: 36,
+    codexPollMinutes: 6,
+    codexMcpMinutes: 11,
+    opencodeMcpMinutes: 15,
+  }
+  const prompt = (agent: 'claude' | 'codex' | 'opencode') => ({
+    text: 'test',
+    agent,
+    directory: dir,
+    nativeTiming: nativeTiming(agent, t1),
+  })
+  assert.equal(nativeTiming('claude', timeoutDefaults), undefined)
+  assert.deepEqual(claudeTiming(prompt('claude')), {
+    BASH_DEFAULT_TIMEOUT_MS: '2400000',
+    BASH_MAX_TIMEOUT_MS: '5400000',
+    CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS: '2160000',
+  })
+  assert.equal(claudeTiming({ ...prompt('claude'), permission: 'read-only' }), undefined)
+  const file = join(dir, 'config.toml')
+  const toml = [
+    'description = """',
+    '[mcp_servers.fake]',
+    'command = "example"',
+    '"""',
+    '[mcp_servers.one]',
+    'command = "demo"',
+    'startup_timeout_sec = 15',
+    '[mcp_servers.two]',
+    'url = "https://example.invalid/"',
+    'tool_timeout_sec = 55',
+    '[mcp_servers.disabled]',
+    'command = "not-enabled"',
+    'enabled = false',
+    '[mcp_servers."a.b"]',
+    'command = "ignored"',
+    '[mcp_servers.empty]',
+    'enabled = true',
+    '[model_providers.test]',
+    'stream_idle_timeout_ms = 70000',
+  ].join('\n')
+  writeFileSync(file, toml)
+  const poll = ['-c', 'background_terminal_max_timeout=360000']
+  const env = { CODEX_HOME: dir }
+  assert.deepEqual(await codexTiming(prompt('codex'), env), [
+    ...poll,
+    '-c',
+    'mcp_servers.one.tool_timeout_sec=660',
+    '-c',
+    'mcp_servers.two.tool_timeout_sec=660',
+  ])
+  for (const restricted of [
+    { continuation: true as const },
+    { deviceTask: true as const },
+    { permission: 'read-only' },
+  ]) {
+    assert.deepEqual(await codexTiming({ ...prompt('codex'), ...restricted }, env), poll)
+  }
+  assert.equal(readFileSync(file, 'utf8'), toml)
+  writeFileSync(file, '[invalid')
+  assert.deepEqual(await codexTiming(prompt('codex'), env), poll)
+  const existing = {
+    permissions: [{ action: 'shell', effect: 'deny', resource: '*' }],
+    mcp: { timeout: { startup: 777, catalog: 888 } },
+    agents: { title: { disabled: true } },
+  }
+  const source = { OPENCODE_CONFIG_CONTENT: JSON.stringify(existing) }
+  const op = prompt('opencode')
+  assert.equal(openCodeTiming(op, source), source)
+  assert.equal(openCodeTiming({ ...op, permission: 'read-only' }, source), source)
+  const applied = openCodeTiming({ ...op, privateTask: true }, source)
+  assert.deepEqual(JSON.parse(applied.OPENCODE_CONFIG_CONTENT!), {
+    ...existing,
+    mcp: { timeout: { ...existing.mcp.timeout, execution: 900000 } },
+  })
+  assert.deepEqual(JSON.parse(source.OPENCODE_CONFIG_CONTENT), existing)
+  assert.deepEqual(JSON.parse(openCodeTiming(op, {}).OPENCODE_CONFIG_CONTENT!), {
+    mcp: { timeout: { execution: 900000 } },
+  })
+})
+
+test('OpenCode execution timeouts require a v2 binary, with no probe calls on a warm executable', async (t) => {
+  const { supportsOpenCodeTiming } = await import('../server/runtime/native-timeouts.ts')
+  const { writeFileSync, readFileSync } = await import('node:fs')
+  const root = mkdtempSync(join(tmpdir(), 'egri-version-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const exe = join(root, 'agent')
+  const log = join(root, 'log')
+  const version = (v: string) =>
+    writeFileSync(
+      exe,
+      '#!/bin/sh\ntest "$1" = --version || exit 9\necho ' + v + '\necho checked >> "$LOG"\n',
+      { mode: 0o700 },
+    )
+  const probe = () => supportsOpenCodeTiming(exe, { LOG: log }, new AbortController().signal)
+  version('opencode v2.4.6')
+  assert.ok(await probe())
+  assert.ok(await probe())
+  assert.equal(readFileSync(log, 'utf8'), 'checked\n')
+  version('1.0.0')
+  assert.equal(await probe(), false)
 })

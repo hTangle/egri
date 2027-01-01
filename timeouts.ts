@@ -1,6 +1,19 @@
 // Workbench-wide operator settings. Existing operations retain their original grants.
 export const minimumIdleMinutes = 30
+// Zero inherits the native value. It is never sent as "disable timeout".
+export const nativeDefaults = {
+  claudeBashMinutes: 0,
+  claudeBashMaxMinutes: 0,
+  claudeStallMinutes: 0,
+  codexPollMinutes: 0,
+  codexMcpMinutes: 0,
+  opencodeMcpMinutes: 0,
+}
+export type NativeTiming = typeof nativeDefaults
+export type NativeKey = keyof NativeTiming
+export const nativeKeys = Object.keys(nativeDefaults) as NativeKey[]
 export const timeoutDefaults = {
+  ...nativeDefaults,
   approvalMinutes: 2,
   dispatchMinutes: 2,
   codingIdleMinutes: minimumIdleMinutes,
@@ -17,6 +30,12 @@ export type TimeoutSettings = typeof timeoutDefaults
 export type TimeoutKey = keyof TimeoutSettings
 export const timeoutKeys = Object.keys(timeoutDefaults) as TimeoutKey[]
 export const timeoutBounds: Record<TimeoutKey, [number, number]> = {
+  claudeBashMinutes: [0, 1440],
+  claudeBashMaxMinutes: [0, 1440],
+  claudeStallMinutes: [0, 1440],
+  codexPollMinutes: [0, 1440],
+  codexMcpMinutes: [0, 1440],
+  opencodeMcpMinutes: [0, 1440],
   approvalMinutes: [1, 1440],
   dispatchMinutes: [1, 1440],
   codingIdleMinutes: [minimumIdleMinutes, 1440],
@@ -30,6 +49,10 @@ export const timeoutBounds: Record<TimeoutKey, [number, number]> = {
   teamIdleMinutes: [minimumIdleMinutes, 1440],
   workerMaxMinutes: [minimumIdleMinutes, 1440],
 }
+export function conflictingBash(t: NativeTiming) {
+  return t.claudeBashMaxMinutes > 0 && t.claudeBashMinutes > t.claudeBashMaxMinutes
+}
+
 export function validTimeouts(input: unknown): input is TimeoutSettings {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return false
   const values = input as TimeoutSettings
@@ -43,7 +66,8 @@ export function validTimeouts(input: unknown): input is TimeoutSettings {
         values[key] >= min &&
         values[key] <= max
       )
-    })
+    }) &&
+    !conflictingBash(values)
   )
 }
 

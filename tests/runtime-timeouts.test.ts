@@ -6,21 +6,26 @@ import { setImmediate as tick } from 'node:timers/promises'
 import { scheduleBinding } from '../shared.ts'
 import { Store, key, secret } from '../server/store.ts'
 import { Runtime } from '../server/runtime/manager.ts'
-import type { Output } from '../server/runtime/protocol.ts'
+import type { Output, Prompt } from '../server/runtime/protocol.ts'
 
 const minute = 60000
 function fixture(t: TestContext, agent: 'claude' | 'codex' | 'opencode' = 'claude') {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() })
   const directory = realpathSync(tmpdir())
   const store = new Store(':memory:', secret())
-  const runs: { out: Output; signal: AbortSignal; end: (reason?: string) => void }[] = []
+  const runs: {
+    timing?: Prompt['nativeTiming']
+    out: Output
+    signal: AbortSignal
+    end: (reason?: string) => void
+  }[] = []
   const runtime = new Runtime(store, {
     roots: [directory],
     files: { [agent]: 'fake' },
     run: async (_, p, out, signal) => {
       out.native(p.nativeId ?? key())
       return new Promise((resolve) => {
-        runs.push({ out, signal, end: resolve })
+        runs.push({ timing: p.nativeTiming, out, signal, end: resolve })
         signal.addEventListener('abort', () => resolve('CLI 已取消'), { once: true })
       })
     },
@@ -408,3 +413,41 @@ test('an executor exiting with live background jobs cannot settle success or dra
   assert.equal(runs.length, 1)
   assert.equal(store.db.prepare('SELECT state FROM calls WHERE job=?').get(turn)?.state, 'failed')
 })
+
+for (const [agent, key] of [
+  ['claude', 'claudeBashMinutes'],
+  ['codex', 'codexPollMinutes'],
+  ['opencode', 'opencodeMcpMinutes'],
+] as const) {
+  test(agent + ' snapshots CLI settings each turn without changing pending approvals', async (t) => {
+    const { send, store, runs, advance } = fixture(t, agent)
+    const set = (minutes: number) =>
+      store.accounts.put({
+        ...store.accounts.get('admin')!,
+        timeouts: { ...store.timeouts, [key]: minutes },
+      })
+    set(34)
+    await send()
+    assert.equal(runs[0].timing?.[key], 34)
+    const decisions: boolean[] = []
+    runs[0].out.ask('sample', 'Edit', {}, (allow) => decisions.push(allow))
+    set(36)
+    advance(2 * minute - 1)
+    assert.equal(runs[0].timing?.[key], 34)
+    assert.deepEqual(decisions, [])
+    advance(1)
+    assert.deepEqual(decisions, [false])
+    runs[0].out.finish('a', 'done')
+    runs[0].end()
+    await tick()
+    await send()
+    assert.equal(runs[1].timing?.[key], 36)
+    runs[1].out.finish('answer', 'done')
+    runs[1].end()
+    await tick()
+    set(0)
+    await send()
+    assert.equal(runs[2].timing, undefined)
+    runs[2].end()
+  })
+}

@@ -1,3 +1,4 @@
+import { codexTiming, openCodeTiming, supportsOpenCodeTiming } from './native-timeouts.ts'
 import { shellProbe } from './native-work.ts'
 import { openPiGuard, type PiGuard } from './pi/bridge.ts'
 import { commandResult } from './history/opencode.ts'
@@ -127,6 +128,11 @@ async function invokeCli(
       return signal.aborted ? '任务已中断' : '无法核对 OpenCode 权限或模型网关，未发送任务。'
     }
   }
+  if (prompt.agent === 'opencode' && prompt.nativeTiming?.opencodeMcpMinutes) {
+    const next = openCodeTiming(prompt, env)
+    if (next !== env && (await supportsOpenCodeTiming(file, env, signal))) env = next
+  }
+  const extraArgs = prompt.agent === 'codex' ? await codexTiming(prompt, env) : []
   if (
     reuse &&
     (prompt.manualCompact || prompt.mcp || prompt.images?.length || prompt.text.trimStart().startsWith('/'))
@@ -178,9 +184,8 @@ async function invokeCli(
             unwatch ??= watchCompaction(prompt.gatewayUsage, id, receive)
         },
       })
-      const cmd = projected
-        ? reviewProcess(file, adapter.args, prompt, env)
-        : { file, args: adapter.args, env }
+      const args = [...adapter.args, ...extraArgs]
+      const cmd = projected ? reviewProcess(file, args, prompt, env) : { file, args, env }
       const child = lease.child ?? lease.launch(cmd.file, cmd.args, prompt.directory, cmd.env)
       if (child.pid) out.processStarted?.(child.pid)
       if (!prompt.plugin)

@@ -61,6 +61,7 @@ function fingerprint(file: string, p: Prompt, env: NodeJS.ProcessEnv) {
         p.codexGateway,
         p.effort,
         p.permission,
+        p.nativeTiming,
         !!p.schedule,
         configs.map((name) => stamp(join(p.directory, name), true)),
         globals.map((path) => stamp(path, true)),

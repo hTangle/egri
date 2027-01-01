@@ -1,4 +1,4 @@
-import { nativeTimeouts } from './native-timeouts.ts'
+import { nativeTiming, nativeTimeouts } from './native-timeouts.ts'
 import { toolProgress } from '../tool-progress.ts'
 import { Development, type DevelopmentHooks, type Decision } from './development.ts'
 import { gatewayProvider } from '../integration-plugins.ts'
@@ -2012,9 +2012,10 @@ export class Runtime {
       manual: models.manualCompact,
     }
     let compactKey = ''
+    const timeouts = this.store.timeouts
     const run = new Turn({
       attention: () => this.refresh(id),
-      timeouts: this.store.timeouts,
+      timeouts,
       compactModel: models.model,
       stopOnDenial: !!resume || delegated || !!development || !!device || s.plugin?.profile === 'pi',
       journal: this.journal.forTurn(id, question.id, source ?? 'web'),
@@ -2251,7 +2252,7 @@ export class Runtime {
       !planOnce &&
       !models.manualCompact &&
       process.env.EGRI_CLI_REUSE !== '0'
-    const invoke =
+    const launch =
       this.options.run ??
       (reuse
         ? pooled(this.pool, id, () => !this.closing && !!s.nativeId && run.canRecover)
@@ -2259,6 +2260,10 @@ export class Runtime {
             await this.pool.drop(id)
             return execute(...args)
           })
+    // Snapshot once per turn, including any continuation of this turn.
+    const timing = nativeTiming(s.agent, timeouts)
+    const invoke: Execute = (path, p, out, signal) =>
+      launch(path, timing ? { ...p, nativeTiming: timing } : p, out, signal)
     const compactModel = s.compactModel
     const recover =
       !resume &&

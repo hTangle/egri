@@ -22,6 +22,7 @@ export function obj(value: unknown): Frame {
 }
 export const str = (value: unknown) => (typeof value === 'string' ? value : '')
 export type Prompt = {
+  nativeTiming?: import('../../timeouts.ts').NativeTiming
   continuation?: true
   plugin?: { name: string; args: string[]; profile?: 'pi' }
   deviceTask?: true

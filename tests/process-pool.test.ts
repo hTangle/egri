@@ -7,6 +7,8 @@ import { requestDrain, requestStop, stopControl } from '../server/release.ts'
 import { tmpdir } from 'node:os'
 import { test, type TestContext } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
+import { nativeDefaults } from '../timeouts.ts'
+import { nativeTiming } from '../server/runtime/native-timeouts.ts'
 import { ProcessPool } from '../server/runtime/process-pool.ts'
 import { pooled } from '../server/runtime/execute.ts'
 import { Turn } from '../server/runtime/turn.ts'
@@ -90,6 +92,26 @@ test('同一会话复用 CLI，模型、权限、配置文件和原生会话变�
   writeFileSync(join(directory, '.mcp.json'), '{}')
   await run('a')
   assert.notEqual(pool.idlePid('a'), pid)
+})
+test('CLI overrides change idle leases only for the affected agent', async (t) => {
+  const { pool, run } = lab(t)
+  for (const agent of ['claude', 'codex'] as const) {
+    const id = agent + '-sample'
+    const start = (overrides: Partial<typeof nativeDefaults>) =>
+      run(id, { agent, nativeTiming: nativeTiming(agent, { ...nativeDefaults, ...overrides }) })
+    await start({})
+    const before = pool.idlePid(id)
+    assert.ok(before)
+    await start({ opencodeMcpMinutes: 60 })
+    assert.equal(pool.idlePid(id), before)
+    await start({ claudeBashMinutes: 40, codexPollMinutes: 10 })
+    const updated = pool.idlePid(id)
+    assert.ok(updated && updated !== before)
+    await start({ claudeBashMinutes: 40, codexPollMinutes: 10 })
+    assert.equal(pool.idlePid(id), updated)
+    await start({})
+    assert.notEqual(pool.idlePid(id), updated)
+  }
 })
 test('活动进程不参与淘汰，空闲按最近使用回收，关闭释放全部', async (t) => {
   const { pool, run } = lab(t, 60000, 2)

@@ -3,16 +3,28 @@ export const english: Readonly<Record<string, string>> = {
   '关闭或 0': 'Off or 0',
   原生工具超时: 'Native tool timeout',
   '原生 CLI 时限': 'Native CLI timeouts',
-  未检测到时限覆盖: 'No overrides detected',
+  本机配置文件中未检测到时限: 'No timeouts detected in the local configuration',
   无法读取部分配置: 'Some settings could not be read',
-  '以下为常见默认值和本机用户配置中识别到的时限。项目、版本、服务商和单次命令可覆盖默认值。此处只读。':
-    'Common defaults and detected user settings on this host. Project, version, provider and command settings can override them. Read only.',
-  '前台命令默认 2 分钟。流式非交互模式下，后台命令默认 30 分钟，最长 2 小时。网关流空闲约 5 分钟。MCP 网络与本地空闲分别为 5 和 30 分钟。':
-    'Foreground commands default to 2 minutes. Background commands in unattended streaming mode default to 30 minutes, up to 2 hours. Gateway streams allow about 5 idle minutes. MCP allows 5 idle minutes for network servers and 30 for local ones.',
-  '一次性命令默认 10 秒。交互命令可继续运行。模型流空闲 5 分钟，MCP 工具默认 60 秒。':
-    'One-shot commands default to 10 seconds. Interactive commands can keep running. Model streams allow 5 idle minutes. MCP tools default to 60 seconds.',
-  '前台命令默认 2 分钟，支持时转入后台。HTTP 响应头等待 5–10 分钟，流间隔 15 分钟，MCP 工具默认 12 小时。':
-    'Foreground commands default to 2 minutes and may move to the background. HTTP headers allow 5–10 minutes, stream gaps 15 minutes and MCP tools 12 hours.',
+  '原生 CLI': 'Native CLI',
+  '沿用 CLI': 'Inherit',
+  '全部沿用 CLI': 'Reset CLI overrides',
+  前台命令默认时限: 'Default foreground timeout',
+  前台命令最长时限: 'Maximum foreground timeout',
+  子智能体无进展: 'Subagent inactivity',
+  后台终端单次等待: 'Background poll window',
+  'Codex MCP 工具执行': 'Codex MCP execution',
+  'OpenCode MCP 工具执行': 'OpenCode MCP execution',
+  前台命令最长时限不能短于默认时限: 'Maximum timeout must be at least the default.',
+  '请留空或填写 1–1440 的整数': 'Leave blank or enter an integer from 1 to 1440.',
+  '本机配置值（只读）': 'Local configuration (read only)',
+  '仅影响本机下一轮编程任务。留空沿用 CLI，填写 1–1440 分钟。不会修改全局配置、审批、授权或连接保护。':
+    'Applies to new local coding turns. Leave blank to inherit or enter 1–1440 minutes. Global settings, approvals, grants and connection safeguards stay unchanged.',
+  '默认前台命令 2 分钟，上限 10 分钟。较大的值也可能延长无人值守的后台命令。子智能体默认停滞 10 分钟后结束。':
+    'Foreground commands default to 2 minutes, with a 10-minute ceiling. Larger values may extend unattended background commands. Subagents default to 10 idle minutes.',
+  '后台等待默认 5 分钟，只影响单次轮询。MCP 默认 1 分钟，仅覆盖用户配置中已启用的服务。Shell 执行时限由工具决定。':
+    'The 5-minute default applies to a single poll. MCP calls default to 1 minute. Only enabled servers in user settings are overridden. Shell tools control their own deadlines.',
+  '适用于 OpenCode v2。MCP 默认 12 小时，单个服务的配置优先。已有内联配置时不覆盖。前台 Shell 默认 2 分钟，可由单次调用指定。':
+    'OpenCode v2 defaults to 12 hours for MCP. Per-server values and existing inline settings take precedence. Foreground shell calls default to 2 minutes unless specified per call.',
   正在启动执行器: 'Starting agent',
   '未确认命令进程，正在等待进展': 'Command not confirmed. Waiting for activity.',
   本轮已运行: 'Elapsed',

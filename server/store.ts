@@ -1,4 +1,10 @@
-import { minimumIdleMinutes, timeoutDefaults, validTimeouts, type TimeoutSettings } from '../timeouts.ts'
+import {
+  nativeDefaults,
+  minimumIdleMinutes,
+  timeoutDefaults,
+  validTimeouts,
+  type TimeoutSettings,
+} from '../timeouts.ts'
 import { providerStorage } from './provider-storage.ts'
 import type { Work } from './work.ts'
 import { Ledger } from './ledger.ts'
@@ -255,7 +261,8 @@ export class Store {
       if (n !== undefined && Number.isInteger(n) && n > 0 && n < minimumIdleMinutes)
         settings[key] = minimumIdleMinutes
     }
-    return validTimeouts(settings) ? settings : { ...timeoutDefaults }
+    const upgraded = { ...nativeDefaults, ...settings }
+    return validTimeouts(upgraded) ? upgraded : { ...timeoutDefaults }
   }
   readonly taskListeners = new Set<() => void>()
   private pendingTasks = false

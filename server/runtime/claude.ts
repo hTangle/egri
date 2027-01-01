@@ -1,3 +1,4 @@
+import { claudeTiming } from './native-timeouts.ts'
 import { Foreground, nativeTimeout, requestTimeout } from './native-work.ts'
 import { BackgroundTasks } from './claude-background.ts'
 import { reviewPolicy } from './review-brief.ts'
@@ -15,6 +16,7 @@ import type { Factory, Frame, Steer } from './protocol.ts'
 
 export const claude: Factory = (prompt, ch) => {
   const schedule = prompt.schedule && claudeSchedule(prompt.schedule, ch.write)
+  const timing = claudeTiming(prompt)
   const review = prompt.permission === 'read-only'
   const mode = review
     ? 'dontAsk'
@@ -138,12 +140,15 @@ export const claude: Factory = (prompt, ch) => {
       '--verbose',
       '--include-partial-messages',
       ...(prompt.continuation
+        ? ['--strict-mcp-config', '--tools', 'Read,Glob,Grep,Edit,Write,Bash,AskUserQuestion']
+        : []),
+      ...(prompt.continuation || timing
         ? [
-            '--strict-mcp-config',
-            '--tools',
-            'Read,Glob,Grep,Edit,Write,Bash,AskUserQuestion',
             '--settings',
-            JSON.stringify({ permissions: { ask: ['Bash', 'Write', 'Edit'] } }),
+            JSON.stringify({
+              ...(prompt.continuation ? { permissions: { ask: ['Bash', 'Write', 'Edit'] } } : {}),
+              ...(timing ? { env: timing } : {}),
+            }),
           ]
         : []),
       ...(prompt.deviceTask

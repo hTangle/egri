@@ -13,7 +13,7 @@
 }
 .timeout-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   background: var(--surface);
   border-radius: 10px;
   padding: 3px;
@@ -105,9 +105,9 @@
   }
 }
 
-.native-limits {
-  border-top: 1px solid var(--border);
-  padding: 12px 0;
+.preferences .native-limits {
+  padding: 0;
+  overflow: visible;
 }
 .native-limits h4 {
   margin: 0 0 4px;
@@ -131,4 +131,36 @@
 }
 .native-value b {
   font-variant-numeric: tabular-nums;
+}
+
+.native-limits .timeout-row {
+  padding: 7px 0;
+}
+.native-limits .timeout-row input {
+  width: 106px;
+}
+.native-limits .timeout-row input::placeholder {
+  font-size: 12px;
+  color: var(--muted);
+}
+.native-limits header {
+  margin-bottom: 5px;
+}
+@media (max-width: 480px) {
+  .timeout-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .native-limits .timeout-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .native-limits .timeout-row input {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+  }
+  .native-limits .timeout-row label {
+    font-size: 13px;
+  }
 }

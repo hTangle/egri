@@ -69,9 +69,28 @@ try {
   await open()
   assert.equal(await field('工具审批').inputValue(), '2')
   await check('timeouts')
+  await btn('原生 CLI').click()
   await page.getByText('原生 CLI 时限').scrollIntoViewIfNeeded()
   await page.locator('.native-limits > div').last().waitFor()
   assert.equal(await page.locator('.native-limits > div').count(), 3)
+  assert.equal(await field('前台命令默认时限').inputValue(), '')
+  await field('前台命令默认时限').fill('35')
+  await field('前台命令最长时限').fill('30')
+  assert.ok(await btn('保存设置').isDisabled())
+  await field('前台命令最长时限').fill('90')
+  await field('Codex MCP 工具执行').fill('30')
+  await field('OpenCode MCP 工具执行').fill('60')
+  await check('native-desktop')
+  await btn('保存设置').click()
+  await page.getByText('已保存到工作台').waitFor()
+  assert.deepEqual(store.timeouts, {
+    ...timeoutDefaults,
+    claudeBashMinutes: 35,
+    claudeBashMaxMinutes: 90,
+    codexMcpMinutes: 30,
+    opencodeMcpMinutes: 60,
+  })
+  await btn('任务与审批').click()
   await field('工具审批').fill('0')
   assert.ok(await btn('保存设置').isDisabled())
   await field('工具审批').fill('40')
@@ -94,7 +113,10 @@ try {
   await btn('超时设置').click()
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 780 })
-    await btn('任务与审批').click()
+    await btn('原生 CLI').click()
+    assert.equal(await field('前台命令默认时限').inputValue(), '35')
+    assert.equal(await field('Codex MCP 工具执行').inputValue(), '30')
+    assert.equal(await field('OpenCode MCP 工具执行').inputValue(), '60')
     await page.locator('.native-limits').scrollIntoViewIfNeeded()
     await check('native-limits-' + width)
     await btn('终端设置').click()
@@ -107,6 +129,14 @@ try {
     assert.equal(await field('普通请求总时限').count(), 0)
     await check('other-' + width)
   }
+  await btn('原生 CLI').click()
+  await btn('全部沿用 CLI').click()
+  await btn('保存设置').click()
+  await page.getByText('已保存到工作台').waitFor()
+  assert.equal(store.timeouts.approvalMinutes, 40)
+  assert.equal(store.timeouts.terminalIdleMinutes, 45)
+  assert.equal(store.timeouts.claudeBashMinutes, 0)
+  await btn('其他时限').click()
   await btn('恢复全部默认值').click()
   await btn('保存设置').click()
   await page.getByText('已保存到工作台').waitFor()

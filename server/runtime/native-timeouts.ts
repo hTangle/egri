@@ -1,9 +1,12 @@
 import { constants } from 'node:fs'
-import { open } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { obj } from './protocol.ts'
-import type { NativeLimits } from '../../timeouts.ts'
+import { parse } from 'smol-toml'
+import { obj, type Prompt, type RuntimeAgent } from './protocol.ts'
+import { nativeDefaults, nativeKeys, type NativeTiming, type NativeLimits } from '../../timeouts.ts'
 
 // No project paths or CLI execution. Show only numeric overrides in recognized
 // sections. These are user settings, not a guess at the per-request policy.
@@ -45,6 +48,7 @@ export async function nativeTimeouts(home = homedir(), env = process.env) {
         'API_TIMEOUT_MS',
         'BASH_DEFAULT_TIMEOUT_MS',
         'BASH_MAX_TIMEOUT_MS',
+        'CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS',
         'CLAUDE_STREAM_IDLE_TIMEOUT_MS',
         'CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT',
         'MCP_TOOL_TIMEOUT',
@@ -52,18 +56,12 @@ export async function nativeTimeouts(home = homedir(), env = process.env) {
         add('claude', key, vars[key])
     }),
     read('codex', join(env.CODEX_HOME || join(home, '.codex'), 'config.toml'), (raw) => {
-      let section = ''
-      for (const line of raw.split(/\r?\n/)) {
-        if (/^\s*\[/.test(line)) section = line.match(/^\s*\[(mcp_servers|model_providers)\./)?.[1] || ''
-        const match = line.match(
-          /^\s*(stream_idle_timeout_ms|tool_timeout_sec)\s*=\s*(\d[\d_]*)\s*(?:#.*)?$/,
-        )
-        if (
-          match &&
-          section === (match[1] === 'stream_idle_timeout_ms' ? 'model_providers' : 'mcp_servers')
-        )
-          add('codex', match[1], match[2].replaceAll('_', ''), section === 'mcp_servers' ? 1000 : 1)
-      }
+      const root = parse(raw)
+      add('codex', 'background_terminal_max_timeout', root.background_terminal_max_timeout)
+      for (const server of Object.values(obj(root.mcp_servers)))
+        add('codex', 'tool_timeout_sec', obj(server).tool_timeout_sec, 1000)
+      for (const provider of Object.values(obj(root.model_providers)))
+        add('codex', 'stream_idle_timeout_ms', obj(provider).stream_idle_timeout_ms)
     }),
     read(
       'opencode',
@@ -71,15 +69,107 @@ export async function nativeTimeouts(home = homedir(), env = process.env) {
         join(env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode', 'opencode.json'),
       (raw) => {
         const root = obj(JSON.parse(raw))
-        for (const provider of Object.values(obj(root.provider))) {
+        for (const provider of Object.values({ ...obj(root.provider), ...obj(root.providers) })) {
           const p = obj(provider)
           for (const settings of [obj(p.settings), obj(p.options)])
             for (const key of ['headerTimeout', 'chunkTimeout', 'timeout'])
               add('opencode', key, settings[key])
         }
-        for (const mcp of Object.values(obj(root.mcp))) add('opencode', 'mcp.timeout', obj(mcp).timeout)
+        const mcp = obj(root.mcp)
+        add('opencode', 'mcp.timeout.execution', obj(mcp.timeout).execution)
+        for (const server of Object.values(obj(mcp.servers)))
+          add('opencode', 'mcp.servers.*.timeout.execution', obj(obj(server).timeout).execution)
+        for (const server of Object.values(mcp)) add('opencode', 'mcp.timeout', obj(server).timeout)
       },
     ),
   ])
   return result
+}
+
+// The API accepts only numbers. Do not forward arbitrary configuration or
+// invalidate unrelated idle processes when another agent's settings change.
+export function nativeTiming(agent: RuntimeAgent, settings: NativeTiming) {
+  const result = { ...nativeDefaults }
+  let custom = false
+  for (const key of nativeKeys) {
+    const n = settings[key]
+    if (key.startsWith(agent) && Number.isInteger(n) && n > 0 && n <= 1440) {
+      result[key] = n
+      custom = true
+    }
+  }
+  return custom ? result : undefined
+}
+
+export function claudeTiming(p: Prompt) {
+  const t = p.nativeTiming
+  if (!t || p.permission === 'read-only' || p.manualCompact) return
+  const env: Record<string, string> = {}
+  if (t.claudeBashMinutes) env.BASH_DEFAULT_TIMEOUT_MS = String(t.claudeBashMinutes * 60000)
+  if (t.claudeBashMaxMinutes) env.BASH_MAX_TIMEOUT_MS = String(t.claudeBashMaxMinutes * 60000)
+  if (t.claudeStallMinutes) env.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS = String(t.claudeStallMinutes * 60000)
+  return Object.keys(env).length ? env : undefined
+}
+
+// Only refer to enabled servers with a concrete transport in the local user's
+// config. Never add a server, pass its URL or touch the private scheduling bridge.
+export async function codexTiming(p: Prompt, env: NodeJS.ProcessEnv) {
+  const args: string[] = []
+  const t = p.nativeTiming
+  if (!t) return args
+  if (t.codexPollMinutes) args.push('-c', 'background_terminal_max_timeout=' + t.codexPollMinutes * 60000)
+  if (!t.codexMcpMinutes || p.continuation || p.deviceTask || p.permission === 'read-only') return args
+  try {
+    const file = join(env.CODEX_HOME || join(env.HOME || homedir(), '.codex'), 'config.toml')
+    const root = parse(await config(file))
+    for (const [name, value] of Object.entries(obj(root.mcp_servers))) {
+      const server = obj(value)
+      if (
+        !/^[A-Za-z0-9_-]{1,128}$/.test(name) ||
+        server.enabled === false ||
+        (!server.command && !server.url)
+      )
+        continue
+      args.push('-c', 'mcp_servers.' + name + '.tool_timeout_sec=' + t.codexMcpMinutes * 60)
+    }
+  } catch {
+    // Missing or unsupported local files must not prevent non-MCP work.
+  }
+  return args
+}
+
+const inspectVersion = promisify(execFile)
+let openCodeVersion: { tag: string; supported: boolean } | undefined
+
+// Older OpenCode builds can interpret mcp.timeout as a server declaration.
+// Probe only on opt-in and cache the result until the executable changes.
+export async function supportsOpenCodeTiming(file: string, env: NodeJS.ProcessEnv, signal: AbortSignal) {
+  try {
+    const info = await stat(file)
+    const tag = JSON.stringify([file, info.dev, info.ino, info.size, info.mtimeMs])
+    if (openCodeVersion?.tag === tag) return openCodeVersion.supported
+    const version = await inspectVersion(file, ['--version'], {
+      env,
+      signal,
+      timeout: 4000,
+      maxBuffer: 8192,
+    })
+    const supported = /^(?:opencode\s+)?v?2\.\d+\.\d+\b/i.test(version.stdout.trim())
+    openCodeVersion = { tag, supported }
+    return supported
+  } catch {
+    return false
+  }
+}
+
+// OpenCode v2 separates tool execution from the transport startup and catalog
+// timeouts. Only merge JSON we created ourselves. Preserve user inline config.
+export function openCodeTiming(p: Prompt, env: NodeJS.ProcessEnv) {
+  const minutes = p.nativeTiming?.opencodeMcpMinutes
+  if (!minutes || p.permission === 'read-only' || p.deviceTask) return env
+  const inline = env.OPENCODE_CONFIG_CONTENT
+  if (inline && !p.privateTask && !p.continuation) return env
+  const content = inline ? JSON.parse(inline) : {}
+  content.mcp = { ...content.mcp, timeout: { ...content.mcp?.timeout, execution: minutes * 60000 } }
+  return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify(content) }
 }

@@ -1,10 +1,12 @@
 import { tr } from './i18n.ts'
-import { NativeTimeouts } from './NativeTimeouts.tsx'
+import { nativeLabels, NativeTimeouts } from './NativeTimeouts.tsx'
 import { useState } from 'react'
 import { ChevronRight, RotateCcw } from 'lucide-react'
 import { assistantLimits } from '../shared.ts'
 import {
+  conflictingBash,
   timeoutBounds,
+  type NativeKey,
   timeoutDefaults,
   timeoutKeys,
   validTimeouts,
@@ -18,8 +20,9 @@ const groups = [
   ['任务与审批', 'approvalMinutes', 'dispatchMinutes', 'codingIdleMinutes'],
   ['终端设置', 'terminalIdleMinutes', 'terminalMaxMinutes', 'disconnectSeconds', 'readGrantMinutes'],
   ['其他时限', 'warmMinutes', 'scheduleGraceMinutes', 'teamIdleMinutes', 'workerMaxMinutes'],
+  ['原生 CLI'],
 ] as const
-const fields: Record<TimeoutKey, [string, string]> = {
+const fields: Record<Exclude<TimeoutKey, NativeKey>, [string, string]> = {
   approvalMinutes: ['工具审批', '超时自动拒绝。等待审批期间暂停任务的无进展计时。'],
   dispatchMinutes: ['私聊启动确认', '到期后不启动。更换 Agent 或项目忙碌都不会延期。'],
   codingIdleMinutes: [
@@ -56,10 +59,13 @@ export function TimeoutPanel({ saved }: { saved: TimeoutSettings }) {
   const [, ...keys] = groups[tab]
   const changed = !same(base, draft)
   const stale = !same(base, saved) && !busy
-  const invalid = timeoutKeys.find((k) => {
-    const [min, max] = timeoutBounds[k]
-    return !Number.isInteger(draft[k]) || draft[k] < min || draft[k] > max
-  })
+  const conflict = conflictingBash(draft)
+  const invalid = conflict
+    ? 'claudeBashMaxMinutes'
+    : timeoutKeys.find((k) => {
+        const [min, max] = timeoutBounds[k]
+        return !Number.isInteger(draft[k]) || draft[k] < min || draft[k] > max
+      })
   const bots = data.bots.filter((b) => b.backend === 'personal')
   function change(next: TimeoutSettings) {
     edit(next)
@@ -125,7 +131,7 @@ export function TimeoutPanel({ saved }: { saved: TimeoutSettings }) {
             </div>
           )
         })}
-        {tab === 0 && data.runtime && <NativeTimeouts />}
+        {tab === 3 && <NativeTimeouts draft={draft} change={change} busy={busy} invalid={invalid} />}
         {tab === 1 && (
           <small>
             {tr('交互终端达到前三项中的任一时限就会关闭，正在运行的命令可能中断。只读授权单独计时。')}
@@ -156,11 +162,18 @@ export function TimeoutPanel({ saved }: { saved: TimeoutSettings }) {
         <small role="status" className={invalid || stale ? 'timeout-invalid' : ''}>
           {stale
             ? tr('其他窗口已更新设置')
-            : invalid
-              ? tr(fields[invalid][0]) + tr('需填 ') + timeoutBounds[invalid].join('–') + tr(' 的整数')
-              : changed
-                ? tr('有未保存的更改')
-                : message}
+            : conflict
+              ? tr('前台命令最长时限不能短于默认时限')
+              : invalid
+                ? invalid in nativeLabels
+                  ? tr('请留空或填写 1–1440 的整数')
+                  : tr(fields[invalid as keyof typeof fields][0]) +
+                    tr('需填 ') +
+                    timeoutBounds[invalid].join('–') +
+                    tr(' 的整数')
+                : changed
+                  ? tr('有未保存的更改')
+                  : message}
         </small>
         {stale ? (
           <button
