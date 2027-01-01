@@ -1,11 +1,11 @@
 import './fixtures/test-plugins.ts'
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { Source } from '../shared.ts'
+import { assistantDefaults, type Source } from '../shared.ts'
 import { appFor } from '../server/app.ts'
 import { Runtime } from '../server/runtime/manager.ts'
 import { Hub } from '../server/hub.ts'
@@ -931,6 +931,38 @@ test('离线历史跨页去重并按发送顺序返回，分页异常不假装�
   )
   repeat = true
   await assert.rejects(query(), /分页/)
+})
+
+test('本人图文私聊不启用自动重放，仍使用个人助手的无进展时限', async (t) => {
+  const f = await fixture(t, { runtime: true })
+  const bot = f.store.bots.get(f.store.sessions.get(f.session)!.bot!)!
+  const bytes = readFileSync(new URL('../public/app-192.png', import.meta.url))
+  f.hub.readImages = async () => [{ mime: 'image/png', bytes }]
+  const seen: unknown[] = []
+  f.hub.personal = async (job) => {
+    seen.push({
+      idle: job.idleOnly,
+      minutes: job.timing?.idleMinutes,
+      images: job.images?.length,
+      replay: !!f.store.sessions.get(f.session)?.privateTurn,
+      dispatch: !!job.readAccess?.dispatch,
+    })
+    return { answer: '已核对图片' }
+  }
+  for (const [index, minutes] of [30, 9].entries()) {
+    if (index) f.store.bots.put({ ...bot, assistantLimits: { ...assistantDefaults, idleMinutes: minutes } })
+    const message = { ...event('image-' + minutes), text: '看图排查', imageKeys: ['picture'] }
+    f.receive(message)
+    await until(() => f.sent.length === index + 1)
+    assert.deepEqual(seen.at(-1), {
+      idle: true,
+      minutes,
+      images: 1,
+      replay: false,
+      dispatch: false,
+    })
+    assert.match(f.sent.at(-1)!, /已核对图片/)
+  }
 })
 
 test('离线十五分钟和图片仅本人可逐条恢复，重复确认及重投不重复执行', async (t) => {

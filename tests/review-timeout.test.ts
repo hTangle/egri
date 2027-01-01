@@ -40,6 +40,8 @@ for (const kind of [
   'assistant',
   'private-stalled',
   'private-progress',
+  'private-image-progress',
+  'private-image-stalled',
   'group-progress',
   'group-stalled',
 ] as const) {
@@ -98,6 +100,7 @@ for (const kind of [
         agent: 'claude',
         prompt: 'test',
         idleOnly: idleOnly ? true : undefined,
+        images: kind.startsWith('private-image-') ? [{ mime: 'image/png', data: 'dGVzdA==' }] : undefined,
         group: kind.startsWith('group-'),
         mrReview: review ? true : undefined,
       },

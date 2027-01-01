@@ -1463,12 +1463,9 @@ export class Hub {
       const question = this.store.history(s.id, 1)[0]
       const timeouts = this.store.timeouts
       const background = !!(s.scheduleId || s.replyTo?.group)
-      const idleOnly =
-        (bot.backend === 'personal' && question?.source === 'web') ||
-        background ||
-        (s.privateTurn && s.replyTo && ownerReviewRoute(this, s, s.replyTo, s.replyOrigin?.sender))
-          ? true
-          : undefined
+      // privateTurn controls owner-only replay and previews. Image messages skip
+      // replay but still report CLI progress and use the assistant's idle clock.
+      const idleOnly = bot.backend === 'personal' || background ? true : undefined
       const liveText = (preview: import('./reply-progress.ts').PreviewMode) => {
         const to = s.replyTo
         const feedback = this.feedback.get(job)

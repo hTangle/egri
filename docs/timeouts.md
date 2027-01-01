@@ -33,6 +33,8 @@ The interactive terminal closes when any enabled terminal limit is reached. The 
 
 Under **Other timeouts**, open a personal assistant's **Capabilities and permissions** to edit its own inactivity window (30 minutes by default, range 1–120 minutes) and read-only Bash timeout (120 seconds by default, range 1–1,800 seconds). These settings apply separately to each assistant. The inactivity clock continues while a command runs without reporting progress.
 
+Personal assistant conversations use the same inactivity window for text, images and mixed messages. New text, reasoning, tool input or tool results reset the clock. A heartbeat or a retry does not. The short request deadline does not cut off an active image consultation. Image download and replay eligibility are handled separately.
+
 ## Fixed safeguards
 
 These timers serve protocol, delivery, availability and access checks. A connection failure can end an operation even if a task still has time remaining. The workbench cannot extend limits enforced by a model provider, CLI, plugin, network proxy or operating system.

@@ -257,6 +257,7 @@ test('个人助手仅在授权和去重后取图，纯图和图文进入工具�
   await hub.dispatch(e)
   await tick()
   assert.deepEqual(downloads, [e.id])
+  assert.equal(jobs[0].idleOnly, true)
   assert.deepEqual(jobs[0].images, [{ mime: picture.mime, data: picture.bytes.toString('base64') }])
   assert.ok(!jobs[0].prompt.includes('img_example'))
   assert.ok(command(jobs[0], 'personal').includes('--input-format'))
