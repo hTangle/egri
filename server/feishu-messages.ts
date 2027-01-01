@@ -27,6 +27,7 @@ function richText(text: string, title?: string, markdown = false) {
 
 function card(view: ReplyView, group?: boolean) {
   const { phase, seconds, answer } = view
+  const draft = view.checkedDraft ?? (group ? undefined : view.draft)
   const working =
     phase === 'running' || phase === 'waiting' || phase === 'retrying' || phase === 'throttled'
   const [title, body] = {
@@ -34,10 +35,10 @@ function card(view: ReplyView, group?: boolean) {
     retrying: ['正在重试', '暂时无法连接模型服务，正在重试。'],
     throttled: ['模型服务限流', '正在等待模型服务重试，无需重复发送。'],
     running: [
-      !group && view.generated ? '正在生成答复' : '正在处理',
-      !group && view.generated
-        ? view.draft
-          ? view.draft + ' ▍'
+      view.generated ? '正在生成答复' : '正在处理',
+      view.generated
+        ? draft
+          ? draft + ' ▍'
           : '正在生成并核对答复 · 已生成 ' + view.generated + ' 字符'
         : seconds < 10
           ? '已收到你的消息，正在准备答复。'
@@ -60,7 +61,7 @@ function card(view: ReplyView, group?: boolean) {
   // A progress card can be created before the first token. Use schema 2.0
   // from the start so the final edit supports headings and inline code.
   const message =
-    (phase === 'done' || (phase === 'running' && !group && view.draft)) && body && canFormatReply(body)
+    (phase === 'done' || (phase === 'running' && draft)) && body && canFormatReply(body)
       ? { tag: 'markdown', element_id: REPLY_BODY_ELEMENT_ID, content: body }
       : { tag: 'div', element_id: REPLY_BODY_ELEMENT_ID, text: { tag: 'plain_text', content: body } }
   const hint = {
@@ -76,7 +77,7 @@ function card(view: ReplyView, group?: boolean) {
       template: working ? 'blue' : phase === 'done' ? 'green' : phase === 'stopped' ? 'grey' : 'red',
       title: { tag: 'plain_text', content: title + elapsed },
     },
-    body: { elements: working && !group ? [message, hint] : [message] },
+    body: { elements: working && !group && !view.repository ? [message, hint] : [message] },
   })
 }
 

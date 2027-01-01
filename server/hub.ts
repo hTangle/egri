@@ -1350,7 +1350,6 @@ export class Hub {
             },
             sourceId,
             turn?.started,
-            !!to.group && !!to.quote,
           ),
         )
     }
@@ -1470,6 +1469,7 @@ export class Hub {
           controller.signal,
           this.groupChecks.get(job),
           (step) => this.updateProgress('bot', s.id, job, step),
+          this.feedback.get(job),
         )
         this.finish(s.id, job, result)
         return
@@ -2139,6 +2139,7 @@ export class Hub {
     const canThread = original?.group && activeBot && groupRule(activeBot, original.chat)?.reply === 'auto'
     const to = original && finalChannel(original, r.error || !canThread ? undefined : r.replyMode)
     const progress = this.feedback.get(job)
+    if (to !== original) progress?.moveToThread()
     const valid = this.groupChecks.get(job)
     this.groupChecks.delete(job)
     const draft =
@@ -2553,7 +2554,7 @@ export class Hub {
     this.post(active, text, e.platform, e)
   }
   private routing = new Map<string, Promise<unknown>>()
-  async dispatch(e: Source, live: () => boolean = () => true, onAnswer?: (thread: boolean) => void) {
+  async dispatch(e: Source, live: () => boolean = () => true, deliverCode = false) {
     if (this.retrieval && e.group && !e.mention && this.platformBots.feishu) {
       const bot = this.store.bots.get(this.platformBots.feishu)
       if (bot?.backend === 'personal') {
@@ -2575,11 +2576,13 @@ export class Hub {
       (e.group || !this.isPrivateReply(e) || this.topicPort?.(e.platform)?.directQuote?.(e))
     )
       return
-    if (this.sharing && codeCommand.test(e.text.trim())) return this.sharing.answer(e, live, onAnswer)
+    const code = (sharing: CodeSharing) =>
+      deliverCode ? sharing.deliver(e, live) : sharing.answer(e, live)
+    if (this.sharing && codeCommand.test(e.text.trim())) return code(this.sharing)
     if (this.sharing && e.group && e.mention) {
       const route = await this.sharing.route(e, live)
       if (route === 'stale' || !live() || this.closing) return
-      if (route === 'code') return this.sharing.answer(e, live, onAnswer)
+      if (route === 'code') return code(this.sharing)
     }
     if (e.group) return live() ? this.local(e, live) : undefined
     const reply = this.isPrivateReply(e)
@@ -2619,7 +2622,7 @@ export class Hub {
       if (!ownerReviewEvent(this, e) && this.sharing) {
         const route = await this.sharing.route(e, live)
         if (route === 'stale' || !live() || this.closing) return
-        if (route === 'code') return this.sharing.answer(e, live, onAnswer)
+        if (route === 'code') return code(this.sharing)
       }
       return this.local(e)
     })()
@@ -2631,8 +2634,6 @@ export class Hub {
     }
   }
   async inbound(e: Source, live: () => boolean = () => true) {
-    let replyMode: GroupResult['replyMode']
-    let markdown = false
     let response: string | undefined
     try {
       if (activityCommand(e.text)) {
@@ -2641,12 +2642,8 @@ export class Hub {
         return
       }
       if (!e.group) liveActivitySource(e, live)
-      response = await this.dispatch(e, live, (thread) => {
-        markdown = true
-        if (thread) replyMode = 'thread'
-      })
+      response = await this.dispatch(e, live, true)
     } catch (err) {
-      markdown = false
       if (this.isPrivateReply(e)) {
         console.warn(e.platform, '私聊回复处理失败，未转发到主私聊')
         return
@@ -2660,12 +2657,7 @@ export class Hub {
       const link = e.group
         ? groupChannel(e, mode || 'chat')
         : { platform: e.platform, chat: e.chat, group: false }
-      await this.send(
-        finalChannel(link, replyMode),
-        response,
-        undefined,
-        markdown ? { markdown: true } : undefined,
-      )
+      await this.send(link, response)
     }
   }
 }

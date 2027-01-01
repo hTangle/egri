@@ -112,6 +112,8 @@ export function turnActions(names: AssistantAction[] = []) {
     })
   return {
     tools,
+    // Only expose routing and evidence decisions to the streaming callback.
+    preview: () => ({ egri_reply: calls.egri_reply, egri_sources: calls.egri_sources }),
     // Only these actions have an authoritative server receipt or no
     // outbound message. No model continuation is required for those.
     terminal: () =>

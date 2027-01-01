@@ -25,7 +25,7 @@ export type Assistant = (
     nativeSkills?: GroupSkillTurn
     mrReview?: true
     readAccess?: ReadAccess
-    onText?: (delta: string) => void
+    onText?: (delta: string, decisions?: Result['assistantCalls']) => void
     cacheScope?: string
     reuse?: Consultation
     schedule?: import('./runtime/schedule-tool.ts').ScheduleTool
@@ -100,7 +100,7 @@ export const personalAssistant: Assistant = async (job, signal, progress = () =>
               await stageSkills(dir, undefined, job.readAccess.dispatchOnly, job.readAccess.permissions),
             )
           : undefined,
-      job.group ? undefined : job.onText,
+      job.onText,
       !review && !job.images?.length && job.reuse && !!job.group === (job.reuse.mode === 'blank')
         ? {
             ...job.reuse,

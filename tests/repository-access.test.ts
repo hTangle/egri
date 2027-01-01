@@ -2,6 +2,8 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { setImmediate as tick } from 'node:timers/promises'
+import type { ReplyView } from '../server/reply-progress.ts'
 import type { Bot, Job, Source, SharedRepository } from '../shared.ts'
 import { AssistantRetrieval } from '../server/assistant-retrieval.ts'
 import { Hub } from '../server/hub.ts'
@@ -261,9 +263,18 @@ test('模型运行中撤销仓库后，迟到答复不得发到飞书', async (t
   const finished = new Promise<void>((resolve) => {
     finish = resolve
   })
-  hub.personal = async () => {
+  const views: ReplyView[] = []
+  hub.progressPort = () => ({
+    signal: new AbortController().signal,
+    render: async (view) => {
+      views.push(view)
+    },
+  })
+  hub.personal = async (job) => {
     start()
     await finished
+    job.onText?.('权限已失效。')
+    await tick()
     return { answer: '不能发送' }
   }
   const sent: string[] = []
@@ -279,6 +290,7 @@ test('模型运行中撤销仓库后，迟到答复不得发到飞书', async (t
   }
   await pending
   assert.deepEqual(sent, [])
+  assert.doesNotMatch(JSON.stringify(views), /权限已失效|不能发送/)
 })
 
 test('自然语言按授权范围选择仓库，普通对话、写申请、开发话题与未被提及的群不查代码', async (t) => {
@@ -628,6 +640,98 @@ test('授权快照按关联符号扩展到其他文件和仓库，不读工作�
   assert.doesNotMatch(JSON.stringify(sources), /CHANGED|hidden/)
   let checks = 0
   assert.deepEqual((await query(() => ++checks < 4)).sources, [])
+})
+
+test('命中指定仓库时保留追问和普通正文，无需调用引用工具，不自动附上候选文件', async (t) => {
+  const { hub, save, repo, ask } = setup(t)
+  await save([repo])
+  const query = 'billing 仓库的 lookupInvoice 函数为什么失败？'
+  for (const action of ['clarify', 'reply', undefined]) {
+    const answer =
+      action === 'reply' ? '可以先从调用方的输入排查。' : '能提供这次失败的请求参数和异常类型吗？'
+    hub.personal = async () => ({
+      answer,
+      assistantCalls: action ? { egri_sources: { action, references: [] } } : undefined,
+    })
+    assert.equal(await ask(query, group), answer)
+    assert.equal(await ask(query), answer)
+  }
+  hub.personal = async () => ({
+    answer: '越界信息',
+    assistantCalls: { egri_sources: { action: 'reply', references: [999] } },
+  })
+  assert.doesNotMatch((await ask(query, group))!, /越界信息/)
+})
+
+test('自然语言检索没有命中时由助手追问，不发送候选源码或授予其他工具', async (t) => {
+  const { hub, save, repo, ask } = setup(t)
+  await save([repo])
+  let prompt = ''
+  hub.personal = async (job) => {
+    prompt = job.prompt
+    assert.deepEqual(job.assistantTools, [])
+    return { answer: '遇到的是哪一类开票错误？' }
+  }
+  const question = 'billing 仓库的 totallyUnknown123 函数怎么实现的？'
+  assert.equal(await ask(question, group), '遇到的是哪一类开票错误？')
+  assert.deepEqual(JSON.parse(prompt), { sources: [], question })
+})
+
+test('模型限流时结束代码进度卡，不显示成功或转发内部错误', async (t) => {
+  const { hub, save, repo, event } = setup(t)
+  await save([repo])
+  const views: ReplyView[] = []
+  hub.progressPort = () => ({
+    signal: new AbortController().signal,
+    render: async (view) => {
+      views.push(view)
+    },
+  })
+  hub.personal = async () => ({ error: 'internal-error', failure: 'limited' })
+  await hub.inbound(event(query, group))
+  assert.equal(views.at(-1)?.phase, 'limited')
+  assert.doesNotMatch(JSON.stringify(views), /internal-error/)
+})
+
+test('群聊和私聊的代码问答均先显示进度，核实引用后才流式展示正文，最终只回传一次', async (t) => {
+  const { hub, save, repo, event, p } = setup(t)
+  await save([repo])
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100000 })
+  const views: ReplyView[] = []
+  let sends = 0
+  hub.send = async () => {
+    sends++
+  }
+  hub.progressPort = () => ({
+    signal: new AbortController().signal,
+    render: async (view) => {
+      views.push(view)
+    },
+  })
+  hub.personal = async (job) => {
+    const source = JSON.parse(job.prompt).passages.find((item: { path: string }) => item.path === p.path)
+    const assistantCalls = { egri_sources: { action: 'code', references: [source.id] } }
+    job.onText?.('尚未核实的文字。')
+    t.mock.timers.tick(600)
+    await tick()
+    job.onText?.('函数返回固定值。下一句未结束', assistantCalls)
+    t.mock.timers.tick(1500)
+    await tick()
+    return { assistantCalls, answer: '函数返回固定值。下一句已完成。' }
+  }
+  for (const patch of [group, {}]) {
+    views.length = 0
+    await hub.inbound(event('billing 仓库的 lookupInvoice 函数返回什么？', patch))
+    assert.deepEqual(
+      views.map((v) => v.phase),
+      ['running', 'running', 'done'],
+    )
+    assert.ok(views[0].generated)
+    assert.equal(views[1].checkedDraft, '函数返回固定值。')
+    assert.doesNotMatch(JSON.stringify(views), /尚未核实|下一句未结束/)
+    assert.ok(views[2].answer?.includes(p.path))
+    assert.equal(sends, 0)
+  }
 })
 
 test('共享代码问答与群聊同样拦截私密决定和泄露的配置，不能混入源码引用', async (t) => {

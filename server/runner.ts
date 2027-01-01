@@ -298,7 +298,7 @@ export async function execute(
   schedule?: ScheduleTool,
   activity?: (() => void) | WorkerActivity,
   access?: Reads | GroupAccess,
-  onText?: (delta: string) => void,
+  onText?: (delta: string, decisions?: Result['assistantCalls']) => void,
   reuse?: Consultation & { retain: () => void },
   security?: Security,
   network?: import('../shared.ts').NetworkGrant,
@@ -509,7 +509,7 @@ export async function execute(
           typeof event.event.delta.text === 'string' &&
           (!online || security?.valid())
         )
-          onText(event.event.delta.text)
+          onText(event.event.delta.text, turn.preview())
         // Renew only on work, never on retries, usage reports or transport heartbeats.
         if (onProgress && event.type === 'stream_event' && event.event?.type === 'content_block_delta') {
           const delta = event.event.delta

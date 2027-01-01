@@ -131,6 +131,8 @@ test('自动模式的群内短答保留原消息的处理和完成表情，不�
   const { hub, event, advance, complete, calls, log } = withReactions(t)
   hub.readGroup = async () => []
   await hub.inbound(event('问题', { group: true, mention: true, chat: 'team', id: 'om_fast' }))
+  // Let the asynchronous reaction receipt arrive before advancing the clock.
+  await tick()
   await advance(1500)
   assert.deepEqual(calls, ['GoGoGo om_fast'])
   assert.deepEqual(log, [])

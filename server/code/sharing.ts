@@ -5,10 +5,17 @@ import { ensure, type Hub } from '../hub.ts'
 import { privacyDecision, privacyInstruction, privateOutput, privateReply } from '../bot-privacy.ts'
 import { groupRule } from '../group-assistant.ts'
 import { hideLocalPaths } from '../assistant-paths.ts'
-import { markdownExcerpt } from '../feishu-markdown.ts'
+import { markdownExcerpt, replyParts } from '../feishu-markdown.ts'
+import { ReplyProgress, failureNotices, type FailurePhase } from '../reply-progress.ts'
 import { displayText } from '../reply-envelope.ts'
 import { skillProtocol, validated } from '../assistant-actions.ts'
-import { decodeRoutedAnswer, routedAnswer } from '../group-reply.ts'
+import {
+  decodeRoutedAnswer,
+  routedAnswer,
+  groupChannel,
+  finalChannel,
+  plainAnswer,
+} from '../group-reply.ts'
 import { hash, key } from '../store.ts'
 import type { Runtime } from '../runtime/manager.ts'
 import { shareableText, credential } from '../runtime/steps.ts'
@@ -22,7 +29,7 @@ import {
   inheritedSnapshot,
 } from './repository-defaults.ts'
 import { checkSharedProject, repositoryIdentity } from './projects.ts'
-import { answerFormat, numbered, selectReferences } from './answer.ts'
+import { answerFormat, numbered, selectReferences, selectSources } from './answer.ts'
 import {
   localVersions,
   releaseRequest,
@@ -283,7 +290,76 @@ export class CodeSharing {
     }
   }
 
-  async answer(e: Source, live: () => boolean, onAnswer?: (thread: boolean) => void) {
+  // Only live inbound messages get a card. Previews and callers of answer()
+  // remain side-effect free with respect to the messaging platform.
+  async deliver(e: Source, live: () => boolean): Promise<undefined> {
+    const hub = this.hub
+    const bot = hub.platformBots.feishu && hub.store.bots.get(hub.platformBots.feishu)
+    const mode = bot && groupRule(bot, e.chat)?.reply
+    const link = e.group
+      ? groupChannel(e, mode || 'chat')
+      : { platform: e.platform, chat: e.chat, group: false }
+    let current = live
+    let progress: ReplyProgress | undefined
+    let thread = false
+    let formatted = false
+    let failure: FailurePhase | undefined
+    let sent = false
+    try {
+      const text = await this.answer(e, live, {
+        begin(valid) {
+          current = valid
+          const port = hub.progressPort?.(link)
+          if (port && valid())
+            progress = new ReplyProgress(
+              port,
+              () => (valid() ? 'running' : undefined),
+              e.id,
+              undefined,
+              'repository',
+            )
+          return progress
+        },
+        format(requestThread) {
+          formatted = true
+          thread = mode === 'auto' && requestThread
+        },
+        fail(reason) {
+          failure = reason
+        },
+      })
+      if (!text || !current()) return
+      const target = finalChannel(link, thread ? 'thread' : 'chat')
+      if (target !== link) progress?.moveToThread()
+      const parts = progress
+        ? await progress.finish(failure ?? 'done', current, formatted ? replyParts(text) : [text])
+        : [text]
+      if (!parts) return
+      for (const part of parts) {
+        if (!current()) return
+        try {
+          await hub.send(target, part, undefined, formatted ? { markdown: true } : undefined)
+        } catch {
+          // Delivery may already have succeeded. Never fall back to a new parent message.
+          console.warn('代码问答未确认送达')
+          return
+        }
+      }
+      sent = !failure
+    } finally {
+      progress?.settle(sent ? current : undefined)
+    }
+  }
+
+  async answer(
+    e: Source,
+    live: () => boolean,
+    delivery?: {
+      begin: (valid: () => boolean) => ReplyProgress | undefined
+      format: (thread: boolean) => void
+      fail: (reason: FailurePhase) => void
+    },
+  ) {
     if (this.closed || !live()) return
     const context = this.context(e)
     const log = securityContext(this.hub.store.db, 'repository', e.sender, e.chat, live).log
@@ -343,6 +419,7 @@ export class CodeSharing {
     const names = choices.filter((r) => named(query, r))
     const anchored = !!repo || !!names.length || !!versions.length || !!branches.length
     const job = key()
+    const progress = delivery?.begin(valid)
     const run = async () => {
       if (target && !choices.some((r) => r.name.toLowerCase() === target.name && (!repo || r === repo)))
         return unavailable + ' 本次未读取源码。'
@@ -388,18 +465,27 @@ export class CodeSharing {
       }
       if (!sources.length) log('repository', 'unavailable')
       const warning = failed.length ? failed.join('、') + ' 版本不可用，请检查分支或仓库连接。' : ''
-      if (!sources.length) return warning || '在可读代码中没有找到相关片段，请提供函数名或相对路径。'
-      if (anchored && sources.length !== resolved.length)
-        return '部分仓库或版本缺少可核对的源码依据，无法完整分析。请补充相关函数或文件。'
+      const missing = !sources.length || (anchored && sources.length !== resolved.length)
+      if (missing && warning) return warning
+      if (missing && explicit) return '在可读代码中没有找到足够的相关片段。'
       const { bot, personal } = context
       const automatic = e.group && !e.threadId && groupRule(bot, e.chat)?.reply === 'auto'
-      const snippets = numbered(sources)
+      // Give the assistant the question alone when search is inconclusive.
+      // Never supply just one side of a requested comparison as evidence.
+      const snippets = numbered(missing ? [] : sources)
       const structured = !explicit || versions.length > 1
-      const system = !structured
-        ? automatic
-          ? instructions + '\n' + routedAnswer
-          : instructions
-        : instructions + '\n' + answerFormat(automatic)
+      // Tool decisions are immutable after acceptance. Do not stream a
+      // tentative claim until the same evidence check as the final reply passes.
+      let evidenceReady = missing || !structured
+      const system = missing
+        ? privacyInstruction +
+          '\n本次没有检索到足够的代码依据。不要推断仓库实现或声称已核实，按用户问题自行判断是否需要追问，直接回答。' +
+          (automatic ? '\n' + routedAnswer : '')
+        : !structured
+          ? automatic
+            ? instructions + '\n' + routedAnswer
+            : instructions
+          : instructions + '\n' + answerFormat(automatic)
       const result = await this.hub.store.ledger.track(
         { scope: bot.id, job, session: '', source: '飞书代码问答', agent: bot.backend, model: bot.model },
         signal,
@@ -410,6 +496,20 @@ export class CodeSharing {
               session: key(),
               agent: 'claude',
               group: e.group,
+              onText: progress
+                ? (delta, calls) => {
+                    if (!evidenceReady && calls?.egri_sources) {
+                      const selection = validated({ assistantCalls: calls }, 'egri_sources')
+                      evidenceReady = !!selectSources(selection, snippets, anchored)?.complete
+                    }
+                    progress.sharedText(
+                      delta,
+                      valid,
+                      bot,
+                      evidenceReady && !(automatic && calls?.egri_reply?.replyMode === 'thread'),
+                    )
+                  }
+                : undefined,
               security: securityContext(this.hub.store.db, 'repository', e.sender, e.chat, valid),
               idleOnly: true,
               timing: assistantLimits(bot),
@@ -417,7 +517,7 @@ export class CodeSharing {
               botModel: bot.model,
               system: system + '\n' + skillProtocol,
               assistantTools: [
-                ...(structured ? ['egri_sources' as const] : []),
+                ...(structured && !missing ? ['egri_sources' as const] : []),
                 ...(automatic ? ['egri_reply' as const] : []),
               ],
               prompt: JSON.stringify({
@@ -429,18 +529,26 @@ export class CodeSharing {
           ),
       )
       if (!valid()) return
+      if (result.error) {
+        delivery?.fail(result.failure ?? 'failed')
+        return failureNotices[result.failure ?? 'failed']
+      }
       if (privacyDecision(result.answer)) return privateReply
-      const selection = validated(result, 'egri_sources')
+      // A direct question back to the user may not need a tool. Never infer
+      // citations from retrieved candidates or downgrade a malformed call.
+      const direct = structured && result.assistantCalls?.egri_sources === undefined
+      const selection = direct ? { action: 'reply', references: [] } : validated(result, 'egri_sources')
       const selectedReply =
         !structured || !selection
           ? undefined
           : selectReferences(
               {
                 ...selection,
-                answer: displayText(result.answer),
+                answer: direct ? plainAnswer(result.answer ?? '') : displayText(result.answer),
                 replyMode: validated(result, 'egri_reply')?.replyMode,
               },
               snippets,
+              anchored,
             )
       const routed = !structured && automatic ? decodeRoutedAnswer(result) : selectedReply
       const answer = routed
@@ -448,20 +556,18 @@ export class CodeSharing {
         : structured
           ? result.answer?.trim()
           : displayText(result.answer)
-      if (result.error || !answer || !shareableText('代码答复', answer))
-        return '本次未获得可安全展示的分析结果。'
+      if (!answer || !shareableText('代码答复', answer)) return '本次未获得可安全展示的分析结果。'
       if (privateOutput(answer, bot)) return privateReply
-      if (structured && !selectedReply) return '无法核对本次答复的源码依据，请补充具体函数或文件。'
+      if (structured && !selectedReply) return '无法核对本次答复的源码依据，未展示未经核实的结论。'
       const cited = selectedReply?.cited ?? snippets
-      if (anchored && cited.length !== snippets.length)
-        return '未能从每个指定仓库和版本核实结论，请补充相关函数或文件。'
-      if (!cited.length && target) return '未能从对应版本的源码中核实原因，请补充原始报错和操作入口。'
+      if (selectedReply && !selectedReply.complete)
+        return '未能从每个指定仓库和版本核实结论，未展示不完整的比较。'
       const excerpt = markdownExcerpt(
         hideLocalPaths(answer, this.hub.personalRoots),
         1800,
         '…（代码答复已节选）',
       )
-      onAnswer?.(routed?.replyMode === 'thread')
+      delivery?.format(routed?.replyMode === 'thread')
       if (!cited.length) return excerpt
       const refs = cited
         .map(
@@ -491,7 +597,10 @@ export class CodeSharing {
       const text = await done
       return valid() ? text : undefined
     } catch {
-      if (valid()) return '代码分析暂不可用，请稍后再试或联系管理员。'
+      if (valid()) {
+        delivery?.fail('failed')
+        return '代码分析暂不可用，请稍后再试或联系管理员。'
+      }
     } finally {
       this.running.delete(route)
       this.hub.controllers.delete(job)

@@ -1,5 +1,8 @@
 import { transient } from './feishu-outbox.ts'
-import { credential } from './runtime/steps.ts'
+import { credential, shareableText } from './runtime/steps.ts'
+import { safeContent } from './assistant-content.ts'
+import { hasToolMarkup } from './tool-markup.ts'
+import { containsControl } from './reply-envelope.ts'
 import { standaloneAnswer } from './memory-decision.ts'
 import { pathInPreview } from './assistant-paths.ts'
 import { privateOutput } from './bot-privacy.ts'
@@ -39,10 +42,12 @@ export type FailurePhase = keyof typeof failureNotices
 type FinalPhase = 'done' | FailurePhase
 export type ReplyView = {
   stream?: StreamCard
+  repository?: boolean
   phase: ActivePhase | FinalPhase
   seconds: number
   answer?: string
   draft?: string
+  checkedDraft?: string
   generated?: number
 }
 export type TurnReaction = {
@@ -71,6 +76,7 @@ export type ProgressPort = {
 
 // One handle per accepted turn. Serialize edits so a heartbeat cannot overtake the answer.
 export class ReplyProgress {
+  private repository: boolean
   private port: ProgressPort
   private state: () => ActivePhase | undefined
   private started = Date.now()
@@ -81,7 +87,9 @@ export class ReplyProgress {
   private broken = false
   private uncertain = false
   private reaction?: TurnReaction
-  private reactionOnly: boolean
+  private moved = false
+  private shared = false
+  private previewed = false
   private draft = ''
   private prefix = ''
   private generated = 0
@@ -89,10 +97,36 @@ export class ReplyProgress {
   private sent = 0
   private allowStream?: () => boolean
   private hidden = false
-  // Call only for an authenticated direct conversation. Structured decisions
-  // and tool-dependent answers must pass their final checks before publication.
+  // Shared text is irrevocable. Never carry a tool preamble into the answer.
+  // Release only complete lines/sentences after the caller's evidence checks.
+  sharedText(delta: string, allowed: () => boolean, bot: Bot, preview: boolean, names?: Iterable<string>) {
+    if (this.ended || this.broken || this.port.signal.aborted) return
+    this.shared = true
+    if (names && preview && !this.hidden) {
+      const text = (this.draft + delta).toLowerCase()
+      this.hidden = Array.from(names).some((name) => text.includes(name.toLowerCase()))
+    }
+    if (!preview) {
+      this.draft = ''
+      this.generated += Array.from(delta).length
+      this.allowStream = allowed
+      this.queueEdit()
+      return
+    }
+    this.stream(delta, 'plain', allowed, bot)
+  }
+  private editDelay() {
+    // A short answer can arrive entirely between two count updates. Let the
+    // first complete sentence replace the counter sooner, then batch as usual.
+    const first = this.shared && !this.previewed && /[。！？\n]|[.!?]\s/u.test(this.draft)
+    return Math.max(0, this.lastEdit + (first ? 400 : 1200) - Date.now())
+  }
+  private queueEdit() {
+    if (!this.ended && !this.broken && !this.pending && this.generated !== this.sent)
+      this.schedule(this.editDelay())
+  }
   stream(delta: string, mode: PreviewMode, allowed: () => boolean, bot?: Bot) {
-    if (!delta || this.ended || this.reactionOnly || this.broken || this.port.signal.aborted) return
+    if (!delta || this.ended || this.broken || this.port.signal.aborted) return
     this.generated += Array.from(delta).length
     this.allowStream = allowed
     if (mode === 'answer' && !this.hidden) {
@@ -117,23 +151,21 @@ export class ReplyProgress {
       this.hidden = true
       this.draft = ''
     }
-    if (!this.pending && this.generated !== this.sent)
-      this.schedule(Math.max(0, this.lastEdit + 1200 - Date.now()))
+    this.queueEdit()
   }
   constructor(
     port: ProgressPort,
     state: () => ActivePhase | undefined,
     messageId?: string,
     started?: number,
-    reactionOnly = false,
+    kind: 'chat' | 'repository' = 'chat',
   ) {
-    this.reactionOnly = reactionOnly
+    this.repository = kind === 'repository'
     if (started !== undefined) this.started = started
     this.port = port
     this.state = state
     if (messageId) this.reaction = port.react?.(messageId)
-    // An automatic reply has no destination for a card until the model answers.
-    if (!reactionOnly) this.schedule(500)
+    this.schedule(500)
   }
   private schedule(ms: number) {
     clearTimeout(this.timer)
@@ -148,7 +180,7 @@ export class ReplyProgress {
     }, ms)
     this.timer.unref()
   }
-  private async render(phase: ReplyView['phase'], answer?: string) {
+  private async render(phase: ReplyView['phase'], answer?: string, checkedDraft?: string) {
     const seconds = Math.floor((Date.now() - this.started) / 1000)
     // Stop heartbeats after timeout. Durable final edits have their own
     // retry budget and always target the previously confirmed card ID.
@@ -160,9 +192,22 @@ export class ReplyProgress {
     try {
       const live =
         phase === 'running' && this.generated
-          ? { generated: this.generated, draft: this.draft || undefined }
+          ? {
+              generated: this.generated,
+              draft: this.shared ? undefined : this.draft || undefined,
+              checkedDraft,
+            }
           : {}
-      await Promise.race([this.port.render({ phase, seconds, answer, ...live }), timeout])
+      await Promise.race([
+        this.port.render({
+          phase,
+          seconds,
+          answer,
+          ...live,
+          ...(this.repository ? { repository: true } : {}),
+        }),
+        timeout,
+      ])
       this.visible = true
     } catch (error) {
       this.uncertain = phase === 'done' && transient(error)
@@ -182,11 +227,26 @@ export class ReplyProgress {
     if (!this.generated && this.reaction?.received && remaining > 0) return this.schedule(remaining)
     this.sent = this.generated
     this.lastEdit = Date.now()
-    await this.render(phase)
-    if (!this.ended && !this.broken)
-      this.schedule(
-        this.sent === this.generated ? progressInterval : Math.max(0, this.lastEdit + 1200 - Date.now()),
+    let checkedDraft: string | undefined
+    if (this.shared && this.draft) {
+      const snapshot = this.draft
+      const complete = snapshot.match(/^[\s\S]*(?:[。！？\n]|[.!?](?=\s))/u)?.[0].trimEnd()
+      if (
+        complete &&
+        !containsControl(snapshot) &&
+        !hasToolMarkup(snapshot) &&
+        shareableText('preview', snapshot) &&
+        (await safeContent(snapshot)) &&
+        this.draft.startsWith(snapshot)
       )
+        checkedDraft = complete
+      if (this.ended || this.port.signal.aborted) return
+      if (!this.state() || !this.allowStream?.()) return this.settle()
+    }
+    await this.render(phase, undefined, checkedDraft)
+    if (checkedDraft) this.previewed = true
+    if (!this.ended && !this.broken)
+      this.schedule(this.sent === this.generated ? progressInterval : this.editDelay())
   }
   stop() {
     this.ended = true
@@ -196,7 +256,13 @@ export class ReplyProgress {
     this.stop()
     this.reaction?.settle(canComplete)
   }
+  // A reply card cannot be relocated. Never patch a parent quote with an
+  // answer destined for a newly chosen thread, including after outbox replay.
+  moveToThread() {
+    this.moved = true
+  }
   get target() {
+    if (this.moved) return
     const id = this.port.messageId
     if (id && this.port.update)
       return {
@@ -220,7 +286,11 @@ export class ReplyProgress {
       beforeEdit(target)
       return parts
     }
-    if (this.broken || (!this.visible && (phase === 'done' || this.reactionOnly))) return parts
+    if (this.broken || (!this.visible && phase === 'done')) return parts
+    if (this.moved) {
+      if (this.visible) await this.render('done', '答复转到本条消息的话题中。')
+      return parts
+    }
     const answer = phase === 'done' ? parts[0] : undefined
     beforeEdit?.()
     await this.render(phase, answer)

@@ -93,6 +93,7 @@ type Query = {
   signal: AbortSignal
   valid: () => boolean
   progress?: (step: string) => void
+  feedback?: import('./reply-progress.ts').ReplyProgress
 }
 export async function discuss({
   material,
@@ -105,6 +106,7 @@ export async function discuss({
   signal,
   valid,
   progress,
+  feedback,
 }: Query): Promise<(GroupResult & { writeIntent?: true }) | undefined> {
   const limits = assistantLimits(bot)
   const proactive = !e.mention
@@ -225,6 +227,7 @@ export async function discuss({
     )
   else instructions.push('用户直接 @ 了你，必须回答或提出澄清问题，不可 skip。')
   progress?.('正在分析问题')
+  const mayStream = () => valid() && (!nativeSkills || nativeSkills.valid())
   const result = await hub.store.ledger.track(
     {
       scope: bot.id,
@@ -242,6 +245,26 @@ export async function discuss({
           session: session ?? key(),
           agent: 'claude',
           group: true,
+          onText:
+            !proactive && feedback
+              ? (delta, calls) => {
+                  const choice = validated({ assistantCalls: calls }, 'egri_reply')
+                  // Discussion citations, external tools and private skill references
+                  // require final processing. Do not publish their raw deltas.
+                  feedback.sharedText(
+                    delta,
+                    mayStream,
+                    bot,
+                    !nativeSkills?.environment &&
+                      !nativeSkills?.used.size &&
+                      !choice?.discussion &&
+                      !choice?.citations?.length &&
+                      choice?.action !== 'write' &&
+                      !(automatic && choice?.replyMode === 'thread'),
+                    nativeSkills?.skills.keys(),
+                  )
+                }
+              : undefined,
           network:
             bot.backend === 'personal' && !hub.demo && !proactive ? bot.assistantNetwork?.group : undefined,
           security: securityContext(

@@ -37,7 +37,7 @@ function setup(t: TestContext) {
   }
 }
 
-test('模型用时一分钟才回答你好，仍然普通引用，不发进度卡、不另调模型', async (t) => {
+test('慢速群问答在原引用进度卡完成，不按耗时开话题、不另调模型', async (t) => {
   const f = setup(t)
   const invoke = f.hub.personal!
   const systems: string[] = []
@@ -50,16 +50,49 @@ test('模型用时一分钟才回答你好，仍然普通引用，不发进度�
   await f.hub.inbound(prompt)
   await f.hub.inbound(prompt)
   await f.advance(60000)
-  assert.deepEqual(f.sent(), [])
+  assert.deepEqual(f.sent(), [['reply', group.id]])
+  assert.match(f.log[0].body, /正在处理/)
   f.complete(answer('chat', '你好！'))
   await tick()
   await f.advance(20000)
-  assert.deepEqual(f.sent(), [['reply', group.id]])
+  assert.deepEqual(f.sent(), [
+    ['reply', group.id],
+    ['patch', 'card-1'],
+  ])
   assert.equal(systems.length, 1)
   assert.match(systems[0], /replyMode/)
-  assert.equal(JSON.parse(f.log[0].body).text, '你好！')
+  assert.match(f.log[1].body, /已完成.*你好！/)
   assert.equal(f.history().at(-1)?.delivery?.state, 'sent')
   assert.equal(f.outbox.pending().length, 0)
+})
+
+test('群聊原卡增量显示安全句子，跨片段的本地路径不进入预览', async (t) => {
+  const f = setup(t)
+  const invoke = f.hub.personal!
+  let emit: ((text: string) => void) | undefined
+  f.hub.personal = async (job, signal) => {
+    emit = job.onText
+    return invoke(job, signal)
+  }
+  await f.hub.inbound(f.event('请介绍进展', group))
+  await tick()
+  assert.ok(emit)
+  emit('**第一步**已经完成。后续还在生成')
+  await f.advance(600)
+  assert.match(f.log[0].body, /第一步.*已经完成。 ▍/)
+  emit('，检查 /ho')
+  emit('me/example/folder。')
+  await f.advance(1500)
+  assert.match(f.log[1].body, /已生成/)
+  f.complete(answer('chat', '核对结束。'))
+  await tick()
+  assert.deepEqual(f.sent(), [
+    ['reply', group.id],
+    ['patch', 'card-1'],
+    ['patch', 'card-1'],
+  ])
+  assert.match(f.log[2].body, /已完成.*核对结束/)
+  assert.doesNotMatch(JSON.stringify(f.log), /后续还在生成|example|!stop/)
 })
 
 test('话题中的短答、指令返回原话题，缺失根消息时回复原提问，不把话题 ID 当消息 ID', async (t) => {
@@ -261,13 +294,19 @@ test('独立 Claude 执行端在同一次咨询中返回话题选择，展示记
   assert.equal(job.idleOnly, true)
   assert.match(job.system!, /replyMode/)
   await f.advance(30000)
-  assert.deepEqual(f.sent(), [])
+  assert.deepEqual(f.sent(), [['reply', group.id]])
   f.hub.finish(job.session, job.id, {
     answer: '先看日志',
     assistantCalls: { egri_reply: { replyMode: 'thread' } },
   })
   await tick()
-  assert.deepEqual(f.sent(), [['thread', group.id]])
+  assert.deepEqual(f.sent(), [
+    ['reply', group.id],
+    ['patch', 'card-1'],
+    ['thread', group.id],
+  ])
+  assert.doesNotMatch(f.log[1].body, /先看日志/)
+  assert.match(f.log[2].body, /先看日志/)
   assert.equal(f.history().at(-1)?.body, '先看日志')
   assert.equal(await f.hub.claim('bot', worker), undefined)
 })
@@ -304,6 +343,7 @@ test('等待回复时群被设为静默，不再开话题或发送结果', async
   const f = setup(t)
   await f.hub.inbound(f.event('慢问题', group))
   await f.advance(9900)
+  assert.deepEqual(f.sent(), [['reply', group.id]])
   const bot = f.store.bots.get(f.id)!
   f.hub.saveBot(f.owner, {
     ...bot,
@@ -312,7 +352,8 @@ test('等待回复时群被设为静默，不再开话题或发送结果', async
   await f.advance(500)
   f.complete(answer('thread', '迟到的结果'))
   await tick()
-  assert.deepEqual(f.sent(), [])
+  assert.deepEqual(f.sent(), [['reply', group.id]])
+  assert.doesNotMatch(f.log[0].body, /迟到的结果/)
   assert.equal(f.outbox.pending().length, 0)
 })
 

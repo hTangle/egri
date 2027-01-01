@@ -198,6 +198,7 @@ export async function answerGroup(
   signal: AbortSignal,
   allowed: (() => boolean) | undefined,
   progress: (step: string) => void,
+  feedback?: import('./reply-progress.ts').ReplyProgress,
 ): Promise<GroupResult> {
   const rule = groupRule(bot, e.chat)
   const valid = () => {
@@ -228,6 +229,7 @@ export async function answerGroup(
     signal,
     valid,
     progress,
+    feedback,
     material: s.teamSources?.length ? teamInput(hub.store, s, bot, question, true) : undefined,
     job: s.job,
     session: s.id,

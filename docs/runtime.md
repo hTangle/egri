@@ -124,6 +124,10 @@ The assistant writes the reply in Markdown. It can call tools in the same turn w
 | `egri_topics` | Proposes a batch of notes for the current group or topic when memory is enabled. A failed save rolls back the batch. |
 | `egri_sources` | Selects supporting passages from the current authorized code search. Egri checks references before attaching source paths. |
 
+Direct group mentions and private questions share progress updates, including repository searches. Short replies can finish before a card appears. Longer replies update the same card with elapsed time, generated character counts and safe excerpts. Code excerpts wait for validated source selections. A clarification or ordinary reply can be sent without citations. Egri never treats a retrieved candidate as a citation for that reply.
+
+In automatic mode, the assistant can move the answer into a topic. A visible progress card then points to the topic and the answer appears there once. Unsolicited group participation stays silent until the assistant decides to respond. Revoking access stops subsequent updates.
+
 Direct mentions can receive plain answers without a routing call. Text that looks like a tool call has no authority. Older structured replies can supply an unambiguous display field only. An invalid optional update does not discard an independent, safe answer. Egri withholds ambiguous or private output and rechecks access before delivery. Upgrade independent consultation workers with the server so that they can return tool calls separately.
 
 Memory recall and input caching measure different things. The memory trace shows which saved records were selected and used. The cache counter reports input tokens reused by the provider. A shorter task list can reduce both the number of tokens sent and the number reused. Compare uncached input and total tokens as well as the percentage.

@@ -452,20 +452,8 @@ export class FeishuInbox {
           this.route()?.scope === row.scope && sharing?.lookupScope(row.event) === row.repositoryScope
         if (!sharing || !current()) continue
         this.answering = true
-        let markdown = false
         void sharing
-          .answer(row.event, current, () => {
-            markdown = true
-          })
-          .then(async (text) => {
-            if (text && current())
-              await this.hub.send(
-                { platform: 'feishu', chat: route.chat },
-                text,
-                undefined,
-                markdown ? { markdown: true } : undefined,
-              )
-          })
+          .deliver(row.event, current)
           .catch(() => console.warn('飞书只读代码问答未送达'))
           .finally(() => {
             this.answering = false
