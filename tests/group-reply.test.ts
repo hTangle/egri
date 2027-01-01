@@ -8,7 +8,11 @@ import { fixture } from './feishu-fixture.ts'
 
 const group = { chat: 'group', group: true, mention: true, id: 'question' }
 const answer = (replyMode: unknown, text: string) => ({
-  answer: JSON.stringify({ action: 'reply', participation: 'help', replyMode, answer: text, topics: [] }),
+  answer: text,
+  assistantCalls: {
+    egri_reply: { replyMode },
+    egri_participate: { action: 'reply', participation: 'help', replyMode },
+  },
 })
 
 function setup(t: TestContext) {
@@ -83,13 +87,8 @@ test('即时短答也能由模型决定开话题，关闭记忆后仍只调用�
   f.hub.personal = async (job) => {
     systems.push(job.system ?? '')
     return {
-      answer: JSON.stringify({
-        action: 'reply',
-        replyMode: 'thread',
-        answer: '请补日志',
-        thread: 'foreign',
-        chat: 'other',
-      }),
+      answer: '请补日志',
+      assistantCalls: { egri_reply: { replyMode: 'thread' } },
     }
   }
   await f.hub.inbound(f.event('持续排查', group))
@@ -197,7 +196,21 @@ test('团队模型同一次请求选择话题，消息只保留答案', async (t
     res.setHeader('Content-Type', 'application/json')
     res.end(
       JSON.stringify({
-        choices: [{ message: { content: JSON.stringify({ replyMode: 'thread', answer: '一起跟进' }) } }],
+        choices: [
+          {
+            finish_reason: 'tool_calls',
+            message: {
+              content: '一起跟进',
+              tool_calls: [
+                {
+                  type: 'function',
+                  id: 'r1',
+                  function: { name: 'egri_reply', arguments: '{"replyMode":"thread"}' },
+                },
+              ],
+            },
+          },
+        ],
       }),
     )
   })
@@ -249,7 +262,10 @@ test('独立 Claude 执行端在同一次咨询中返回话题选择，展示记
   assert.match(job.system!, /replyMode/)
   await f.advance(30000)
   assert.deepEqual(f.sent(), [])
-  f.hub.finish(job.session, job.id, { answer: JSON.stringify({ answer: '先看日志', replyMode: 'thread' }) })
+  f.hub.finish(job.session, job.id, {
+    answer: '先看日志',
+    assistantCalls: { egri_reply: { replyMode: 'thread' } },
+  })
   await tick()
   assert.deepEqual(f.sent(), [['thread', group.id]])
   assert.equal(f.history().at(-1)?.body, '先看日志')

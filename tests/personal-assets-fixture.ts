@@ -21,16 +21,16 @@ export function personalFixture() {
   }
   hub.personal = async (job) => {
     jobs.push(job)
+    if (job.group)
+      return {
+        answer: '群答复',
+        assistantCalls: { egri_topics: { topics: [{ title: '测试', summary: '不应写入' }] } },
+      }
     return {
-      answer: job.group
-        ? JSON.stringify({
-            action: 'reply',
-            answer: '群答复',
-            topics: [{ title: '测试', summary: '不应写入' }],
-          })
-        : job.prompt.startsWith('[')
-          ? '本人答复'
-          : JSON.stringify({ answer: '本人答复', memory: { action: 'keep', used: [] } }),
+      answer: '本人答复',
+      assistantCalls: job.assistantTools?.includes('egri_memory')
+        ? { egri_memory: { action: 'keep', used: [] } }
+        : undefined,
     }
   }
   const bot = hub.saveBot(owner, {

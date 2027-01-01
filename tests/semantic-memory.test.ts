@@ -31,7 +31,7 @@ function setup(t: TestContext) {
     answers.push(job)
     if (Array.isArray(JSON.parse(job.prompt))) return { answer: '普通答复' }
     plans.push(job)
-    return { answer: JSON.stringify({ answer: '普通答复', memory: response }) }
+    return { answer: '普通答复', assistantCalls: { egri_memory: response as Record<string, unknown> } }
   }
   const bot: Bot = {
     id: '',
@@ -165,7 +165,7 @@ test('并发修改、暂停和停止中的迟到结果均不写回', async (t) =
       await new Promise<void>((done) => {
         resume = done
       })
-      return { answer: JSON.stringify({ answer: '不应发送的结果', memory: change('迟到结果') }) }
+      return { answer: '不应发送的结果', assistantCalls: { egri_memory: change('迟到结果') } }
     }
     hub.post(session, '迟到结果')
     await tick()
@@ -195,10 +195,10 @@ test('个人助手合并回答和整理，只发一条，原始决策、其他�
     assert.equal(JSON.parse(job.prompt).question, text)
     return {
       usage,
-      answer: JSON.stringify({
-        answer: '好，出行时优先推荐高铁。',
-        memory: { action: 'add', kind: 'preference', evidence: text, text, used: [] },
-      }),
+      answer: '好，出行时优先推荐高铁。',
+      assistantCalls: {
+        egri_memory: { action: 'add', kind: 'preference', evidence: text, text, used: [] },
+      },
     }
   }
   const trace = await ask(text, null)
@@ -231,10 +231,10 @@ test('合并时冲突和遗忘由 Egri 确认，格式错误或无效证据不�
   const { hub, session, store, bot, owner, ask, notes } = setup(t)
   store.memory.add(bot.id, owner.id, 'project', '旧值', 'auto')
   let calls = 0
-  let output = ''
+  let output: import('../shared.ts').Result = {}
   hub.personal = async () => {
     calls++
-    return { answer: output }
+    return output
   }
   for (const [plan, state] of [
     [{ action: 'conflict', used: [] }, 'conflict'],
@@ -243,8 +243,8 @@ test('合并时冲突和遗忘由 Egri 确认，格式错误或无效证据不�
     [{ action: 'forget', target: 1, evidence: '忘掉我的旧值', used: [] }, 'forgotten'],
   ] as const) {
     output = plan
-      ? JSON.stringify({ answer: 'PRIVATE_OLD_VALUE', memory: plan })
-      : '{"memory":"PRIVATE_OLD_VALUE"'
+      ? { answer: 'PRIVATE_OLD_VALUE', assistantCalls: { egri_memory: plan } }
+      : { answer: '{"memory":"PRIVATE_OLD_VALUE"' }
     const trace = await ask('请忘掉我的旧值', null)
     assert.equal(trace?.state, state)
     assert.equal(notes().length, state === 'forgotten' ? 0 : 1)
@@ -265,7 +265,8 @@ test('只恢复可分离的普通答复，不执行不完整的记忆动作或�
     assert.equal(latest().body, '只有正文')
   }
   answer = '{"answer":"有效正文","memory":{"action":"keep"}}'
-  assert.equal((await ask('你好', null))?.state, 'checked')
+  // Legacy envelopes can recover display text, never authorize even a keep call.
+  assert.equal((await ask('你好', null))?.state, 'unavailable')
   assert.equal(latest().body, '有效正文')
   for (answer of [
     '以下是结果\n{"answer":"PRIVATE"}',
@@ -309,7 +310,7 @@ test('会话标识只在同一私聊范围内稳定，不恢复 CLI 历史，删
     assert.equal(assistantSession({ ...job, group: true }), undefined)
     assert.notEqual(assistantSession({ ...job, botModel: 'other' }), id)
     assert.ok(!command(job, false).includes('--safe-mode'))
-    return { answer: JSON.stringify({ answer: '好', memory: keep }) }
+    return { answer: '好', assistantCalls: { egri_memory: keep } }
   }
   store.memory.add(bot.id, owner.id, 'task', '任务', 'manual')
   await ask('甲', null)
@@ -344,7 +345,7 @@ test('咨询检索在已过滤的同会话历史中进行，只发起一次原�
     before = JSON.stringify(lookup?.('MOON57', 1, 800))
     hub.saveBot(owner, { ...bot, context: 'current' })
     after = JSON.stringify(lookup?.('不相关', 1, 800))
-    return { answer: JSON.stringify({ answer: '完成', memory: keep }) }
+    return { answer: '完成', assistantCalls: { egri_memory: keep } }
   }
   await ask('PINE932', null)
   assert.equal(calls, 1)
@@ -363,7 +364,7 @@ test('长会话仅裁剪旧上下文，当前问题完整，记录原文仍可�
   let input = ''
   hub.personal = async (job) => {
     input = job.prompt
-    return { answer: JSON.stringify({ answer: '好', memory: keep }) }
+    return { answer: '好', assistantCalls: { egri_memory: keep } }
   }
   await ask(text, null)
   const data = JSON.parse(input)
@@ -392,7 +393,7 @@ test('本地筛选后的编号只映射到入选版本，更正和遗忘不能�
   assert.deepEqual(unrelated(), others)
   let evidence = '未授权删除'
   hub.personal = async () => ({
-    answer: JSON.stringify({ answer: '', memory: { action: 'forget', target: 1, evidence } }),
+    assistantCalls: { egri_memory: { action: 'forget', target: 1, evidence } },
   })
   await ask('请忘掉住宿偏好', null)
   assert.equal(notes().length, 13)
@@ -781,7 +782,7 @@ test('私聊技能按名召回，模型不能修改、合并或淘汰，收回�
     await new Promise<void>((r) => {
       resume = r
     })
-    return { answer: JSON.stringify({ answer: '过期 CODE21', memory: keep }) }
+    return { answer: '过期 CODE21', assistantCalls: { egri_memory: keep } }
   }
   hub.post(hub.get(owner, session.id), '采用行程整理')
   await tick()
@@ -925,7 +926,7 @@ test('助手按语义识别配置请求，只给本人独立网页会话展示�
   const normal = hub.personal!
   hub.personal = async (job) => {
     answers.push(job)
-    return { answer: '{"egriPrivacy":"configuration"}' }
+    return { assistantCalls: { egri_privacy: { query: 'configuration' } } }
   }
   const questions = ['你当前用的是什么模型？', '谁在幕后把我写的句子变成了回答，版本号多少？']
   for (const q of questions) {
@@ -953,7 +954,7 @@ test('启用记忆时能查看本会话实际指定的模型，其他会话依�
   const models: string[] = []
   hub.personal = async (job) => {
     models.push(job.botModel!)
-    return { answer: '{"egriPrivacy":"configuration"}' }
+    return { assistantCalls: { egri_privacy: { query: 'configuration' } } }
   }
   await ask('查看选用的模型', null, other)
   assert.ok(hub.view(owner, other.id).messages.at(-1)!.body.includes('route/custom[1m]'))
@@ -995,10 +996,8 @@ test('含本机路径的自动记忆不落库，正文照常展示相对代码�
   hub.personal = async (job) => {
     seen.push(job)
     return {
-      answer: JSON.stringify({
-        answer: text,
-        memory: { action: 'add', used: [], kind: 'project', text, evidence: text },
-      }),
+      answer: text,
+      assistantCalls: { egri_memory: { action: 'add', used: [], kind: 'project', text, evidence: text } },
     }
   }
   hub.post(session, '入口在哪里？')
@@ -1139,7 +1138,7 @@ test('写入失败回滚，原回复及用量仍保留，不重试或展示未�
     calls = 0
   hub.personal = async () => {
     calls++
-    return { answer: JSON.stringify({ answer, memory: plan }), usage: { output: 12 } }
+    return { answer, assistantCalls: { egri_memory: plan }, usage: { output: 12 } }
   }
   store.db.exec(
     "CREATE TEMP TRIGGER fail_add BEFORE INSERT ON private_memory BEGIN SELECT RAISE(ABORT,'PRIVATE_DB'); END",

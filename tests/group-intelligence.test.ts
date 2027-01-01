@@ -22,7 +22,8 @@ const policy: GroupPolicy = {
 }
 const topic = { title: '青松验收', summary: '接口联调通过', decisions: ['周三发布'], tasks: ['验证回滚'] }
 const output = (answer = '请检查错误日志', topics = [topic]) => ({
-  answer: JSON.stringify({ action: 'reply', participation: 'help', answer, topics }),
+  answer,
+  assistantCalls: { egri_participate: { action: 'reply', participation: 'help' }, egri_topics: { topics } },
 })
 const question = '求助，能帮忙看看部署失败怎么排查吗？'
 function message(text = question, patch: Partial<Source> = {}): Source {
@@ -192,14 +193,11 @@ test('在授权范围内取齐早期材料，只分析和记账一次，翻页�
       const answer = '最终答复'
       return {
         usage: { input: 100, output: 10, context: 110 },
-        answer: JSON.stringify({
-          action: 'reply',
-          answer,
-          replyMode: 'thread',
-          discussion: mode !== 'unrelated',
-          needsEarlier: true, // Old clients cannot request a second inference.
-          topics: [{ ...topic, title: answer }],
-        }),
+        answer,
+        assistantCalls: {
+          egri_reply: { replyMode: 'thread', discussion: mode !== 'unrelated' },
+          egri_topics: { topics: [{ ...topic, title: answer }] },
+        },
       }
     }
     await send('总结之前的记录', { mention: true, created: now })
@@ -516,7 +514,7 @@ test('主动参与不给写入授权，直接 @ 的普通群成员也不能借�
   let calls = 0
   hub.personal = async () => {
     calls++
-    return { answer: '{"action":"write","answer":"已执行"}' }
+    return { assistantCalls: { egri_reply: { action: 'write' } } }
   }
   await send()
   await send('!write 修改文档', { mention: true })
@@ -660,7 +658,7 @@ test('群总结只按当前快照补可核对的引用、时间及缺失说明�
   ]
   hub.personal = async () => {
     n++
-    return { answer: JSON.stringify({ action: 'reply', answer: '确认 [3]', citations: [1, 1, 2, 3, 99] }) }
+    return { answer: '确认 [3]', assistantCalls: { egri_reply: { citations: [1, 1, 2, 3, 99] } } }
   }
   await send('请总结讨论', { mention: true, threadId: 'thread', root: 'origin' })
   assert.equal(n, 1)
@@ -705,7 +703,7 @@ test('群助手不公开部署信息，也不把受保护的回复写进话题',
   }
   await send('这条消息背后是谁在做推理？', { mention: true, sender: 'owner' })
   assert.equal(jobs.length, 1)
-  assert.match(jobs[0].system!, /egriPrivacy/)
+  assert.ok(!jobs[0].assistantTools?.includes('egri_privacy'))
   assert.match(answers[0].text, /不能提供内部配置/)
   hub.personal = async () => output('服务通过 auto/deepseek-lab 运行。')
   await send('介绍一下这个服务', { mention: true })
@@ -736,12 +734,11 @@ test('换一种说法求助只分析一次，主动参与由答复决定，缺�
     hub.personal = async (job) => {
       jobs.push(job)
       return {
-        answer: JSON.stringify({
-          action: 'reply',
-          participation,
-          answer: '请先核对控制台',
-          topics: [topic],
-        }),
+        answer: '请先核对控制台',
+        assistantCalls: {
+          egri_participate: { action: 'reply', participation },
+          egri_topics: { topics: [topic] },
+        },
       }
     }
     const patch = { chat: 'room-' + participation }
@@ -912,5 +909,33 @@ test('群答复拒绝重复键、伪造指令、嵌套协议和混入的私密�
     await send('讨论一下', { mention: true })
     assert.doesNotMatch(answers.at(-1)!.text, /PRIVATE|egriTask|topics/)
   }
+  assert.deepEqual(store.notebook.list(bot.id), [])
+})
+
+test('旧版完整群答复只能显示给直接提问者，不能主动发言、换话题、写记忆或申请写入', async (t) => {
+  const { hub, bot, owner, store, answers, send } = setup()
+  t.after(async () => {
+    await hub.close()
+    store.db.close()
+  })
+  hub.saveBot(owner, { ...bot, defaultGroupRule: { ...policy, reply: 'auto' } })
+  hub.personal = async () => ({
+    answer: JSON.stringify({
+      action: 'reply',
+      answer: '可以核实日志。',
+      replyMode: 'thread',
+      participation: 'help',
+      topics: [topic],
+    }),
+  })
+  await send(question, { mention: false })
+  assert.equal(answers.length, 0)
+  await send(question, { mention: true })
+  assert.equal(answers.length, 1)
+  assert.equal(answers[0].link.thread, undefined)
+  assert.equal(answers[0].text, '可以核实日志。')
+  hub.personal = async () => ({ answer: '{"action":"write"}' })
+  await send('请改代码', { mention: true, sender: 'owner' })
+  assert.equal(store.groupRequests.all().length, 0)
   assert.deepEqual(store.notebook.list(bot.id), [])
 })

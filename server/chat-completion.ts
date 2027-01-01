@@ -1,13 +1,12 @@
 import { timeoutDefaults } from '../timeouts.ts'
-import { idleCompletion } from './idle-completion.ts'
+import { turnActions } from './assistant-actions.ts'
+import { idleCompletion, type ToolCall } from './idle-completion.ts'
 import type { Model } from './hub.ts'
-import type { Result, VisionImage } from '../shared.ts'
+import type { Result, VisionImage, AssistantAction } from '../shared.ts'
 import { imageUrl } from './vision.ts'
 import { displayText, parseEnvelope, unconfirmedAction, unconfirmedReceipt } from './reply-envelope.ts'
 import { privateOutput } from './bot-privacy.ts'
 import { toolInput, toolSchema, type ScheduleTool } from './runtime/schedule-tool.ts'
-
-type ToolCall = { id: string; function: { name: string; arguments: string } }
 
 export async function chatCompletion(
   model: Model,
@@ -19,6 +18,7 @@ export async function chatCompletion(
   schedule?: ScheduleTool,
   idleOnly = false,
   timeouts: Pick<typeof timeoutDefaults, 'requestSeconds' | 'teamIdleMinutes'> = timeoutDefaults,
+  names?: AssistantAction[],
 ): Promise<Result> {
   const messages: object[] = [
     { role: 'system', content: system },
@@ -34,24 +34,20 @@ export async function chatCompletion(
         : item,
     ),
   ]
-  if (idleOnly) return idleCompletion(model, name || model.name, messages, signal, timeouts.teamIdleMinutes)
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeouts.requestSeconds * 1000)])
-  const tools = schedule
-    ? [
-        {
-          type: 'function',
-          function: {
-            name: toolSchema.name,
-            description: toolSchema.description,
-            parameters: toolSchema.inputSchema,
-          },
-        },
-      ]
+  const turn = turnActions(names)
+  const schemas = [...(schedule && !idleOnly ? [toolSchema] : []), ...turn.tools.map((t) => t.schema)]
+  const tools = schemas.length
+    ? schemas.map(({ name, description, inputSchema }) => ({
+        type: 'function',
+        function: { name, description, parameters: inputSchema },
+      }))
     : undefined
-  const totals = { input: 0, output: 0, cacheRead: 0 }
-  let measured = true
-  let cached = true
-  for (let round = 0; round < 4; round++) {
+  const deadline = idleOnly
+    ? signal
+    : AbortSignal.any([signal, AbortSignal.timeout(timeouts.requestSeconds * 1000)])
+  async function complete() {
+    if (idleOnly)
+      return idleCompletion(model, name || model.name, messages, signal, timeouts.teamIdleMinutes, tools)
     const response = await fetch(model.url.replace(/\/$/, '') + '/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + model.token },
@@ -67,39 +63,67 @@ export async function chatCompletion(
         prompt_tokens_details?: { cached_tokens?: number }
       }
     }
-    const m = data.choices[0].message
-    const usage = data.usage
-    measured &&= !!usage
-    cached &&= usage?.prompt_tokens_details?.cached_tokens !== undefined
-    totals.input += usage?.prompt_tokens ?? 0
-    totals.output += usage?.completion_tokens ?? 0
-    totals.cacheRead += usage?.prompt_tokens_details?.cached_tokens ?? 0
-    const consumed = measured ? { ...totals, cacheRead: cached ? totals.cacheRead : undefined } : undefined
-    if (!m.tool_calls?.length) {
-      if (typeof m.content !== 'string' || !m.content) throw new Error()
-      return { answer: m.content, usage: consumed }
+    const message = data.choices[0].message
+    const u = data.usage
+    return {
+      answer: message.content ?? undefined,
+      toolCalls: message.tool_calls,
+      usage: u && {
+        input: u.prompt_tokens,
+        output: u.completion_tokens,
+        cacheRead: u.prompt_tokens_details?.cached_tokens,
+      },
     }
-    if (!schedule || m.tool_calls.length > 4 || round === 3) throw Error('工具调用未完成')
-    // Check the whole batch before the first side effect. A bad argument
-    // should neither commit a prefix of the batch nor discard a separate answer.
-    const calls = m.tool_calls.map((call) => {
-      if (call.function?.name !== toolSchema.name) throw Error('未知工具')
+  }
+  const totals = { input: 0, output: 0, cacheRead: 0 }
+  let measured = true
+  let cached = true
+  for (let round = 0; round < 4; round++) {
+    const result = await complete()
+    if ('error' in result && result.error) return result
+    const { answer: content, toolCalls, usage } = result
+    measured &&= !!usage
+    cached &&= usage?.cacheRead !== undefined
+    totals.input += usage?.input ?? 0
+    totals.output += usage?.output ?? 0
+    totals.cacheRead += usage?.cacheRead ?? 0
+    const consumed = measured ? { ...totals, cacheRead: cached ? totals.cacheRead : undefined } : undefined
+    if (!toolCalls?.length) {
+      if (typeof content !== 'string' || !content) throw new Error()
+      return turn.finish({ answer: content, usage: consumed })
+    }
+    if (!tools || toolCalls.length > 4 || round === 3) throw Error('工具调用未完成')
+    // Only a single kind of operation per batch. Never commit a prefix
+    // of a malformed schedule batch or use answer text as arguments.
+    const scheduling = toolCalls.some((c) => c.function?.name === toolSchema.name)
+    if (
+      scheduling &&
+      (!schedule || idleOnly || toolCalls.some((c) => c.function?.name !== toolSchema.name))
+    )
+      throw Error('未授权的工具组合')
+    const calls = toolCalls.map((call) => {
+      const tool = turn.tools.find((t) => t.schema.name === call.function?.name)
+      if (!scheduling && !tool) throw Error('未知工具')
       const arg = call.function.arguments
-      const input =
+      const value =
         typeof arg === 'string' && arg.trimStart().startsWith('{') ? parseEnvelope(arg) : undefined
-      return { call, input: toolInput.safeParse(input).data }
+      return { call, tool, input: scheduling ? toolInput.safeParse(value).data : value }
     })
-    if (calls.some((c) => !c.input)) {
-      const body = typeof m.content === 'string' ? displayText(m.content) : undefined
+    if (scheduling && calls.some((c) => !c.input)) {
+      const body = typeof content === 'string' ? displayText(content) : undefined
       const safe = body && !privateOutput(body) && !unconfirmedAction(body) && !unconfirmedReceipt(body)
       return { answer: (safe ? body + '\n\n' : '') + '定时任务参数无效，本次操作未执行。', usage: consumed }
     }
-    messages.push({ role: 'assistant', content: m.content, tool_calls: m.tool_calls })
-    for (const { call, input } of calls) {
+    messages.push({ role: 'assistant', content: content ?? null, tool_calls: toolCalls })
+    for (const { call, input, tool } of calls) {
       deadline.throwIfAborted()
-      const reply = schedule.call(input)
-      messages.push({ role: 'tool', tool_call_id: call.id, content: reply.text })
+      const text = tool
+        ? await tool.call(input).catch(() => '参数无效，本次操作未执行。请直接回答问题。')
+        : schedule!.call(input).text
+      messages.push({ role: 'tool', tool_call_id: call.id, content: text })
     }
+    if (turn.terminal()) return turn.finish({ usage: consumed })
+    if (!scheduling && content?.trim()) return turn.finish({ answer: content, usage: consumed })
   }
   throw Error('工具调用超出上限')
 }

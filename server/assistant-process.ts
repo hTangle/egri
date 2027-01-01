@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { isGroup } from './agent-memory.ts'
 import { privateOutput } from './bot-privacy.ts'
 import { hasToolMarkup } from './tool-markup.ts'
-import { decodeInline, plainReply } from './memory-decision.ts'
+import { plainReply } from './memory-decision.ts'
 import type { ProcessLease, ProcessPool } from './runtime/process-pool.ts'
 import type { Conversation, Store } from './store.ts'
 import type { Job, Message, Source } from '../shared.ts'
@@ -132,24 +132,8 @@ function continuation(mode: Consultation['mode'], prompt: string) {
       mode === 'combined'
         ? JSON.stringify({ question })
         : JSON.stringify([{ role: 'user', content: question }]),
-    next(raw: string) {
-      let answer = raw
-      if (mode === 'combined' && !plainReply(raw)) {
-        const decoded = decodeInline(raw)
-        if (
-          !decoded ||
-          decoded.memory.action !== 'keep' ||
-          !Array.isArray(decoded.memory.used) ||
-          Object.keys(decoded.memory).some((k) => !['action', 'used'].includes(k)) ||
-          !decoded.memory.used.every(
-            (n: unknown) =>
-              typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= details.records.length,
-          )
-        )
-          return
-        answer = decoded.answer
-      }
-      if (mode === 'combined' && (hasToolMarkup(answer) || privateOutput(answer))) return
+    next(answer: string) {
+      if (!plainReply(answer) || hasToolMarkup(answer) || privateOutput(answer)) return
       const pair: Entry[] = [
         { role: 'user', content: question },
         { role: 'assistant', content: answer },

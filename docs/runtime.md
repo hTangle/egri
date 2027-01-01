@@ -53,11 +53,21 @@ References are valid only for the current request. Egri answers status queries f
 
 While the owner is watching an active assistant conversation, the workspace uses the existing task event stream to refresh its view. Concurrent notifications share a pending refresh. Periodic checks still work when the stream is unavailable. This does not start a new model request.
 
-Private replies use Markdown by default. The same model response may include a memory change or references to records used in the answer. Egri validates those separately. A missing or invalid proposal does not discard a safely isolated answer or trigger another model request. Ambiguous output, private control data and replies based on revoked access are withheld. Only the workspace can confirm a memory change.
+### Assistant replies and tools
 
-For direct group mentions, an unambiguous answer can be delivered without topic notes or a routing choice. Unsolicited replies still require explicit participation approval from the model and the group policy. Topic updates are committed as a batch. A failed notebook read disables updates for that turn, and a failed write rolls back the batch without discarding the answer.
+The assistant writes the reply in Markdown. It can call tools in the same turn when it needs to act. Egri makes no separate model request to classify the question or repair the answer. A tool result can require a model continuation to finish the reply. Claude Code uses the scoped Skill interface. Compatible chat models use function calls.
 
-An answer mixed with task metadata is display-only. Only a separate, valid task request can start work or change tracking. Invalid schedule arguments cannot run part of a malformed batch. Source-based answers still need verifiable references. Duplicate keys, tool traces, ambiguous control messages and unauthorized output are withheld.
+| Tool | Availability and effect |
+| --- | --- |
+| `egri_memory` | Uses the current account’s private memory snapshot. References, evidence, permissions and the snapshot version are checked before committing a change. |
+| `egri_task` | Tracks, pauses, resumes or checks the owner’s tasks. Web development still requires a permitted project and an explicit request. |
+| `egri_privacy` | Requests a separate owner-only view of configuration or activity. The model never receives the report. |
+| `egri_participate` | Proposes a reply to an unmentioned group message or decides to stay silent. Group rules have the final say. Missing or invalid decisions keep the assistant silent. |
+| `egri_reply` | Selects a topic in automatic mode or cites discussion messages. A write request still goes through the original authorization flow. The tool cannot select a recipient. |
+| `egri_topics` | Proposes a batch of notes for the current group or topic when memory is enabled. A failed save rolls back the batch. |
+| `egri_sources` | Selects supporting passages from the current authorized code search. Egri checks references before attaching source paths. |
+
+Direct mentions can receive plain answers without a routing call. Text that looks like a tool call has no authority. Older structured replies can supply an unambiguous display field only. An invalid optional update does not discard an independent, safe answer. Egri withholds ambiguous or private output and rechecks access before delivery. Upgrade independent consultation workers with the server so that they can return tool calls separately.
 
 Memory recall and input caching measure different things. The memory trace shows which saved records were selected and used. The cache counter reports input tokens reused by the provider. A shorter task list can reduce both the number of tokens sent and the number reused. Compare uncached input and total tokens as well as the percentage.
 

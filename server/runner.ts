@@ -2,6 +2,7 @@ import { assistantTag, keepProcess, type Consultation } from './assistant-proces
 import { ProcessLease } from './runtime/process-pool.ts'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { turnActions } from './assistant-actions.ts'
 import { stageGroupSkills } from './group-skills.ts'
 import { ClaudeMeter, claudeUsage } from './runtime/usage.ts'
 import { installActions, skillPermission } from './assistant-skill-control.ts'
@@ -172,7 +173,13 @@ export function assistantOptions(personal: boolean, reads = false) {
 }
 type AssistantMode = boolean | 'personal' | 'group'
 type Reads = ReturnType<typeof assistantReads>
-export function command(job: Job, bot: AssistantMode, sessionId?: string, access?: Reads | GroupAccess) {
+export function command(
+  job: Job,
+  bot: AssistantMode,
+  sessionId?: string,
+  access?: Reads | GroupAccess,
+  isolated?: string,
+) {
   if (bot) {
     if (
       job.agent !== 'claude' ||
@@ -183,14 +190,15 @@ export function command(job: Job, bot: AssistantMode, sessionId?: string, access
     )
       throw new Error('无效的咨询任务')
     const directory =
-      access &&
-      ('kind' in access
-        ? bot === 'group'
-          ? access.directory
-          : undefined
-        : bot === 'personal'
-          ? access.skills.directory
-          : undefined)
+      isolated ??
+      (access &&
+        ('kind' in access
+          ? bot === 'group'
+            ? access.directory
+            : undefined
+          : bot === 'personal'
+            ? access.skills.directory
+            : undefined))
     const reads = !!directory
     return [
       'claude',
@@ -281,23 +289,47 @@ export async function execute(
   onText?: (delta: string) => void,
   reuse?: Consultation & { retain: () => void },
 ): Promise<Result> {
-  const [bin, ...args] = command(job, bot, sessionId, access)
+  const turn = turnActions(bot ? job.assistantTools : [])
+  // A tool-only turn gets an empty plugin. It never opts into the owner's
+  // local skills, filesystem, shell, MCP or scheduling permissions.
+  const isolated =
+    !access && turn.tools.length
+      ? await stageGroupSkills(cwd, { skills: new Map(), used: new Set(), valid: () => !signal.aborted })
+      : undefined
+  const [bin, ...args] = command(job, bot, sessionId, access, isolated?.directory)
   const reads = bot === 'personal' && access && !('kind' in access) ? access : undefined
-  const group = bot === 'group' && access && 'kind' in access ? access : undefined
+  const group = bot === 'group' && access && 'kind' in access ? access : isolated
+  const grants = reads
+    ? { ...reads, tools: [...reads.tools, ...turn.tools] }
+    : group
+      ? {
+          skills: { directory: group.directory, names: new Set<string>() },
+          tools: turn.tools,
+          check() {
+            signal.throwIfAborted()
+            if (!group.turn.valid()) throw Error('群技能授权已变化')
+          },
+        }
+      : undefined
   const dispatch = reads?.tools.find((tool) => tool.schema.name === 'egri_dispatch' && tool.selected)
-  const meter = dispatch && new ClaudeMeter()
-  let dispatchEnded: 'selected' | 'invalid' | undefined
+  const meter = dispatch || turn.tools.length ? new ClaudeMeter() : undefined
+  let terminal: 'selected' | 'invalid' | 'receipt' | undefined
   let usageFinal = false
   let flushTimer: NodeJS.Timeout | undefined
   if (onProgress || onText || meter) args.push('--include-partial-messages')
-  const actions = reads ? await installActions(reads, schedule) : undefined
+  const actions = grants ? await installActions(grants, schedule) : undefined
   if (reads) reads.check()
   if (group && !group.turn.valid()) throw Error('群技能授权已变化')
-  const env = group
-    ? groupEnv(group, cliEnv(), cwd)
-    : reads
-      ? assistantEnv(reads.skills.env, cliEnv())
-      : cliEnv()
+  const env =
+    bot === true
+      ? cliEnv()
+      : group
+        ? bot === 'personal'
+          ? assistantEnv(group.env, cliEnv())
+          : groupEnv(group, cliEnv(), cwd)
+        : reads
+          ? assistantEnv(reads.skills.env, cliEnv())
+          : cliEnv()
   if (reuse && !args.includes('--input-format')) args.push('--input-format', 'stream-json')
   const plugin = reads?.skills.directory ?? group?.directory
   const projection = reuse && (await assistantTag(reuse, job, cwd, args, env, plugin))
@@ -405,17 +437,17 @@ export async function execute(
         }
         if (meter && event.type === 'stream_event' && !event.parent_tool_use_id) {
           const part = event.event
-          if (!dispatchEnded && part?.type === 'message_start') {
+          if (!terminal && part?.type === 'message_start') {
             usageFinal = false
             meter.start(part.message?.usage ?? {})
           }
           if (part?.type === 'message_delta') result.usage = meter.delta(part.usage ?? {})
           if (part?.type === 'message_stop' || part?.type === 'message_delta') {
             usageFinal = true
-            if (dispatchEnded) stop()
+            if (terminal) stop()
           }
         }
-        if (dispatchEnded) continue
+        if (terminal) continue
         if (
           onText &&
           event.type === 'stream_event' &&
@@ -455,17 +487,24 @@ export async function execute(
           )
         )
           onProgress()
-        if ((group || (reads && actions)) && event.type === 'control_request') {
-          const reply = group
-            ? groupSkillPermission(group.turn, event.request)
-            : await skillPermission(reads!, actions!, event.request)
+        if (grants && actions && event.type === 'control_request') {
+          const internal = actions.some((a) => 'local:' + a.schema.name === event.request?.input?.skill)
+          const reply =
+            group && !internal
+              ? groupSkillPermission(group.turn, event.request)
+              : await skillPermission(grants, actions, event.request)
           // The validated selection is terminal. The hub issues the card and
           // receipt; returning a Skill result would start another model round.
           // A rejected MR-only choice is terminal too. Returning the denial
           // to the CLI would spend another model request to reconsider it.
           const selected = reply.behavior === 'allow' && dispatch?.selected?.()
-          if (selected || (dispatch && reads?.dispatchOnly && event.request?.subtype === 'can_use_tool')) {
-            dispatchEnded = selected ? 'selected' : 'invalid'
+          const receipt = reply.behavior === 'allow' && turn.terminal()
+          if (
+            selected ||
+            receipt ||
+            (dispatch && reads?.dispatchOnly && event.request?.subtype === 'can_use_tool')
+          ) {
+            terminal = selected ? 'selected' : receipt ? 'receipt' : 'invalid'
             result.usage = meter?.delta({})
             // Some gateways send zero placeholders, then the final counters
             // just after can_use_tool. Drain only usage, never answer the tool.
@@ -566,11 +605,12 @@ export async function execute(
     clearTimeout(flushTimer)
     clearTimeout(killTimer)
     signal.removeEventListener('abort', stop)
-    if (dispatchEnded && !result.usage?.input && !result.usage?.output) delete result.usage
+    if (terminal && !result.usage?.input && !result.usage?.output) delete result.usage
     if (retries && !result.usage) result.usage = { retries }
     const partial = result.usage ? { usage: result.usage } : {}
-    if (dispatchEnded && !signal.aborted)
-      return dispatchEnded === 'selected'
+    if (terminal === 'receipt' && !signal.aborted) return turn.finish(partial)
+    if (terminal && !signal.aborted)
+      return terminal === 'selected'
         ? { ...partial, answer: '已选择编程任务，等待审批。' }
         : { ...partial, error: '未收到有效的评审分工，未启动任务或重试。' }
     if (limited && (signal.aborted || code !== 0 || !result.answer))
@@ -588,7 +628,7 @@ export async function execute(
     }
     if (code !== 0 || !result.answer)
       result.error = bin + ' 执行失败，请检查模型授权、思考强度、登录状态、项目权限和 CLI 版本。'
-    const checked = bot ? failedToolReply(result) : result
+    const checked = bot ? turn.finish(failedToolReply(result)) : result
     if (lease && reuse && projection && complete && !checked.error && checked.answer && !signal.aborted) {
       if (safe && !retries) {
         const next = projection.next(checked.answer)
@@ -623,6 +663,12 @@ async function prepareBlank(
   try {
     dir = await mkdtemp(join(tmpdir(), 'egri-assistant-'))
     const fresh = group && (await stageGroupSkills(dir, group.turn))
+    if (fresh && job.assistantTools?.length)
+      await installActions({
+        tools: turnActions(job.assistantTools).tools,
+        skills: { directory: fresh.directory, names: new Set() },
+        check: signal.throwIfAborted.bind(signal),
+      })
     const env = fresh ? groupEnv(fresh, cliEnv(), dir) : cliEnv()
     const argv = args.map((v) => (v === plugin && fresh ? fresh.directory : v))
     const check = await assistantTag(ctx, job, dir, argv, env, fresh?.directory)

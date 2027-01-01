@@ -42,7 +42,7 @@ async function fixture(
     sendReply?: Deliver
     readQuote?: Deliver['readQuote']
     runtime?: boolean
-    decision?: () => unknown
+    decision?: () => Record<string, unknown>
     interrupt?: number
     progress?: (signal: AbortSignal) => Deliver['progress']
   } = {},
@@ -88,7 +88,7 @@ async function fixture(
         return { error: 'interrupted' }
       }
       const answer = '答 ' + text
-      return { answer: options.decision ? JSON.stringify({ answer, memory: options.decision() }) : answer }
+      return { answer, assistantCalls: options.decision ? { egri_memory: options.decision() } : undefined }
     }
     if (!session) {
       const user = store.accounts.get('admin')!
@@ -202,8 +202,8 @@ for (const memory of [false, true])
     f.hub.personal = async (job) => {
       calls++
       assert.equal(job.idleOnly, true)
-      assert.match(job.system!, /egriPrivacy/)
-      return { answer: '{"egriPrivacy":"configuration"}' }
+      assert.ok(job.assistantTools?.includes('egri_privacy'))
+      return { assistantCalls: { egri_privacy: { query: 'configuration' } } }
     }
     const msg = { ...event('config'), text: 'What powers this conversation?' }
     f.receive(msg)
@@ -233,12 +233,9 @@ test('自然语言查询活动仅实时私聊发卡，不经通用队列、不�
   const jobs: string[] = []
   f.hub.personal = async (job) => {
     jobs.push(job.prompt)
-    return {
-      answer:
-        jobs.length === 1
-          ? '{"egriPrivacy":"activity"}'
-          : '{"answer":"正常","memory":{"action":"keep","used":[]}}',
-    }
+    return jobs.length === 1
+      ? { assistantCalls: { egri_privacy: { query: 'activity' } } }
+      : { answer: '正常' }
   }
   const msg = event('你上个班次都接了哪些活儿')
   f.receive(msg)
@@ -266,7 +263,7 @@ test('离线补收与断线前未完成的活动查询都不补发私密卡', as
       await new Promise<void>((r) => {
         release = r
       })
-    return { answer: '{"egriPrivacy":"activity"}' }
+    return { assistantCalls: { egri_privacy: { query: 'activity' } } }
   }
   f.receive(event('在线'))
   await until(() => !!release)
@@ -288,7 +285,7 @@ test('本人配置卡离线时只排队回执，换绑后不得补发到任何�
   const cards = captureReports(f.hub)
   f.hub.personal = async () => {
     f.status('connecting')
-    return { answer: '{"egriPrivacy":"configuration"}' }
+    return { assistantCalls: { egri_privacy: { query: 'configuration' } } }
   }
   f.receive(event('config-offline'))
   await until(() => !!f.hub.outbox?.pending().length)

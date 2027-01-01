@@ -6,6 +6,7 @@ import { groupRule } from '../group-assistant.ts'
 import { hideLocalPaths } from '../assistant-paths.ts'
 import { markdownExcerpt } from '../feishu-markdown.ts'
 import { displayText } from '../reply-envelope.ts'
+import { skillProtocol, validated } from '../assistant-actions.ts'
 import { decodeRoutedAnswer, routedAnswer } from '../group-reply.ts'
 import { hash, key } from '../store.ts'
 import type { Runtime } from '../runtime/manager.ts'
@@ -392,7 +393,11 @@ export class CodeSharing {
               group: e.group,
               timeouts: this.hub.store.timeouts,
               botModel: bot.model,
-              system,
+              system: system + '\n' + skillProtocol,
+              assistantTools: [
+                ...(structured ? ['egri_sources' as const] : []),
+                ...(automatic ? ['egri_reply' as const] : []),
+              ],
               prompt: JSON.stringify({
                 ...(snippets.length === 1 ? snippets[0] : { sources: snippets }),
                 question: query,
@@ -403,7 +408,18 @@ export class CodeSharing {
       )
       if (!valid()) return
       if (privacyDecision(result.answer)) return privateReply
-      const selectedReply = !structured ? undefined : selectReferences(result.answer ?? '', snippets)
+      const selection = validated(result, 'egri_sources')
+      const selectedReply =
+        !structured || !selection
+          ? undefined
+          : selectReferences(
+              {
+                ...selection,
+                answer: displayText(result.answer),
+                replyMode: validated(result, 'egri_reply')?.replyMode,
+              },
+              snippets,
+            )
       const routed = !structured && automatic ? decodeRoutedAnswer(result) : selectedReply
       const answer = routed
         ? routed.answer?.trim()

@@ -386,7 +386,7 @@ test('历史不可用时明确说明，关闭上下文不读历史，撤销群�
   hub.personal = async (job) => {
     jobs.push(job)
     const discussion = JSON.parse(job.prompt).question === '总结群聊'
-    return { answer: JSON.stringify({ action: 'reply', answer: '答复', discussion }) }
+    return { answer: '答复', assistantCalls: { egri_reply: { discussion } } }
   }
   let reads = 0
   hub.readGroup = async () => {
@@ -432,7 +432,7 @@ test('群写入按真实发件人授权，群会话的所有者和模型输出�
     assert.match((await hub.dispatch(event('!write 修改配置', { sender })))!, /管理员/)
   }
   assert.equal(jobs.length, 0)
-  hub.personal = async () => ({ answer: '[[WRITE_REQUEST]]' })
+  hub.personal = async () => ({ assistantCalls: { egri_reply: { action: 'write' } } })
   await hub.dispatch(event('请帮我修改配置', { sender: 'dev' }))
   await tick()
   assert.match(answers.at(-1)!.text, /管理员/)
@@ -494,7 +494,7 @@ test('群写入申请只允许本机所有者审核，批准仅转草稿，过�
   assert.equal(runtime.detail(target).messages.length, 0)
   hub.personal = async (job) => {
     jobs.push(job)
-    return { answer: '{"action":"write"}', usage: { output: 12 } }
+    return { assistantCalls: { egri_reply: { action: 'write' } }, usage: { output: 12 } }
   }
   await hub.dispatch(event('请帮我修改代码', { sender: 'owner' }))
   await tick()
@@ -519,7 +519,7 @@ test('群写入申请只允许本机所有者审核，批准仅转草稿，过�
   assert.equal(runtime.detail(target).reviewDraft, undefined)
   assert.equal(runs, 0)
   assert.equal((await decide({ id: natural.id, action: 'reject' })).statusCode, 200)
-  hub.personal = async () => ({ answer: '[[WRITE_REQUEST]]' })
+  hub.personal = async () => ({ assistantCalls: { egri_reply: { action: 'write' } } })
   await hub.dispatch(event('请把这个改好', { sender: 'owner' }))
   await tick()
   assert.equal(store.groupRequests.all()[0].question, '请把这个改好')
@@ -926,9 +926,9 @@ test('群聊自然语言的修改意图由本轮判断，改写文案不提交�
   })
   hub.personal = async (job) => {
     jobs.push(job)
-    return {
-      answer: jobs.length === 1 ? '{"action":"reply","answer":"今晚十点发布。"}' : '{"action":"write"}',
-    }
+    return jobs.length === 1
+      ? { answer: '今晚十点发布。' }
+      : { assistantCalls: { egri_reply: { action: 'write' } } }
   }
   await hub.dispatch(event('请修改这句话，使它简洁一点，今晚十点我们将进行发布'))
   await tick()

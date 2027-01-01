@@ -156,6 +156,14 @@ const bot = z.object({
 })
 const address = z.object({ session: id, id })
 const result = z.object({
+  // Independent workers may propose only memory or presentation, never a task.
+  assistantCalls: z
+    .object({
+      egri_memory: z.record(z.string(), z.unknown()).optional(),
+      egri_reply: z.record(z.string(), z.unknown()).optional(),
+    })
+    .optional()
+    .catch(undefined),
   failure: z.enum(['assistantIdle', 'configuredIdle']).optional().catch(undefined),
   usage: z
     .object({

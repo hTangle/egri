@@ -1,6 +1,6 @@
 import { hostname } from 'node:os'
 import { basename, resolve } from 'node:path'
-import { mkdtempSync, rmdirSync, realpathSync } from 'node:fs'
+import { mkdtempSync, rmSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { execFileSync } from 'node:child_process'
@@ -105,11 +105,7 @@ async function run(job: Job) {
   } finally {
     deadline?.stop()
     clearInterval(timer)
-    if (bot) {
-      try {
-        rmdirSync(cwd)
-      } catch {}
-    }
+    if (bot) rmSync(cwd, { recursive: true, force: true })
   }
 }
 function joinTmp() {

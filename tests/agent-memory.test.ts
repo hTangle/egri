@@ -35,21 +35,16 @@ async function fixture(t: TestContext) {
       : question.includes('PRIVATE_FIRST')
         ? add(question, 'preference')
         : { action: 'keep', used: records.length ? [1] : [] }
-    return JSON.stringify({ answer: 'PRIVATE_OUTPUT', memory: decision })
+    return { answer: 'PRIVATE_OUTPUT', assistantCalls: { egri_memory: decision } }
   }
   hub.personal = async (job) => {
     jobs.push(job)
-    return {
-      answer: job.group
-        ? JSON.stringify({
-            action: 'reply',
-            answer: '群答复',
-            topics: [{ title: '组内专属', summary: 'GROUP_FACT' }],
-          })
-        : Array.isArray(JSON.parse(job.prompt))
-          ? 'PRIVATE_OUTPUT'
-          : plan(job),
-    }
+    if (job.group)
+      return {
+        answer: '群答复',
+        assistantCalls: { egri_topics: { topics: [{ title: '组内专属', summary: 'GROUP_FACT' }] } },
+      }
+    return Array.isArray(JSON.parse(job.prompt)) ? { answer: 'PRIVATE_OUTPUT' } : plan(job)
   }
   const bot: Bot = {
     id: '',
@@ -287,13 +282,15 @@ test('自然语言活动意图只用本轮回答，摘要仅向发起查询的�
   let result = '{"egriPrivacy":"activity"}'
   hub.personal = async (job) => {
     jobs.push(job)
-    return { answer: result }
+    return result === '{"egriPrivacy":"activity"}'
+      ? { assistantCalls: { egri_privacy: { query: 'activity' } } }
+      : { answer: result }
   }
   const response = await post('message', { id: s.id, body: text })
   await tick()
   const question = response.json().privateQuestion
   assert.equal(question, store.history(s.id)[0].id)
-  assert.match(jobs[0].system!, /egriPrivacy.*activity/)
+  assert.match(jobs[0].system!, /egri_privacy.*activity/)
   assert.ok(jobs[0].prompt.includes(text))
   assert.equal(store.history(s.id)[0].memory, undefined)
   assert.equal(store.history(s.id)[1].ownerActivity, true)
@@ -552,9 +549,9 @@ test('同一飞书私聊事件重投不重新生成更正，群助手收不到�
     calls++
     const { records } = JSON.parse(job.prompt)
     return {
-      answer: JSON.stringify({
-        answer: '错误的自动采纳声明',
-        memory: {
+      answer: '错误的自动采纳声明',
+      assistantCalls: {
+        egri_memory: {
           action: 'review',
           changes: records.map((r: { n: number; text: string }) => {
             const name = r.text.slice(0, 2)
@@ -566,7 +563,7 @@ test('同一飞书私聊事件重投不重新生成更正，群助手收不到�
             }
           }),
         },
-      }),
+      },
     }
   }
   const dm = event('青枫演练改为周四，白桦演练改为周五')

@@ -289,8 +289,24 @@ test('团队对话模型用一次请求完成整理和答复，只带本人的�
     let body = ''
     for await (const part of req) body += part
     calls.push(JSON.parse(body))
-    const content = JSON.stringify({ answer: '完成', memory: { action: 'keep', used: [1] } })
-    res.end(JSON.stringify({ choices: [{ message: { content } }] }))
+    res.end(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: '完成',
+              tool_calls: [
+                {
+                  type: 'function',
+                  id: 'keep',
+                  function: { name: 'egri_memory', arguments: '{"action":"keep","used":[1]}' },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    )
   })
   http.listen(0, '127.0.0.1')
   await once(http, 'listening')

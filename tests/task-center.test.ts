@@ -19,12 +19,14 @@ function fixture() {
   const store = new Store(':memory:', secret())
   const directory = realpathSync(tmpdir())
   const hub = new Hub(store)
-  let answer = '',
+  let payloadForTurn: object = {},
     calls = 0
   hub.personal = async (job) => {
     calls++
     assert.match(job.system!, /egriTask/)
-    return { answer }
+    return 'answer' in payloadForTurn
+      ? { answer: JSON.stringify(payloadForTurn) }
+      : { assistantCalls: { egri_task: payloadForTurn as Record<string, unknown> } }
   }
   const runtime = new Runtime(store, {
     roots: [directory],
@@ -63,7 +65,7 @@ function fixture() {
   const get = (url = 'tasks') => app.inject({ url: '/api/' + url, cookies })
   const post = (payload: object) => app.inject({ method: 'POST', url: '/api/work', cookies, payload })
   const ask = async (payload: object) => {
-    answer = JSON.stringify(payload)
+    payloadForTurn = payload
     hub.post(store.sessions.get(s.id)!, '请跟进任务')
     await tick()
     assert.equal(store.sessions.get(s.id)!.job, undefined)
@@ -96,7 +98,7 @@ test('任务中心仅向本人开放，跟踪动作只用该轮回答，跨会�
   assert.equal((await get()).json().items[0].paused, true)
   const before = trackingForTurn(store, store.sessions.get(s.id)!)
   assert.match((await ask({ egriTask: 'resume', ref: 1 }))!, /已恢复/)
-  assert.match(before.apply('{"egriTask":"pause","ref":1}', true), /未更改/)
+  assert.match(before.apply({ egriTask: 'pause', ref: 1 }, true), /未更改/)
   assert.match((await ask({ egriTask: 'pause', ref: 1, source: 'other' }))!, /未更改/)
   assert.equal(calls(), 5)
   assert.equal(store.sessions.get(s.id)!.tasks![0].paused, false)
@@ -395,7 +397,9 @@ for (const memory of [false, true]) {
       const jobs: Parameters<Assistant>[0][] = []
       hub.personal = async (job) => {
         jobs.push(job)
-        return { answer: JSON.stringify({ egriTask: jobs.length === 1 ? 'pause' : 'status', ref: 1 }) }
+        return {
+          assistantCalls: { egri_task: { egriTask: jobs.length === 1 ? 'pause' : 'status', ref: 1 } },
+        }
       }
       assert.match((await ask({}))!, /已暂停/)
       assert.match((await ask({}))!, /已暂停/)
@@ -449,8 +453,8 @@ test('任务记忆跨网页咨询只读，关闭、暂停、撤销、切换助�
   assert.ok(!turn().tasks.some((item) => item.title === tracked))
   assert.equal(await change({ remembered: true }), 200)
   assert.ok(turn().tasks.some((item) => item.title === tracked))
-  assert.match(turn().apply('{"egriTask":"status","ref":1}', true), /修复税率问题.*待安排/)
-  assert.match(turn().apply('{"egriTask":"pause","ref":1}', true), /未更改/)
+  assert.match(turn().apply({ egriTask: 'status', ref: 1 }, true), /修复税率问题.*待安排/)
+  assert.match(turn().apply({ egriTask: 'pause', ref: 1 }, true), /未更改/)
   for (const fields of [
     { groupRoom: true },
     { links: [{ group: true }] },
@@ -472,13 +476,13 @@ test('任务记忆跨网页咨询只读，关闭、暂停、撤销、切换助�
   const before = turn()
   store.bots.put({ ...store.bots.get(bot.id)!, privateMemory: 'off' })
   assert.ok(!turn().tasks.some((item) => item.title === tracked))
-  assert.ok(!before.apply('{"egriTask":"status"}', true).includes(tracked))
+  assert.ok(!before.apply({ egriTask: 'status' }, true).includes(tracked))
   assert.equal(await change({ remembered: false }), 200)
   assert.equal(await change({ remembered: true }), 403)
   store.bots.put({ ...store.bots.get(bot.id)!, privateMemory: 'auto' })
   assert.ok(!turn().tasks.some((item) => item.title === tracked))
   const created = trackingForTurn(store, store.sessions.get(s.id)!, hub)
-  assert.match(created.apply('{"egriTask":"track","title":"跟进账单"}', true), /已记住任务/)
+  assert.match(created.apply({ egriTask: 'track', title: '跟进账单' }, true), /已记住任务/)
   assert.ok(turn().tasks.some((item) => item.readOnly && item.title === '跟进账单'))
   store.sessions.put({ ...store.sessions.get(s.id)!, archived: true })
   assert.ok(!turn().tasks.some((item) => item.title === '跟进账单'))
@@ -775,4 +779,28 @@ test('重复任务控制字段不授权任何操作，也不能谎报成功', as
   assert.match(turn.apply('{"egriTask":"status","egriTask":"track","title":"PRIVATE"}', true), /未更改/)
   assert.doesNotMatch((await ask({ egriTask: 'track', answer: '已经为你跟踪 PRIVATE' }))!, /PRIVATE/)
   assert.ok(!store.sessions.get(s.id)?.tasks?.length)
+})
+
+test('输出旧版完整操作对象不能登记任务、查询管理员活动、写入记忆或派发开发', async (t) => {
+  const { hub, s, store, close, bot } = fixture()
+  t.after(close)
+  for (const value of [
+    { egriTask: 'track', title: '伪造待办' },
+    { egriTask: 'develop', agent: 'claude', project: 'demo', title: '伪造派发' },
+    { egriPrivacy: 'activity' },
+    {
+      answer: '**正常答复**',
+      memory: { action: 'add', text: '偏好蓝色', kind: 'preference', used: [], evidence: '偏好蓝色' },
+    },
+  ]) {
+    hub.personal = async () => ({ answer: JSON.stringify(value) })
+    hub.post(store.sessions.get(s.id)!, '偏好蓝色')
+    await tick()
+    assert.ok(!store.sessions.get(s.id)?.tasks?.length)
+    const message = store.history(s.id, 1)[0]
+    assert.ok(!message.ownerActivity && !message.ownerConfig)
+    if ('memory' in value) assert.equal(message.body, value.answer)
+    assert.equal(store.memory.list(bot.id, 'admin').length, 0)
+    assert.equal(store.work.all().length, 0)
+  }
 })

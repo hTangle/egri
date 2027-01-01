@@ -2,10 +2,17 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { inert } from './assistant-skills.ts'
-import type { assistantReads } from './assistant-reads.ts'
+import { assistantActions } from '../shared.ts'
+import { parseEnvelope } from './reply-envelope.ts'
 import { toolSchema, type ScheduleTool } from './runtime/schedule-tool.ts'
 
-type Reads = ReturnType<typeof assistantReads>
+type Reads = {
+  tools: SkillAction[]
+  skills: { directory: string; names: Set<string> }
+  check(): void
+  allowSchedules?: boolean
+  toolChars?: number
+}
 export type SkillAction = {
   attempted?: () => void
   selected?: () => boolean
@@ -17,6 +24,8 @@ export type SkillAction = {
 // tools and installed skills stay intact. Dispatch already has turn-specific
 // instructions (agent IDs, project numbers, parallel work and authority).
 function catalogEntry(schema: SkillAction['schema']) {
+  if (assistantActions.some((name) => name === schema.name))
+    return 'args 传 JSON 字符串。' + schema.description
   switch (schema.name) {
     case 'egri_dispatch':
       return '按本轮派发说明直接传 JSON 字符串，必填 agent、project（数字）、task、reason。只转交本人本轮原始需求。'
@@ -95,7 +104,10 @@ export async function skillPermission(reads: Reads, actions: SkillAction[], raw:
     } else if (action) {
       action.attempted?.()
       const value =
-        name === 'readonly_bash' && !args.trimStart().startsWith('{') ? { command: args } : JSON.parse(args)
+        name === 'readonly_bash' && !args.trimStart().startsWith('{')
+          ? { command: args }
+          : parseEnvelope(args)
+      if (!value) return deny
       args = await action.call(value)
     } else if (!reads.skills.names.has(name)) return deny
     reads.check()

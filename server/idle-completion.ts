@@ -7,9 +7,12 @@ import { executionDeadline } from './execution-deadline.ts'
 import { failureNotices } from './reply-progress.ts'
 import type { Model } from './hub.ts'
 
-// Group questions and scheduled runs have no scheduling tools. Read the stream
-// for liveness, but release only a complete answer to the existing privacy checks.
-async function readAnswer(response: IncomingMessage, progress: () => void): Promise<Result> {
+export type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } }
+type Completion = Result & { toolCalls?: ToolCall[] }
+// A tool may span SSE frames. Never consume a partial call.
+async function readAnswer(response: IncomingMessage, progress: () => void): Promise<Completion> {
+  const calls: ToolCall[] = []
+  let toolEnd = false
   const stream = response.headers['content-type']?.startsWith('text/event-stream')
   let answer = ''
   let usage: Result['usage']
@@ -27,7 +30,26 @@ async function readAnswer(response: IncomingMessage, progress: () => void): Prom
     const row = JSON.parse(raw)
     const choice = row.choices?.[0]
     const part = stream ? choice?.delta : choice?.message
-    if (row.error || part?.tool_calls?.length || part?.function_call) throw Error('模型未返回完整答复')
+    if (row.error || part?.function_call) throw Error('模型未返回完整答复')
+    for (const [i, delta] of (part?.tool_calls ?? []).entries()) {
+      const index = stream ? delta.index : i
+      if (
+        toolEnd ||
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index > calls.length ||
+        index >= 4 ||
+        (delta.type && delta.type !== 'function')
+      )
+        throw Error('无效工具调用')
+      const call = (calls[index] ??= { id: '', type: 'function', function: { name: '', arguments: '' } })
+      call.id += delta.id ?? ''
+      call.function.name += delta.function?.name ?? ''
+      call.function.arguments += delta.function?.arguments ?? ''
+      if (call.id.length > 256 || call.function.name.length > 100 || call.function.arguments.length > 32000)
+        throw Error('工具参数过长')
+      if (delta.id || delta.function?.name || delta.function?.arguments) progress()
+    }
     if (row.usage) {
       usage = {
         input: row.usage.prompt_tokens,
@@ -35,7 +57,8 @@ async function readAnswer(response: IncomingMessage, progress: () => void): Prom
         cacheRead: row.usage.prompt_tokens_details?.cached_tokens,
       }
     }
-    if (choice?.finish_reason && choice.finish_reason !== 'stop') throw Error('模型答复提前结束')
+    if (choice?.finish_reason === 'tool_calls') toolEnd = finished = true
+    else if (choice?.finish_reason && choice.finish_reason !== 'stop') throw Error('模型答复提前结束')
     if (
       [part?.content, part?.reasoning_content, part?.reasoning].some(
         (value) => typeof value === 'string' && value.trim(),
@@ -56,7 +79,9 @@ async function readAnswer(response: IncomingMessage, progress: () => void): Prom
     } else if (line.startsWith('data:')) data.push(line.slice(5))
   }
   consume()
-  if ((!done && !response.complete) || !finished || !answer.trim()) throw Error('模型未返回完整答复')
+  if ((!done && !response.complete) || !finished || (calls.length ? !toolEnd : !answer.trim()))
+    throw Error('模型未返回完整答复')
+  if (calls.length) return { answer, usage, toolCalls: calls }
   return { answer, usage }
 }
 
@@ -66,7 +91,8 @@ export async function idleCompletion(
   messages: object[],
   signal: AbortSignal,
   idleMinutes = timeoutDefaults.teamIdleMinutes,
-): Promise<Result> {
+  tools?: object[],
+): Promise<Completion> {
   const timeout = new AbortController()
   const active = AbortSignal.any([signal, timeout.signal])
   const deadline = executionDeadline('idleOnly', () => timeout.abort(), { idleMinutes })
@@ -88,7 +114,13 @@ export async function idleCompletion(
       )
       req.on('error', reject)
       req.end(
-        JSON.stringify({ model: name, messages, stream: true, stream_options: { include_usage: true } }),
+        JSON.stringify({
+          model: name,
+          messages,
+          tools,
+          stream: true,
+          stream_options: { include_usage: true },
+        }),
       )
     })
     if (response.statusCode !== 200) throw Error('模型请求失败')

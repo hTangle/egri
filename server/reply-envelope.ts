@@ -27,7 +27,7 @@ export function containsControl(text: string) {
     .normalize('NFKC')
     .replace(/[\u200b-\u200f\ufeff`*]/gu, '')
   return (
-    /(?:<|&lt;)\/?(?:think|tool|tool_call|function|system|developer)\b|\begri(?:Task|Privacy)\b|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u202a-\u202e\u2066-\u2069]|\b(?:ou|oc|om)_[a-z0-9]{8,}/i.test(
+    /(?:<|&lt;)\/?(?:think|tool|tool_call|function|system|developer)\b|\begri(?:Task|Privacy|_(?:memory|task|privacy|reply|participate|topics|sources))\b|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u202a-\u202e\u2066-\u2069]|\b(?:ou|oc|om)_[a-z0-9]{8,}/i.test(
       value,
     ) ||
     /(?<![?&])\b(?:memory|records|evidence|tool_use|tool_calls|reviewCheck|mergeCheck|skillNote|searchNote|doneRefs|pausedRefs)\b\s*["']?\s*[:=]|["'](?:answer|used|topics|participation|replyMode|citations|insufficient|discussion|references|egri_dispatch|egri_schedule)["']\s*:|\brole["']?\s*:\s*["']?(?:system|developer|tool)\b/i.test(

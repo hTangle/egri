@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { decodeDecision, decodeInline } from '../server/memory-decision.ts'
+import { decodeDecision } from '../server/memory-decision.ts'
 import { Hub } from '../server/hub.ts'
 import { personalAssistant } from '../server/assistant.ts'
 import { Store, secret, key } from '../server/store.ts'
@@ -35,30 +35,10 @@ hub.personal = async (job, signal, progress) => {
     AbortSignal.timeout(mergeMode || reviewMode ? 58000 : 22000),
   ])
   const result = await personalAssistant(job, combined, progress)
-  const output = decodeInline(result.answer)
-  if (!output || !decodeDecision(JSON.parse(job.prompt), JSON.stringify(output.memory))) {
-    const plan = output?.memory
-    console.log({
-      validEnvelope: !!output,
-      fields: plan && Object.keys(plan).length,
-      used: Array.isArray(plan?.used),
-      target: plan?.target === 1,
-      forget: plan?.action === 'forget',
-      validEvidence:
-        plan?.action === 'review' && Array.isArray(plan.changes)
-          ? plan.changes.map((c) => ({
-              target: c?.target,
-              matchingKind: c?.kind === records[c?.target - 1]?.kind,
-              fields: Object.keys(c ?? {}).filter((k) =>
-                ['action', 'target', 'kind', 'text', 'evidence', 'used'].includes(k),
-              ),
-              exact:
-                typeof c?.evidence === 'string' && JSON.parse(job.prompt).question.includes(c.evidence),
-            }))
-          : !!plan && JSON.parse(job.prompt).question.includes(plan.evidence),
-    })
-  }
-  console.log({ call: calls, usage: result.usage, error: !!result.error, action: output?.memory.action })
+  const proposal = result.assistantCalls?.egri_memory
+  const plan = proposal && decodeDecision(JSON.parse(job.prompt), proposal)
+  if (proposal) assert.ok(plan, 'Invalid memory tool arguments')
+  console.log({ call: calls, usage: result.usage, error: !!result.error, action: plan?.action })
   return result
 }
 hub.personalMemory = true

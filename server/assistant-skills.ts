@@ -2,7 +2,7 @@ import { environmentPlugin } from './integration-plugins.ts'
 import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'
-import { assistantToolDefaults, type AssistantTools } from '../shared.ts'
+import { assistantActions, assistantToolDefaults, type AssistantTools } from '../shared.ts'
 import { displayQuery } from './assistant-query.ts'
 
 export type SkillSet = {
@@ -98,7 +98,13 @@ export function inert(value: string, limit?: number) {
   return displayQuery(value, limit).replace(/!(?=\s*[`$])|(?<=`{3})!/g, '！')
 }
 
-export const reservedSkills = ['readonly_bash', 'environment_status', 'egri_schedule', 'egri_dispatch']
+export const reservedSkills = [
+  ...assistantActions,
+  'readonly_bash',
+  'environment_status',
+  'egri_schedule',
+  'egri_dispatch',
+]
 
 export function parseSkill(raw: string) {
   const header = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(raw)

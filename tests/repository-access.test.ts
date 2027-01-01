@@ -32,7 +32,7 @@ function setup(t: TestContext, playground?: string) {
       const references = (input.sources ?? [input]).map(
         (r: { passages: { id: number }[] }) => r.passages[0].id,
       )
-      return { answer: JSON.stringify({ action: 'code', answer: '分析结果', references }) }
+      return { answer: '分析结果', assistantCalls: { egri_sources: { action: 'code', references } } }
     }
     return { answer: '分析结果' }
   }
@@ -131,13 +131,8 @@ test('群代码分析在原请求中选择话题，私聊仍用原协议，保�
   hub.personal = async (job) => {
     jobs.push(job)
     return {
-      answer: job.group
-        ? JSON.stringify({
-            replyMode: 'thread',
-            answer: '排查入口\n\n```ts\n' + '    lookupInvoice()\n'.repeat(120) + '```',
-            thread: 'other',
-          })
-        : '私聊答复',
+      answer: job.group ? '排查入口\n\n```ts\n' + '    lookupInvoice()\n'.repeat(120) + '```' : '私聊答复',
+      assistantCalls: job.group ? { egri_reply: { replyMode: 'thread' } } : undefined,
     }
   }
   const replies: string[] = []
@@ -628,7 +623,7 @@ test('共享代码问答与群聊同样拦截私密决定和泄露的配置，�
   for (const patch of [{}, { group: true, chat: 'team', mention: true }, {}]) {
     const text = await ask('billing 的 lookupInvoice 怎么实现？', patch)
     assert.equal(text, '我不能提供内部配置信息。')
-    assert.match(jobs.at(-1)!.system!, /egriPrivacy/)
+    assert.ok(!jobs.at(-1)!.assistantTools?.includes('egri_privacy'))
   }
   assert.equal(jobs.length, 3)
 })
@@ -648,13 +643,13 @@ test('间接提问由同一轮选择源码依据，越界编号不展示，不�
     const source = passages.find((s: { path: string }) => s.path === p.path)
     assert.ok(source)
     return {
-      answer: JSON.stringify(
-        mode === 'code'
-          ? { action: 'code', answer: '命中', references: [source.id, source.id] }
-          : mode === 'bad'
-            ? { action: 'code', answer: '不可见', references: [999] }
-            : { action: mode, answer: '一般答复', references: mode === 'reply' ? undefined : null },
-      ),
+      answer: mode === 'code' ? '命中' : mode === 'bad' ? '不可见' : '一般答复',
+      assistantCalls: {
+        egri_sources: {
+          action: mode === 'bad' ? 'code' : mode,
+          references: mode === 'code' ? [source.id, source.id] : mode === 'bad' ? [999] : [],
+        },
+      },
     }
   }
   const result = await ask(queryText)
@@ -771,7 +766,10 @@ test('同一问题比较两仓两个版本并追踪第二层调用，禁止拼�
   assert.doesNotMatch(jobs[1].prompt, /2\.0\.0/)
   assert.match((await ask(question.replace('2.0.0', '9.0.0'), group))!, /无法核对/)
   assert.equal(jobs.length, 2)
-  hub.personal = async () => ({ answer: '{"action":"code","answer":"不完整结论","references":[1]}' })
+  hub.personal = async () => ({
+    answer: '不完整结论',
+    assistantCalls: { egri_sources: { action: 'code', references: [1] } },
+  })
   assert.match((await ask(question, group))!, /未能从每个/)
 })
 

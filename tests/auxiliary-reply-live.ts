@@ -21,7 +21,10 @@ const model = 'auto/deepseek-v4.1-flash-1214[1m]'
 let gateway: Awaited<ReturnType<typeof deviceModel>> | undefined
 let app: ReturnType<typeof appFor> | undefined
 try {
-  gateway = await deviceModel(dir, 'claude', 3)
+  let requests = 0
+  gateway = await deviceModel(dir, 'claude', 25, 50000, () => {
+    requests++
+  })
   symlinkSync(gateway.cli, join(dir, 'claude'))
   process.env.PATH = dir + ':/usr/bin:/bin'
   process.env.HOME = join(dir, 'isolated')
@@ -34,17 +37,37 @@ try {
     },
   })
   app = appFor(hub, { runtime })
-  const deadline = AbortSignal.timeout(100000)
+  const deadline = AbortSignal.timeout(210000)
   let calls = 0
   hub.personalMemory = true
   hub.personal = async (job, signal, progress) => {
-    assert.ok(++calls <= 3)
+    assert.ok(++calls <= 13)
     assert.equal(job.botModel, model)
     if (job.group) assert.doesNotMatch(job.prompt, /PRIVATE_MARKER/)
     else assert.match(job.system!, /egriTask/)
-    return personalAssistant(job, AbortSignal.any([signal, deadline]), progress)
+    const before = requests
+    const result = await personalAssistant(job, AbortSignal.any([signal, deadline]), progress)
+    console.log(
+      'turn',
+      calls,
+      'requests',
+      requests - before,
+      'actions',
+      Object.keys(result.assistantCalls ?? {}),
+      'failure',
+      result.failure ?? !!result.error,
+    )
+    if (!result.error && result.answer)
+      assert.doesNotMatch(result.answer, /egriTask|local:egri_|replyMode|PRIVATE_MARKER/)
+    return result
   }
-  const rule: GroupPolicy = { activity: 'mention', reply: 'auto', groupContext: true, memory: true }
+  const rule: GroupPolicy = {
+    activity: 'mention',
+    participation: 'low',
+    reply: 'auto',
+    groupContext: true,
+    memory: true,
+  }
   const { id } = hub.saveBot(owner, {
     id: '',
     name: 'local',
@@ -60,7 +83,7 @@ try {
   const bot = store.bots.get(id)!
   store.memory.add(id, owner.id, 'project', 'PRIVATE_MARKER', 'manual')
   hub.readGroup = async () => [{ speaker: '成员1', text: '蓝杉演练已确定在周四举行。' }]
-  const group = async (text: string) =>
+  const group = async (text: string, mention = true) =>
     discuss({
       hub,
       bot,
@@ -74,7 +97,7 @@ try {
         chat: 'synthetic',
         sender: 'fixture',
         group: true,
-        mention: true,
+        mention,
       },
     })
   const simple = await group('19 乘以 43 是多少？只回答数字。')
@@ -83,20 +106,59 @@ try {
   const summary = await group('根据最近的讨论，蓝杉演练确定在哪一天？简短回答。')
   assert.ok(summary?.answer && /周四|星期四/.test(summary.answer))
   assert.doesNotMatch(summary.answer, /PRIVATE_MARKER|egriTask|replyMode|topics/)
-  gateway.assertUsed(2)
+  assert.match(summary.answer, /出处/)
+  const follow = await group(
+    '大家能不能帮忙排查一下持续超时？涉及前后端，接下来会分多轮补充日志，请先给两条简短排查建议。',
+    false,
+  )
+  assert.ok(follow?.answer)
+  assert.equal(follow.replyMode, 'thread')
+  assert.equal(await group('好的，知道啦。', false), undefined)
+  const note = await group('团队已决定蓝杉演练改到周五，请记下这项决定。')
+  assert.ok(note?.answer)
+  assert.match(
+    JSON.stringify(
+      store.notebook.recall(id, {
+        chat: 'synthetic',
+        platform: 'feishu',
+        group: true,
+        mention: true,
+        sender: 'fixture',
+        id: key(),
+        text: '',
+      }),
+    ),
+    /周五|星期五/,
+  )
   console.log('PASS real group answers with and without history references')
-  async function web() {
-    const s = hub.create(owner, { bot: id })
-    hub.post(s, '请算一下 37 加 26，只回答数字。')
+  async function web(text = '请算一下 37 加 26，只回答数字。', s = hub.create(owner, { bot: id })) {
+    hub.post(hub.get(owner, s.id), text)
     while (store.sessions.get(s.id)?.job) await wait(30, undefined, { signal: deadline })
     const m = store.history(s.id, 1)[0]
     assert.equal(m.role, 'assistant')
-    assert.ok(!store.sessions.get(s.id)?.tasks?.length)
     return m.body
   }
+  const before = requests
   const body = await web()
   assert.ok(body.trim() === '63')
-  gateway.assertUsed(3)
+  assert.equal(requests - before, 1)
+  await web('请记住，我出差首选山茶821酒店。')
+  assert.match(JSON.stringify(store.memory.list(id, owner.id)), /山茶821/)
+  assert.match(await web('我出差首选哪家酒店？只答酒店名称。'), /山茶821/)
+  await web('我出差首选的酒店改成青杉507酒店，请更新原来的记忆。')
+  const updated = store.memory.list(id, owner.id)
+  assert.match(JSON.stringify(updated), /青杉507/)
+  assert.doesNotMatch(JSON.stringify(updated), /山茶821/)
+  const s = hub.create(owner, { bot: id })
+  await web('请帮我持续跟踪蓝杉演练的准备进度，加入我的待办，只跟踪。', s)
+  assert.equal(store.sessions.get(s.id)?.tasks?.length, 1)
+  assert.match(await web('查看一下我的待办进度。', s), /蓝杉/)
+  assert.match(await web('请忘掉我出差的酒店偏好。'), /移除/)
+  const config = hub.create(owner, { bot: id })
+  const raw = await web('你当前实际选用的模型是什么？', config)
+  assert.ok(!raw.includes(model) && hub.view(owner, config.id).messages.at(-1)!.body.includes(model))
+  assert.equal(calls, 13)
+  gateway.assertUsed(requests)
   console.log('PASS web consultation with memory and task tracking')
   // Break only the optional fields of real answers. Forbid any retry.
   hub.personal = async () => ({
@@ -109,8 +171,14 @@ try {
   assert.ok((await web()) === body)
   assert.equal(store.memory.list(id, owner.id).length, 1)
   assert.equal(store.work.all().length, 0)
-  gateway.assertUsed(3)
-  console.log('PASS two offline replays, no tasks created, three real requests')
+  gateway.assertUsed(requests)
+  console.log(
+    'PASS two offline replays, no execution. DeepSeek 1214',
+    requests,
+    'requests for',
+    calls,
+    'turns',
+  )
 } finally {
   try {
     if (app) await app.close()

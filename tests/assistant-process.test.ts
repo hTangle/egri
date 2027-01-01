@@ -30,8 +30,8 @@ for await(const line of createInterface({input:process.stdin})){
  send({type:'system',subtype:'init',session_id})
  if(question==='cancel')continue
  if(question==='tool')send({type:'assistant',message:{content:[{type:'tool_use',name:'Skill'}]}})
- const answer=JSON.stringify({question,previous,history:input.history?.length})
- send({type:'result',subtype:'success',session_id,result:question==='ordinary'?'Direct Markdown':input.question?JSON.stringify({answer,memory:{action:'keep',used:[]}}):answer})
+ const answer='Reply '+JSON.stringify({question,previous,history:input.history?.length})
+ send({type:'result',subtype:'success',session_id,result:question==='ordinary'?'Direct Markdown':answer})
  previous=question
 }
 `,
@@ -62,7 +62,7 @@ for await(const line of createInterface({input:process.stdin})){
     while (store.sessions.get(sid)!.job) await wait(5, undefined, { signal })
     const row = store.history(sid, 1)[0]
     assert.equal(row.role, 'assistant', row.body)
-    return question === 'ordinary' ? row.body : JSON.parse(row.body)
+    return question === 'ordinary' ? row.body : JSON.parse(row.body.slice(6))
   }
   t.after(async () => {
     await hub.close()

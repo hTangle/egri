@@ -46,7 +46,7 @@ function setup(t: TestContext, run: Execute, request = goal) {
   let calls = 0
   hub.personal = async () => {
     calls++
-    return { answer: JSON.stringify(intent) }
+    return { assistantCalls: { egri_task: intent } }
   }
   const admin = store.accounts.get('admin')!
   const bot = hub.saveBot(admin, {

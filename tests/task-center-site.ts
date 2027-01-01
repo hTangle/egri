@@ -50,13 +50,17 @@ try {
   hub.personal = live
     ? personalAssistant
     : async (job) => ({
-        answer: automatic
-          ? '{"egriTask":"develop","project":"example","agent":"claude","title":"修复税率配置"}'
-          : job.system?.includes('egriTask')
-            ? job.prompt.includes('现在进度')
-              ? '{"egriTask":"status"}'
-              : '{"egriTask":"track","title":"修复税率配置"}'
-            : '税率已校正为 8%，验证通过。',
+        ...(automatic || job.assistantTools?.includes('egri_task')
+          ? {
+              assistantCalls: {
+                egri_task: automatic
+                  ? { egriTask: 'develop', project: 'example', agent: 'claude', title: '修复税率配置' }
+                  : job.prompt.includes('现在进度')
+                    ? { egriTask: 'status' }
+                    : { egriTask: 'track', title: '修复税率配置' },
+              },
+            }
+          : { answer: '税率已校正为 8%，验证通过。' }),
         usage: { input: 50, output: 25, cacheRead: 20 },
       })
   const bot = hub.saveBot(store.accounts.get('admin')!, {

@@ -2,6 +2,7 @@ import type { Bot, Job, Message, MemoryTrace, Result } from '../shared.ts'
 import type { trackingForTurn } from './assistant-tracking.ts'
 import type { Hub } from './hub.ts'
 import { key, type Conversation } from './store.ts'
+import { validated } from './assistant-actions.ts'
 import { memoryReply, wantsMemoryChange } from './agent-memory.ts'
 import { hideLocalPaths } from './assistant-paths.ts'
 import { privateOutput, privateReply } from './bot-privacy.ts'
@@ -97,6 +98,7 @@ export async function memoryJob(
     ...selection,
   }
   return {
+    assistantTools: ['egri_memory'],
     agent: 'claude',
     id: turn.id,
     session: s.id,
@@ -119,7 +121,7 @@ export async function memoryJob(
 
 export const changedMemory = '会话状态已变化，请重新提问。'
 
-function checkpoint(hub: Hub, turn: MemoryTurn, decision?: string | null) {
+function checkpoint(hub: Hub, turn: MemoryTurn, decision?: Record<string, unknown> | null) {
   return hub.store.transaction(() => {
     const session = current(hub, turn)
     if (session) return hub.store.memory.apply(turn.bot, session, turn.input, decision)
@@ -128,20 +130,30 @@ function checkpoint(hub: Hub, turn: MemoryTurn, decision?: string | null) {
 
 export function memoryAnswer(hub: Hub, turn: MemoryTurn, result: Result): Result {
   if (result.error) return { error: result.error, failure: result.failure, usage: result.usage }
-  const parsed = splitReply(result.answer, turn.input)
-  const answer = parsed?.answer
+  // An old envelope can supply display text only, never authorization.
+  const body = splitReply(result.answer, turn.input)
+  const answer = body?.answer
+  const memory = validated(result, 'egri_memory')
   const blocked =
     answer &&
     (answer === privateReply ||
       hasToolMarkup(answer) ||
       containsControl(answer) ||
       privateOutput(answer, turn.bot))
-  const proposal = parsed?.memory && !blocked ? JSON.stringify(parsed.memory) : undefined
+  const proposal = memory && !blocked && (answer || !result.answer) ? JSON.stringify(memory) : undefined
   // Never partially rewrite a memory update or change the targets of a merge.
   const decision =
-    proposal && hideLocalPaths(proposal, hub.personalRoots) === proposal ? proposal : undefined
+    proposal && proposal.length <= 8000 && hideLocalPaths(proposal, hub.personalRoots) === proposal
+      ? memory
+      : undefined
   const explicit = wantsMemoryChange(turn.input)
-  const plain = parsed?.plain && answer && !blocked && !explicit && !unconfirmedReceipt(answer)
+  const plain =
+    !Object.hasOwn(result.assistantCalls ?? {}, 'egri_memory') &&
+    body?.plain &&
+    answer &&
+    !blocked &&
+    !explicit &&
+    !unconfirmedReceipt(answer)
   let trace: MemoryTrace | undefined
   try {
     trace = checkpoint(hub, turn, plain ? null : decision)
@@ -155,12 +167,10 @@ export function memoryAnswer(hub: Hub, turn: MemoryTurn, result: Result): Result
   if (blocked) return { answer: privateReply, usage: result.usage }
   if (
     trace.state === 'unavailable' &&
-    parsed?.memory?.action === 'review' &&
+    memory?.action === 'review' &&
     (explicit ||
       !answer ||
-      (turn.input.records.length >= 2 &&
-        Array.isArray(parsed.memory.changes) &&
-        parsed.memory.changes.length >= 2))
+      (turn.input.records.length >= 2 && Array.isArray(memory.changes) && memory.changes.length >= 2))
   )
     return {
       error: '这次更正未完成，原记忆未改变。请逐条说明要更正的内容。',
@@ -171,8 +181,10 @@ export function memoryAnswer(hub: Hub, turn: MemoryTurn, result: Result): Result
   // A revoked scope, a pending correction or an explicit memory operation
   // must use the authoritative server result, never a model-generated receipt.
   const failed = trace.state === 'unavailable' || trace.skipped || trace.state === 'conflict'
-  if (notice && (!failed || explicit || !answer || parsed?.memory?.action === 'conflict'))
+  if (notice && (!failed || explicit || !answer || memory?.action === 'conflict'))
     return { answer: notice, usage: result.usage }
+  if (trace.saved && explicit && (!answer || !unconfirmedReceipt(answer)))
+    return { answer: [answer, '已保存到你的长期记忆。'].filter(Boolean).join('\n\n'), usage: result.usage }
   if (answer && !(trace.skipped && explicit) && (trace.saved || !unconfirmedReceipt(answer)))
     return { answer, usage: result.usage }
   if (notice) return { answer: notice, usage: result.usage }

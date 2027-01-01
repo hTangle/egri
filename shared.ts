@@ -497,7 +497,19 @@ export type GroupRequest = {
   question: string
   created: number
 }
+// Explicitly granted per turn. These names never grant access to shell, plugins or recipients.
+export const assistantActions = [
+  'egri_memory',
+  'egri_task',
+  'egri_privacy',
+  'egri_reply',
+  'egri_participate',
+  'egri_topics',
+  'egri_sources',
+] as const
+export type AssistantAction = (typeof assistantActions)[number]
 export type Job = {
+  assistantTools?: AssistantAction[]
   workerMinutes?: number
   idleOnly?: true
   delegated?: boolean
@@ -515,6 +527,7 @@ export type Job = {
 export const retryingModel = '正在重试连接模型服务'
 export const limitedModel = '模型服务限流，正在等待重试'
 export type Result = {
+  assistantCalls?: Partial<Record<AssistantAction, Record<string, unknown>>>
   usage?: TurnUsage
   answer?: string
   error?: string

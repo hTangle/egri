@@ -110,7 +110,7 @@ export class PrivateMemory extends MemoryRecords {
   }
   // Called within the transaction that checkpoints the decision on the user
   // message. Never include model JSON, evidence or a removed fact in the trace.
-  apply(bot: Bot, s: Session, input: MemoryInput, result?: string | null): MemoryTrace {
+  apply(bot: Bot, s: Session, input: MemoryInput, result?: Record<string, unknown> | null): MemoryTrace {
     const trace = this.decide(bot, s, input, result)
     if (input.retrieval) trace.retrieval = input.retrieval
     const change = this.db
@@ -121,7 +121,12 @@ export class PrivateMemory extends MemoryRecords {
     if (!change.changes) throw Error('记忆整理任务已失效')
     return trace
   }
-  private decide(bot: Bot, s: Session, input: MemoryInput, result?: string | null): MemoryTrace {
+  private decide(
+    bot: Bot,
+    s: Session,
+    input: MemoryInput,
+    result?: Record<string, unknown> | null,
+  ): MemoryTrace {
     const owner = s.owner
     if (!eligible(bot, s) || this.version(bot.id, owner) !== input.revision)
       return { used: [], state: 'stale' }

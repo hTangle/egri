@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Channel } from '../shared.ts'
 import { personalAssistant } from '../server/assistant.ts'
-import { decodeGroupResult } from '../server/group-topics.ts'
+import { validated } from '../server/assistant-actions.ts'
 import { Hub } from '../server/hub.ts'
 import { Store, key, profile, secret } from '../server/store.ts'
 
@@ -31,7 +31,7 @@ hub.personal = async (job, signal, progress) => {
     AbortSignal.any([signal, deadline, AbortSignal.timeout(40000)]),
     progress,
   )
-  decisions.push(decodeGroupResult(result.answer ?? '')?.replyMode)
+  decisions.push(validated(result, 'egri_reply')?.replyMode ?? 'chat')
   return result
 }
 try {
