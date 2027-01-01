@@ -558,8 +558,9 @@ test('长答复绑定原轮次，重启续聊不串结果，旧授权或篡改�
   f.submit('long-return', request)
   await until(() => f.cards.length === 1)
   await f.decide(0)
-  await until(() => f.texts.some((x) => x.includes('查看完整结果')))
-  assert.ok(!f.texts.join('').includes('原始结尾'))
+  await until(() => f.texts.some((x) => x.includes('原始结尾')))
+  assert.ok(f.posts.map((p) => p.text).join('').endsWith(text))
+  assert.doesNotMatch(f.texts.join(''), /查看完整结果/)
   const { hub, store } = await f.restart()
   const history = hub.native!.dispatches
   const [item] = history.history(f.session)

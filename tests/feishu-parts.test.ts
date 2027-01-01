@@ -119,7 +119,7 @@ test('评审开头为代码或表格时，摘要不抽掉第一行，不破坏�
   const table = tree.children.find((n) => n.type === 'table')!
   assert.ok(table.children.length > 2)
   for (const r of table.children.slice(1)) assert.equal(r.children[1].children[0].type, 'strong')
-  assert.equal(summary.match(/完整结果见工作台/g)?.length, 2)
+  assert.equal(summary.match(/分项摘要已节选/g)?.length, 2)
 })
 
 test('超长单行表格按单元格续行，每段保留表头、分隔线和完整列数', () => {

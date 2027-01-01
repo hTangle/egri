@@ -106,10 +106,13 @@ test('飞书建话题前先隐藏疑似凭据，只有引用定义时也给出�
   await f.request(f.enable(id))
   await f.send(id, 'password=example-only')
   assert.doesNotMatch(JSON.stringify([f.roots, f.replies]), /example-only/)
-  assert.equal(f.replies.length, 2)
-  assert.ok(f.replies.every((r) => r.tag === 'text' && r.text.includes('可能包含凭据')))
+  assert.match(f.roots[0].heading, /password〔敏感内容已隐藏〕/)
+  assert.equal(f.replies.length, 1)
+  assert.equal(f.replies[0].tag, 'md')
+  assert.match(f.replies[0].text, /答复 password〔敏感内容已隐藏〕/)
   await f.send(id, '[a]: https://example.org')
-  assert.match(f.replies[2].text, /没有可显示的正文/)
+  assert.match(f.replies[1].text, /没有可显示的正文/)
+  assert.doesNotMatch(JSON.stringify(f.replies), /工作台|可能包含凭据/)
 })
 
 test('关闭同步后停止发送长消息剩余各段，不补发到主私聊', async (t) => {

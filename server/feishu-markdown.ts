@@ -205,7 +205,7 @@ function* split(nodes: RootContent[], card: boolean, wrap: Wrap = (nodes) => nod
 function formattedParts(tree: Root, card: boolean) {
   sanitize(tree)
   const parts = [...split(tree.children, card)]
-  return parts.length ? parts : ['此消息没有可显示的正文，请在工作台查看。']
+  return parts.length ? parts : ['此消息没有可显示的正文。']
 }
 
 export function feishuMarkdown(text: string) {

@@ -88,7 +88,7 @@ export function analysisSummary(items: Report[]) {
         : ''
     const body = conclusion ? answer.replace(/^[^\n]*\n*/, '') : answer
     details.push(
-      title + question + (body ? '\n\n' + markdownExcerpt(body, 420, '…（完整结果见工作台）') : ''),
+      title + question + (body ? '\n\n' + markdownExcerpt(body, 420, '…（分项摘要已节选）') : ''),
     )
   }
   return [

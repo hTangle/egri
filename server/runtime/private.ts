@@ -530,7 +530,7 @@ export class PrivateEgri {
       this.topics.save(l.topic)
     }
     if (m.source === l.id) return
-    if (m.role === 'error') return this.deliver(l, '任务已中断或失败，请回工作台查看。')
+    if (m.role === 'error') return this.deliver(l, '任务已中断或失败。发送 !status 可查看当前状态。')
     const sync =
       m.role === 'user' &&
       m.imageTopic &&

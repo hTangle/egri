@@ -265,7 +265,7 @@ test('多个 Agent 的报告经真实汇总和私聊富文本发送后，代码�
   await f.decide(0)
   await until(() => !!f.posts.length)
   const text = f.posts[0].text
-  assert.match(text, /```ts\n    refund\(\)\n\n    refund\(\)[\s\S]*\n```\n\n…（完整结果见工作台）/)
+  assert.match(text, /```ts\n    refund\(\)\n\n    refund\(\)[\s\S]*\n```\n\n…（分项摘要已节选）/)
   assert.match(text, /\| 类型 \| 处理 \|\n\| [-]+ \| [-]+ \|\n\| 退款 \| \*\*复核\*\* \|/)
-  assert.equal(text.match(/完整结果见工作台/g)?.length, 2)
+  assert.equal(text.match(/分项摘要已节选/g)?.length, 2)
 })

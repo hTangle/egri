@@ -29,6 +29,8 @@ For a local web coding request, Egri can resume the same native conversation onc
 
 Private coding topics mask recognized credentials and repeated values before generating the topic preview, splitting Markdown or saving a retry. History and queue previews apply the same filtering before truncation. If Egri cannot isolate a value, it withholds the unsafe content. The original development transcript stays intact. Masked commands cannot be approved. Turning on sync does not resend past messages.
 
+For a single task dispatched from private chat, Egri returns the safe final answer in the same chat. Long answers and verification results continue across Markdown messages. Parallel analysis still returns a summary of each assignment.
+
 ## Following a task
 
 With coding dispatch enabled for the personal assistant, the workspace owner can ask for a fix or feature in a private web consultation. For example, “Fix the rounding error in the shop project. Check that a ten percent discount on 20 gives 18.” Name one registered, accessible project with a unique directory name in the current message. The assistant decides whether the request clearly asks for implementation. Only the owner's original request is passed as the goal. The agent starts with default tool permissions. A busy project, missing access, or ambiguous target prevents automatic launch.

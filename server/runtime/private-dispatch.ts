@@ -15,7 +15,6 @@ import { ownerReviewRoute } from '../code/private-review.ts'
 import type { ApprovalNotice, ApprovalResult } from '../feishu-approvals.ts'
 import { bounded } from '../feishu-outbox.ts'
 import { hideLocalPaths, projectName } from '../assistant-paths.ts'
-import { markdownExcerpt } from '../feishu-markdown.ts'
 import { shareableQuestions } from '../feishu-questions.ts'
 import { replyOrigin } from '../feishu-replies.ts'
 import { ensure, type Hub } from '../hub.ts'
@@ -800,9 +799,9 @@ export class PrivateDispatches {
         ? '有工具请求被拒绝，请检查已执行的步骤。'
         : result === 'interrupted'
           ? '任务中断，请检查已有修改，未自动重跑。'
-          : '任务失败，请在工作台查看执行记录。'
+          : '任务执行失败，未收到可确认的结果。'
     if (result === 'failed' && row.task === 'review' && row.agent !== 'codex')
-      summary = '只读评审未完成。请在工作台核对差异范围、隔离环境和模型配置。未改用开发权限。'
+      summary = '只读评审未完成，未改用开发权限。'
     if (result === 'done') {
       const last = this.hub.store.db
         .prepare('SELECT seq,json FROM runtime_messages WHERE session=? ORDER BY seq DESC LIMIT 1')
@@ -819,30 +818,18 @@ export class PrivateDispatches {
         .get(session)
       const status = step ? '执行结束' : 'Agent 回复 · 未收到工具执行记录'
       // The original answer still decides eligibility for future analysis.
-      // Apply masking only to the outgoing copy, before Markdown clipping.
+      // The outbox splits the entire sanitized reply into resumable Markdown posts.
       const display = answer && !hasToolMarkup(answer) ? redactChat(answer) : undefined
       summary =
         display && shareableText('答复', display)
-          ? status +
-            '\n\n' +
-            markdownExcerpt(
-              hideLocalPaths(display, this.hub.personalRoots),
-              2400,
-              display === answer
-                ? '… 工作台 → 飞书消息记录 → 本次咨询 → 任务，查看完整结果。'
-                : '…（任务结果过长，已节选）',
-            )
+          ? status + '\n\n' + hideLocalPaths(display, this.hub.personalRoots)
           : status + '。没有可安全发送的正文。'
     }
     if (decision) {
       summary =
         (decision.passed ? '已验证通过' : '需要处理') +
         '\n\n' +
-        markdownExcerpt(
-          hideLocalPaths(redactChat(decision.text), this.hub.personalRoots),
-          2400,
-          '…（验证结果过长，已节选）',
-        )
+        hideLocalPaths(redactChat(decision.text), this.hub.personalRoots)
     }
     this.finish(row, result, summary)
   }
