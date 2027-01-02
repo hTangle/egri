@@ -78,7 +78,7 @@ export type Conversation = Session & {
   groupOrigin?: true
   privateTurn?: PrivateTurn
   replyTo?: Channel
-  replyOrigin?: { scope?: string; sender?: string; policy: string }
+  replyOrigin?: { scope?: string; sender?: string; policy: string; groupOrigin?: string }
   holdReply?: boolean
   resume?: string
   job?: string

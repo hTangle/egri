@@ -6,6 +6,7 @@ import { setImmediate as tick } from 'node:timers/promises'
 import type { ReplyView } from '../server/reply-progress.ts'
 import type { Bot, Job, Source, SharedRepository } from '../shared.ts'
 import { AssistantRetrieval } from '../server/assistant-retrieval.ts'
+import { CodeSharing } from '../server/code/sharing.ts'
 import { Hub } from '../server/hub.ts'
 import { Store, secret, profile, key } from '../server/store.ts'
 import { Runtime } from '../server/runtime/manager.ts'
@@ -114,6 +115,7 @@ function setup(t: TestContext, playground?: string) {
     event,
     ask,
     roots,
+    runtime,
     info: (payload: object, user = 'admin') =>
       app.inject({
         method: 'POST',
@@ -148,7 +150,12 @@ async function followUps(t: TestContext) {
     question: string
     commit?: string
     sources?: unknown[]
+    repositories?: { name: string }[]
+    history?: { speaker: string; text: string }[]
+    memory?: { title: string; summary: string; linked?: boolean }[]
   }[] = []
+  const plan: string[] = []
+  hub.readGroup = async () => []
   hub.send = async (_, text, _id, reply) => {
     sent.push(text)
     reply?.onSent?.('card-' + sent.length)
@@ -156,6 +163,19 @@ async function followUps(t: TestContext) {
   hub.personal = async (job) => {
     const input = JSON.parse(job.prompt)
     prompts.push(input)
+    const repository = job.group && plan.shift()
+    if (repository) {
+      const response = await job.nativeSkills!.repository!.action.call({
+        targets: [{ repository, version: '1.2.3' }],
+        query: 'lookupInvoice',
+        topic: repository + ' 查询',
+      })
+      const [found] = JSON.parse(response)
+      return {
+        answer: '已核对实现。',
+        assistantCalls: { egri_sources: { action: 'code', references: [found.passages[0].id] } },
+      }
+    }
     if (!input.passages) return { answer: '哪个业务模块出现了这个现象？' }
     return {
       answer: '已核对实现。',
@@ -164,18 +184,19 @@ async function followUps(t: TestContext) {
   }
   const send = async (text: string, fields: Partial<Source> = group) => {
     await hub.inbound(event(text, fields))
+    while (hub.groups.busy) await tick()
     return sent.at(-1)
   }
-  return { ...f, sent, prompts, send }
+  return { ...f, sent, prompts, send, plan }
 }
 
-test('多仓库连续追问沿用原版本重新读取，显式切换版本或仓库优先，不能猜测未授权仓库', async (t) => {
+test('私聊追问仍限定为原提问人和会话，显式版本和仓库优先', async (t) => {
   const { send, prompts, p } = await followUps(t)
   const q = 'billing 1.2.3 的 lookupInvoice 函数怎么实现的？'
-  await send(q)
-  await send('那它为什么返回这个值？')
-  await send('那 1.2.4 呢？')
-  await send('shipping 的 lookupInvoice 函数呢？')
+  await send(q, {})
+  await send('那它为什么返回这个值？', {})
+  await send('那 1.2.4 呢？', {})
+  await send('shipping 的 lookupInvoice 函数呢？', {})
   assert.equal(prompts.length, 4)
   assert.equal(prompts[1].previousQuestion, q)
   assert.equal(prompts[1].repository, 'billing')
@@ -184,49 +205,93 @@ test('多仓库连续追问沿用原版本重新读取，显式切换版本或�
   assert.notEqual(prompts[2].commit, p.sha)
   assert.equal(prompts[3].repository, 'shipping')
   assert.equal(prompts[3].previousQuestion, undefined)
-  assert.match((await send('那 absent 仓库的 lookupInvoice 函数呢？'))!, /未读取源码/)
+  assert.match((await send('那 absent 仓库的 lookupInvoice 函数呢？', {}))!, /未读取源码/)
   assert.equal(prompts.length, 4)
 })
 
-test('仅在同一提问人、会话和话题复用，引用回复卡能够找回原问题，撤权后不再选旧仓库', async (t) => {
-  const { send, prompts, repo, save, bot, hub, owner } = await followUps(t)
-  const q = 'billing 仓库的 lookupInvoice 函数怎么实现的？'
-  const next = '那这个函数呢？'
-  await send(q)
-  await send(next, { ...group, parent: 'card-1' })
-  assert.equal(prompts.at(-1)?.previousQuestion, q)
-  for (const change of [
-    { chat: 'other' },
-    { sender: 'other' },
-    { root: 'unrelated', threadId: 'another' },
-    { parent: 'unknown' },
-    {},
-  ]) {
-    const prior = prompts.length
-    await send(next, Object.keys(change).length ? { ...group, ...change } : {})
-    assert.equal(prompts.length, prior + 1)
-    assert.equal(prompts.at(-1)?.previousQuestion, undefined)
+test('群内不同成员可接续已核实的多个议题，选仓由本轮工具决定，不自动读上一个仓库', async (t) => {
+  const { send, prompts, plan, store, bot, p, hub, runtime } = await followUps(t)
+  hub.outbox = new FeishuOutbox(
+    store,
+    () => 'group-test',
+    () => true,
+  )
+  plan.push('billing', 'shipping')
+  assert.match(
+    (await send('看看发票接口', { ...group, id: 'first', sender: 'alice' }))!,
+    /参考文件.*billing/,
+  )
+  await send('看看配送费')
+  store.db.exec('UPDATE group_memory SET updated=updated-7200000')
+  await hub.sharing!.close()
+  hub.sharing = new CodeSharing(hub, runtime)
+  await send('之前那个逻辑再说说', { ...group, sender: 'someone' })
+  assert.equal(prompts.length, 3)
+  const latest = prompts.at(-1)!
+  assert.equal(latest.memory?.length, 2)
+  assert.match(JSON.stringify(latest.memory), /billing.*1\.2\.3.*src\/invoice.ts/)
+  assert.match(JSON.stringify(latest.memory), /shipping/)
+  assert.doesNotMatch(
+    JSON.stringify(latest),
+    new RegExp(p.marker + '|WORKTREE|previousQuestion|passages|stamp'),
+  )
+  assert.equal(store.notebook.list(bot.id).length, 2)
+  assert.doesNotMatch(JSON.stringify(store.notebook.list(bot.id)), /stamp|replies|first|仓库原文/)
+  plan.push('billing')
+  await send('第一个再核实一下', { ...group, sender: 'two' })
+  for (const change of [{ parent: 'card-1' }, { root: 'first', threadId: 'discussion' }]) {
+    await send('还有吗？', { ...group, ...change, sender: 'someone' })
+    const recalled = prompts.at(-1)!.memory!
+    assert.equal(recalled.length, 1)
+    assert.equal(recalled[0].linked, true)
+    assert.match(recalled[0].summary, /billing/)
   }
-  await send(q, {})
-  await send(next, {})
-  assert.equal(prompts.at(-1)?.previousQuestion, q)
-  assert.equal((await save([{ ...repo, visible: false }], 'admin', undefined, true)).statusCode, 200)
-  await send(next)
+  for (const change of [{ chat: 'other' }, { threadId: 'other' }, { parent: 'unknown' }]) {
+    await send('再确认一下', { ...group, ...change })
+    assert.deepEqual(prompts.at(-1)!.memory, [])
+  }
+  await send('lookupInvoice 返回什么？', {})
   assert.equal(prompts.at(-1)?.previousQuestion, undefined)
+  assert.equal(prompts.at(-1)?.memory, undefined)
+})
+
+test('话题互不串用，同群可删除检索记忆，撤权后不可从旧线索访问，更改开关生效', async (t) => {
+  const { send, prompts, plan, repo, save, bot, hub, store, owner } = await followUps(t)
+  const thread = { ...group, threadId: 'invoice' }
+  plan.push('billing')
+  await send('查下这个', thread)
+  await send('谁知道原因？', { ...thread, sender: 'two' })
+  assert.match(JSON.stringify(prompts.at(-1)?.memory), /billing/)
+  await send('谁知道原因？')
+  assert.deepEqual(prompts.at(-1)!.memory, [])
+  const note = store.notebook.list(bot.id)[0]
+  store.notebook.delete(bot.id, note.id)
+  await send('谁知道原因？', thread)
+  assert.deepEqual(prompts.at(-1)!.memory, [])
+  plan.push('billing')
+  await send('发票接口怎么了？')
+  assert.equal((await save([{ ...repo, visible: false }], 'admin', undefined, true)).statusCode, 200)
+  await send('它是怎么回事？')
+  assert.deepEqual(prompts.at(-1)!.memory, [])
+  assert.equal(
+    prompts.at(-1)!.repositories?.some((r) => r.name === 'billing'),
+    false,
+  )
   hub.saveBot(owner, { ...bot, defaultGroupRule: { ...bot.defaultGroupRule!, groupContext: false } })
   let reads = 0
   hub.readGroup = async () => {
     reads++
     return []
   }
-  await send('shipping 的 lookupInvoice 函数在哪里？')
-  await send(next)
+  plan.push('shipping')
+  await send('看一下费用部分')
+  await send('继续')
   assert.equal(reads, 0)
-  assert.equal(prompts.at(-1)?.previousQuestion, undefined)
+  assert.deepEqual(prompts.at(-1)!.memory, [])
 })
 
-test('重启后只从近期同范围的本人群消息找回线索，引用失效或完全找不到候选时由助手澄清', async (t) => {
-  const { send, prompts, p, hub } = await followUps(t)
+test('群问答读取不同成员早于半小时的同范围发言，尊重话题边界，不预选仓库', async (t) => {
+  const { send, prompts, hub } = await followUps(t)
   const now = Date.now()
   const q = 'billing 1.2.3 的 lookupInvoice 函数怎么实现的？'
   const item = (id: string, sender: string, text: string, age = 2000) => ({
@@ -256,14 +321,75 @@ test('重启后只从近期同范围的本人群消息找回线索，引用失�
     new AbortController().signal,
   )
   await send('这个函数的返回值怎么来的？')
-  assert.equal(prompts[0].repository, 'billing')
-  assert.equal(prompts[0].previousQuestion, q)
-  assert.equal(prompts[0].commit, p.sha)
+  const history = JSON.stringify(prompts[0].history)
+  assert.ok(history.includes(q))
+  assert.match(history, /support/)
+  assert.match(history, /catalog/)
+  assert.doesNotMatch(history, /shipping/)
+  assert.equal(prompts[0].repository, undefined)
   hub.readGroup = async () => []
   const response = await send('这个函数的返回值怎么来的？', { ...group, chat: 'elsewhere' })
   assert.equal(response, '哪个业务模块出现了这个现象？')
   assert.equal(prompts.at(-1)?.previousQuestion, undefined)
-  assert.deepEqual(prompts.at(-1)?.sources, [])
+  assert.deepEqual(prompts.at(-1)?.memory, [])
+})
+
+test('群检索只允许当前目录和版本，跨多次读取编号唯一，模型只能引用本轮结果', async (t) => {
+  const { hub, save, event, repo, p, roots } = setup(t)
+  const second = codeProject()
+  roots.push(second.directory)
+  t.after(() => second.dispose())
+  const allowed = { ...repo, pinnedFrom: 'origin/v1.2.3' }
+  p.git('update-ref', 'refs/remotes/origin/v1.2.3', p.sha)
+  const both = [allowed, { ...repo, name: 'payments', directory: second.directory, commit: second.sha }]
+  assert.equal((await save(both)).statusCode, 200)
+  const turn = (patch: Partial<Source>) =>
+    hub.sharing!.groupTools(event('进度如何', patch), () => true, new AbortController().signal)
+  for (const patch of [{}, { ...group, mention: false }, { ...group, chat: 'muted' }])
+    assert.equal(await turn(patch), undefined)
+  const search = (await turn(group))!
+  const read = (repository: string, version?: string) =>
+    search.action.call({ targets: [{ repository, version }], query: 'lookupInvoice' })
+  assert.match(await read('outside'), /未查询/)
+  assert.match(await read('billing', '9.0.1'), /无法核对/)
+  const first = JSON.parse(await read('billing', '1.2.3'))[0]
+  const next = JSON.parse(await read('payments'))[0]
+  assert.ok(JSON.stringify(first).includes(p.marker))
+  assert.ok(!JSON.stringify(first).includes('WORKTREE'))
+  assert.ok(JSON.stringify(next).includes(second.marker))
+  const ids = [first.passages[0].id, next.passages[0].id]
+  assert.notEqual(ids[0], ids[1])
+  assert.equal(search.references({ egri_sources: { action: 'code', references: ids } })?.length, 2)
+  assert.equal(search.references({ egri_sources: { action: 'code', references: [1000] } }), undefined)
+  assert.equal((await save([{ ...allowed, visible: false }])).statusCode, 200)
+  assert.equal(search.valid(), false)
+  await assert.rejects(read('billing'))
+  assert.equal(await turn(group), undefined)
+})
+
+test('授权变化或成员被排除时，检索中的旧资料不写入群记忆或外发队列', async (t) => {
+  const { hub, save, repo, event, member, store, bot } = setup(t)
+  assert.equal((await save([repo])).statusCode, 200)
+  const sent: string[] = []
+  hub.send = async (_, text) => {
+    sent.push(text)
+  }
+  let completed = false
+  hub.personal = async (job) => {
+    const tool = job.nativeSkills!.repository!
+    await tool.action.call({ targets: [{ repository: 'billing' }], query: 'lookupInvoice' })
+    const changed = await save([{ ...repo, members: [member] }])
+    completed = changed.statusCode === 200 && !tool.valid()
+    return {
+      answer: 'stale material',
+      assistantCalls: { egri_sources: { action: 'code', references: [1] } },
+    }
+  }
+  await hub.inbound(event('这个能说明什么？', { ...group, sender: 'alice' }))
+  while (hub.groups.busy) await tick()
+  assert.ok(completed)
+  assert.deepEqual(sent, [])
+  assert.deepEqual(store.notebook.list(bot.id), [])
 })
 
 test('群代码分析在原请求中选择话题，私聊仍用原协议，保留代码依据', async (t) => {
@@ -849,7 +975,15 @@ test('群聊和私聊的代码问答均先显示进度，核实引用后才流�
     },
   })
   hub.personal = async (job) => {
-    const source = JSON.parse(job.prompt).passages.find((item: { path: string }) => item.path === p.path)
+    const input = job.group
+      ? JSON.parse(
+          await job.nativeSkills!.repository!.action.call({
+            targets: [{ repository: 'billing' }],
+            query: 'lookupInvoice',
+          }),
+        )[0]
+      : JSON.parse(job.prompt)
+    const source = input.passages.find((item: { path: string }) => item.path === p.path)
     const assistantCalls = { egri_sources: { action: 'code', references: [source.id] } }
     job.onText?.('尚未核实的文字。')
     t.mock.timers.tick(600)
@@ -862,6 +996,7 @@ test('群聊和私聊的代码问答均先显示进度，核实引用后才流�
   for (const patch of [group, {}]) {
     views.length = 0
     await hub.inbound(event('billing 仓库的 lookupInvoice 函数返回什么？', patch))
+    while (hub.groups.busy) await tick()
     assert.deepEqual(
       views.map((v) => v.phase),
       ['running', 'running', 'done'],

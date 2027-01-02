@@ -98,6 +98,7 @@ export async function discoverGroupSkills(home: string, requested?: Set<string>)
 }
 
 export type GroupSkillTurn = {
+  repository?: ReturnType<typeof import('./code/group-search.ts').groupSearch>
   environment?: NonNullable<
     Awaited<ReturnType<typeof import('./group-environment.ts').bindGroupEnvironment>>
   >

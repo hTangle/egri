@@ -11,7 +11,13 @@ import { bounded, type PendingReply, type FeishuOutbox } from './feishu-outbox.t
 
 // Snapshot the original route before calling the model. The in-memory group
 // guard also checks the live event, but it cannot be restored across restart.
-export function replyOrigin(hub: Hub, s: Conversation, to: Channel, sender?: string) {
+export function replyOrigin(
+  hub: Hub,
+  s: Conversation,
+  to: Channel,
+  sender?: string,
+  senderHash = sender ? hash(sender) : undefined,
+) {
   const bot = s.bot && hub.store.bots.get(s.bot)
   const pin =
     bot &&
@@ -19,6 +25,7 @@ export function replyOrigin(hub: Hub, s: Conversation, to: Channel, sender?: str
     to.group &&
     hub.groupSkillHome &&
     groupSkillPin(hub.store, bot.id, to.chat)
+  const repositories = bot && to.group && hub.sharing?.groupPin(bot.id, senderHash)
   const policy = hash(
     JSON.stringify([
       hub.platformBots.feishu,
@@ -27,9 +34,10 @@ export function replyOrigin(hub: Hub, s: Conversation, to: Channel, sender?: str
       bot && to.group && groupRule(bot, to.chat),
       ...(s.teamEpoch ? [s.teamEpoch] : []),
       ...(pin ? [pin] : []),
+      ...(repositories ? [repositories] : []),
     ]),
   )
-  return { scope: hub.outbox?.scope(), sender: sender ? hash(sender) : undefined, policy }
+  return { scope: hub.outbox?.scope(), sender: senderHash, policy }
 }
 
 export function enqueueReply(
@@ -58,6 +66,7 @@ export function enqueueReply(
       bot,
       policy: origin.policy,
       sender: origin.sender,
+      groupOrigin: origin.groupOrigin,
     },
     id,
   )
@@ -74,7 +83,7 @@ export function currentReply(hub: Hub, job: PendingReply) {
     current.bot !== job.bot
   )
     return false
-  const origin = replyOrigin(hub, current, job.to)
+  const origin = replyOrigin(hub, current, job.to, undefined, job.sender)
   if (job.dispatchBinding && !hub.native?.dispatches.matches(current.id, job.dispatchBinding)) return false
   if ((job.mrReview || job.ownerConfig) && !ownerReviewRoute(hub, current, job.to, job.sender)) return false
   if (job.ownerConfig && !privateConfigCard(hub, current, job.ownerConfig)) return false
@@ -141,6 +150,8 @@ export function sendReply(
             ).catch(() => false)
             if (matched) {
               cursor.confirm(i)
+              if (job.groupOrigin)
+                hub.store.notebook.link(job.bot, job.to.chat, job.groupOrigin, job.card.id)
               continue
             }
             guard()
@@ -163,6 +174,7 @@ export function sendReply(
               4000,
             )
             cursor.confirm(i)
+            if (job.groupOrigin) hub.store.notebook.link(job.bot, job.to.chat, job.groupOrigin, job.card.id)
             continue
           } catch (error) {
             // Only an explicit refusal of the very first edit permits a message
@@ -193,6 +205,7 @@ export function sendReply(
           )
         }
         cursor.confirm(i)
+        if (sent && job.groupOrigin) hub.store.notebook.link(job.bot, job.to.chat, job.groupOrigin, sent)
         if (sent && job.privateScope) hub.rememberCard?.(job.privateScope, sent)
       }
     },

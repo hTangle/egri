@@ -20,7 +20,7 @@ type SummaryWindow = {
   limit: number
   onPartial?: () => void
 }
-type Excerpt = Pick<EffectiveLimits, 'groupChars' | 'groupLineChars'> & { askerSince?: number }
+type Excerpt = Pick<EffectiveLimits, 'groupChars' | 'groupLineChars'>
 export type ReadGroup = (
   event: Source,
   signal: AbortSignal,
@@ -118,7 +118,7 @@ export function feishuHistory(
     const window = event.mention && !proactive ? summary : undefined
     const days = Math.min(window?.days ?? 1, groupHistoryLimits.days)
     const limit = Math.min(window?.limit ?? 30, groupHistoryLimits.messages)
-    const since = Math.max(until - days * 86400000, excerpt.askerSince ?? 0)
+    const since = until - days * 86400000
     if (since > until) return []
     const thread = event.threadId
     const signal = AbortSignal.any([connection, job])
@@ -171,7 +171,6 @@ export function feishuHistory(
             !item.msg_type ||
             item.sender?.sender_type !== 'user' ||
             !item.sender.id ||
-            (excerpt.askerSince !== undefined && item.sender.id !== event.sender) ||
             !Number.isFinite(time) ||
             time < since ||
             time > until
@@ -185,11 +184,7 @@ export function feishuHistory(
           } else if (event.parent) {
             // Without a verified root, a quote does not authorize unrelated chat context.
             if (item.message_id !== event.parent) continue
-          } else if (
-            (item.root_id && item.root_id !== item.message_id) ||
-            (excerpt.askerSince !== undefined && item.thread_id)
-          )
-            continue
+          } else if ((item.root_id || item.thread_id) && item.root_id !== item.message_id) continue
           const parsed = feishuContent(item.msg_type, item.body?.content || '')
           if (!parsed) continue
           let text = parsed.text.trim()

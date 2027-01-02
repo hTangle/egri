@@ -106,6 +106,7 @@ export const reservedSkills = [
   ...projectToolNames,
   'environment_status',
   'group_environment',
+  'egri_repository',
   'egri_schedule',
   'egri_dispatch',
 ]

@@ -303,13 +303,21 @@ export async function execute(
   security?: Security,
   network?: import('../shared.ts').NetworkGrant,
 ): Promise<Result> {
+  // A group search can return private source material. Never pass its results
+  // or the authorized catalog to a subsequent external network tool.
+  const repository = access && 'kind' in access ? access.turn.repository : undefined
   const online =
     network &&
     security &&
     ((bot === 'personal' && (security.scope === 'owner' || security.scope === 'scheduled')) ||
       ((bot === 'group' || bot === 'personal') && security.scope === 'group')) &&
     (network.search || network.fetch || network.servers.length)
-      ? networkBridge(network, security, signal, access && 'toolChars' in access ? access.toolChars : 24000)
+      ? networkBridge(
+          network,
+          repository ? { ...security, valid: () => !repository.attempted && security.valid() } : security,
+          signal,
+          access && 'toolChars' in access ? access.toolChars : 24000,
+        )
       : undefined
   if (online) {
     // A different conversation must never inherit an initialized external service.
@@ -338,9 +346,11 @@ export async function execute(
     : group
       ? {
           skills: { directory: group.directory, names: new Set<string>() },
-          tools: group.turn.environment
-            ? [...turn.tools, group.turn.environment.action(signal)]
-            : turn.tools,
+          tools: [
+            ...turn.tools,
+            ...(group.turn.repository ? [group.turn.repository.action] : []),
+            ...(group.turn.environment ? [group.turn.environment.action(signal)] : []),
+          ],
           check() {
             signal.throwIfAborted()
             if (!group.turn.valid()) throw Error('群技能授权已变化')
@@ -747,7 +757,10 @@ async function prepareBlank(
     const fresh = group && (await stageGroupSkills(dir, group.turn))
     if (fresh && job.assistantTools?.length)
       await installActions({
-        tools: turnActions(job.assistantTools).tools,
+        tools: [
+          ...turnActions(job.assistantTools).tools,
+          ...(fresh.turn.repository ? [fresh.turn.repository.action] : []),
+        ],
         skills: { directory: fresh.directory, names: new Set() },
         check: signal.throwIfAborted.bind(signal),
       })

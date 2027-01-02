@@ -2,14 +2,10 @@ import { assistantLimits, type Bot, type Source } from '../../shared.ts'
 import { safeContent } from '../assistant-content.ts'
 import { hideLocalPaths } from '../assistant-paths.ts'
 import { privateOutput } from '../bot-privacy.ts'
-import { groupRule } from '../group-assistant.ts'
 import { shareableText } from '../runtime/steps.ts'
 import { hash } from '../store.ts'
 import { repositoryIdentity } from './projects.ts'
 import type { Choice } from './repository-defaults.ts'
-import { continuation, isQuestion, listQuestion, named, specifiesRepository } from './questions.ts'
-import { releaseRequest, requestedBranches, requestedVersions } from './snapshot-versions.ts'
-import type { ReadGroup } from '../feishu-history.ts'
 
 const windowMs = 30 * 60_000
 type Turn = {
@@ -35,7 +31,7 @@ function key(e: Source, id?: string) {
 
 export function contextLimit(bot: Bot, e: Source) {
   const limits = assistantLimits(bot)
-  if (e.group) return groupRule(bot, e.chat)?.groupContext ? Math.min(800, limits.groupLineChars) : 0
+  if (e.group) return 0
   return limits.historyMessages > 1 ? Math.min(800, limits.historyChars) : 0
 }
 
@@ -98,44 +94,4 @@ export function reselect(turn: Turn, choices: Choice[]) {
     picked.push(repo)
   }
   return picked
-}
-
-// A restart clears the cache. If group history is enabled, recover only
-// the asker's latest related questions within the same topic/quote boundary.
-export async function priorGroupQuestion(
-  read: ReadGroup,
-  e: Source,
-  bot: Bot,
-  choices: Choice[],
-  signal: AbortSignal,
-) {
-  const limit = contextLimit(bot, e)
-  if (!e.group || !e.mention || !limit) return
-  const lines = await read(e, signal, false, undefined, {
-    ...assistantLimits(bot),
-    askerSince: Date.now() - windowMs,
-  })
-  // Skip retries of an unnamed question, but never cross an unrelated turn
-  // or reinterpret an explicit unknown project as a different repository.
-  let versions: string[] = []
-  let branches: string[] = []
-  for (const line of lines.slice(-5).reverse()) {
-    if (line.speaker !== '提问者' || (e.parent && !e.threadId && !line.quoted)) continue
-    if (line.attachment) return
-    const question = await safeQuestion(line.text.replace(/^(?:@成员\s*)+/u, ''), bot, limit)
-    if (!question || listQuestion.test(question)) return
-    const repositories = choices.filter((r) => named(question, r))
-    const release = releaseRequest(question)
-    if (
-      repositories.length > 4 ||
-      (release && !repositories.some((r) => r.name.toLowerCase() === release.name))
-    )
-      return
-    if (!versions.length && !branches.length) {
-      versions = requestedVersions(question)
-      branches = requestedBranches(question)
-    }
-    if (repositories.length) return { repositories, question, versions, branches, paths: [] as string[] }
-    if (specifiesRepository(question) || (!continuation(question) && !isQuestion(question, []))) return
-  }
 }

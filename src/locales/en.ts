@@ -1604,8 +1604,8 @@ export const english: Readonly<Record<string, string>> = {
   '需飞书群消息读取权限。@ 时可读取引用的图片，或按提问者要求读取其 5 分钟内发的最近一条图片消息。':
     'Requires group read permission. Mentions can include quoted images or, on request, the sender’s latest image within five minutes.',
   群聊记忆: 'Group memory',
-  '在本机保存话题摘要、决定和待办，最多 30 天，每群 24 条。关闭记忆并保存会清除对应摘要。':
-    'Store up to 24 topic summaries, decisions and tasks per group locally for 30 days. Saving with memory off deletes the corresponding summaries.',
+  '在本机保存话题摘要、决定和待办。开启群上下文后也会记下已核实的仓库、版本和相对路径。每群最多 24 条，保留 30 天。关闭记忆并保存会清除对应记录。':
+    'Keep topic summaries, decisions and tasks locally. With group context enabled, notes can also include verified repositories, versions and relative paths. Each group keeps up to 24 notes for 30 days. Saving with memory off deletes them.',
   主动参与频率设置: 'Proactive frequency',
   默认群规则: 'Default group rules',
   '适用于当前和以后加入的所有群，单独设置的群除外。':

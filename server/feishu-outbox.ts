@@ -17,6 +17,7 @@ type Reply = {
   bot: string
   policy: string
   sender?: string
+  groupOrigin?: string
   editing?: boolean
   card?: {
     id: string

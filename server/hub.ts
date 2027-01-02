@@ -978,6 +978,7 @@ export class Hub {
       message: string
       activity?: ReturnType<typeof activityDelivery>
       job?: PendingReply
+      groupOrigin?: string
       progress?: ReplyProgress
       failure?: FailurePhase
       valid?: () => boolean
@@ -1040,9 +1041,19 @@ export class Hub {
             if (result === 'failed') throw Error('未能送达飞书')
             return report(result)
           }
+          const onSent =
+            reply?.groupOrigin && s.bot
+              ? (id: string) => this.store.notebook.link(s.bot!, l.chat, reply.groupOrigin!, id)
+              : undefined
+          if (reply?.progress?.target) onSent?.(reply.progress.target.id)
           for (const part of remaining) {
             if (!allowed()) return report('skipped')
-            await this.send(l, part, undefined, formatted ? { markdown: true } : undefined)
+            await this.send(
+              l,
+              part,
+              undefined,
+              formatted ? { markdown: true, ...(onSent ? { onSent } : {}) } : undefined,
+            )
           }
           report(reply?.failure ? 'notified' : 'sent')
         })
@@ -1207,6 +1218,8 @@ export class Hub {
       ensure(destination, '原平台会话已解绑', 409)
       s.replyTo = { ...destination }
       s.replyOrigin = replyOrigin(this, s, destination, event?.sender ?? scheduled?.sender)
+      if (event?.group && s.groupRoom && groupRule(bot, event.chat)?.memory)
+        s.replyOrigin.groupOrigin = hash(event.id)
     } else {
       delete s.replyTo
       delete s.replyOrigin
@@ -2141,6 +2154,7 @@ export class Hub {
     const progress = this.feedback.get(job)
     if (to !== original) progress?.moveToThread()
     const valid = this.groupChecks.get(job)
+    const groupOrigin = s.replyOrigin?.groupOrigin
     this.groupChecks.delete(job)
     const draft =
       !!s.bot && (!!to || s.links.length > 0) && (s.holdReply || !automatic(this.store.bots.get(s.bot)))
@@ -2236,7 +2250,7 @@ export class Hub {
       s,
       body,
       undefined,
-      to ? { to, message: message.id, progress, valid, job: delivery } : undefined,
+      to ? { to, message: message.id, progress, valid, job: delivery, groupOrigin } : undefined,
       !r.error,
     )
   }
@@ -2579,7 +2593,9 @@ export class Hub {
     const code = (sharing: CodeSharing) =>
       deliverCode ? sharing.deliver(e, live) : sharing.answer(e, live)
     if (this.sharing && codeCommand.test(e.text.trim())) return code(this.sharing)
-    if (this.sharing && e.group && e.mention) {
+    // Live mentions always enter the conversation with their thread, history
+    // and approved tools. Standalone code previews have no delivery context.
+    if (!deliverCode && this.sharing && e.group && e.mention) {
       const route = await this.sharing.route(e, live)
       if (route === 'stale' || !live() || this.closing) return
       if (route === 'code') return code(this.sharing)

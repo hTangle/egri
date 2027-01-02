@@ -3,7 +3,7 @@ import type { Bot, GroupPolicy, Rule, Member, Source, GroupRequest } from '../sh
 import { groupChannel, type GroupResult } from './group-reply.ts'
 import type { Hub } from './hub.ts'
 import type { Conversation } from './store.ts'
-import { key } from './store.ts'
+import { hash, key } from './store.ts'
 import { candidate } from './group-participation.ts'
 import { discuss } from './group-topics.ts'
 import { groupInput, teamInput } from './team-index.ts'
@@ -109,6 +109,8 @@ export function routeGroup(hub: Hub, e: Source, bot: Bot, user?: Member, live: (
   const owner = hub.store.accounts.get('admin')
   if (!owner?.enabled || owner.role !== 'admin' || !hub.personal) return
   if (text.length > 32000) return '问题过长，请缩短到 32000 字以内。'
+  const senderId = hash(e.sender)
+  const repositoryPin = e.mention && hub.sharing?.groupPin(bot.id, senderId)
   return hub.groups.submit(bot, rule, e, async (signal) => {
     const skillPin = hub.groupSkillHome && groupSkillPin(hub.store, bot.id, e.chat)
     const valid = () => {
@@ -123,6 +125,7 @@ export function routeGroup(hub: Hub, e: Source, bot: Bot, user?: Member, live: (
         sender?.enabled !== false &&
         (platformAdmin(sender, e.platform, e.sender) ? sender?.id : undefined) === applicant &&
         hub.platformBots.feishu === bot.id &&
+        repositoryPin === (e.mention && hub.sharing?.groupPin(bot.id, senderId)) &&
         skillPin === (hub.groupSkillHome && groupSkillPin(hub.store, bot.id, e.chat)) &&
         JSON.stringify(groupRule(current, e.chat)) === JSON.stringify(rule)
       )

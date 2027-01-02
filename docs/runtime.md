@@ -122,15 +122,18 @@ The assistant writes the reply in Markdown. It can call tools in the same turn w
 | `egri_participate` | Proposes a reply to an unmentioned group message or decides to stay silent. Group rules have the final say. Missing or invalid decisions keep the assistant silent. |
 | `egri_reply` | Selects a topic in automatic mode or cites discussion messages. A write request still goes through the original authorization flow. The tool cannot select a recipient. |
 | `egri_topics` | Proposes a batch of notes for the current group or topic when memory is enabled. A failed save rolls back the batch. |
+| `egri_repository` | Lets the assistant choose authorized repositories, versions and search terms during a direct group mention. It only reads approved Git snapshots. |
 | `egri_sources` | Selects supporting passages from the current authorized code search. Egri checks references before attaching source paths. |
 
 Direct group mentions and private questions share progress updates, including repository searches. Short replies can finish before a card appears. Longer replies update the same card with elapsed time, generated character counts and safe excerpts. Code excerpts wait for validated source selections. A clarification or ordinary reply can be sent without citations. Egri never treats a retrieved candidate as a citation for that reply.
 
 In automatic mode, the assistant can move the answer into a topic. A visible progress card then points to the topic and the answer appears there once. Unsolicited group participation stays silent until the assistant decides to respond. Revoking access stops subsequent updates.
 
-After a successful repository reply, Egri can use a short excerpt of the question, repository identifiers, versions and relative file names to understand follow-up questions for 30 minutes. These hints stay in memory and are scoped to the sender and conversation. A new question rechecks access and reads the selected sources again. Naming a different repository or version overrides the earlier choice.
+In a group, the assistant uses the current message, reply relationships, recent discussion and saved topics to interpret follow-ups from any member. It can answer without searching, inspect several authorized repositories or ask about a specific ambiguity. Each search checks access again. Search and citation tools run within the answer turn and can require a model continuation. There is no separate routing model. External network tools are unavailable after a repository lookup.
 
-Restarting the server clears these hints. Where group history is enabled, a code question can recover a repository name from the same sender’s recent messages in the original group or topic. Private chat history is never used for group searches. If no repository can be identified, the assistant can ask a specific follow-up without receiving any source code.
+When group context and memory are both enabled, verified citations can leave a short topic label, repository names, versions, abbreviated commits, relative paths and symbol names in the group notebook. These hints survive restarts and share the notebook limits of 24 entries per group and 30 days. They contain no source excerpts. A thread can see its own notes and its originating message. A quote can refer to a confirmed reply. Changes to repository access invalidate old hints. Delete a note or disable memory to remove saved context. Recent group messages are read separately under the group history setting.
+
+Private code searches retain separate, sender-specific hints in process memory for up to 30 minutes. Private hints never enter group discussions.
 
 Direct mentions can receive plain answers without a routing call. Text that looks like a tool call has no authority. Older structured replies can supply an unambiguous display field only. An invalid optional update does not discard an independent, safe answer. Egri withholds ambiguous or private output and rechecks access before delivery. Upgrade independent consultation workers with the server so that they can return tool calls separately.
 

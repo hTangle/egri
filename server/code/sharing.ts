@@ -35,7 +35,6 @@ import {
   CodeConversations,
   type PreviousSearch,
   contextLimit,
-  priorGroupQuestion,
   reselect,
   safeQuestion,
 } from './conversation.ts'
@@ -56,6 +55,7 @@ import {
   matchesBranch,
 } from './snapshot-versions.ts'
 import { evidence } from './repository-search.ts'
+import { groupSearch } from './group-search.ts'
 
 export const repositoryEdit = z.strictObject({
   revision: z.string().max(64),
@@ -279,6 +279,40 @@ export class CodeSharing {
     }
   }
 
+  groupPin(bot: string, sender?: string) {
+    const { store } = this.hub
+    const access = store.repositoryAccess.get(bot)
+    if (!access?.defaultVisible && !access?.repositories.length) return
+    const user = sender && store.accounts.all().find((a) => a.ids.feishu && hash(a.ids.feishu) === sender)
+    return hash(
+      JSON.stringify([
+        access.revision,
+        access.defaultVisible && this.runtime.projectRoots(),
+        user && [user.id, user.enabled],
+      ]),
+    )
+  }
+
+  async groupTools(e: Source, live: () => boolean, signal: AbortSignal) {
+    if (!e.group || !e.mention || this.closed || !live()) return
+    const context = this.context(e)
+    if (!context?.configured || !context.access) return
+    const active = () => live() && !this.closed && this.context(e, false)?.identity === context.identity
+    const choices: Choice[] = [...context.repositories]
+    if (context.defaults) choices.push(...(await inheritedRepositories(this.runtime, context.defaults)))
+    if (!choices.length || !active()) return
+    return groupSearch(
+      this.hub.store,
+      context.bot,
+      e,
+      choices,
+      context.access.repositories.map((r) => r.directory),
+      context.access.revision,
+      active,
+      signal,
+    )
+  }
+
   private lookup(e: Source) {
     const text = e.text.trim()
     if (e.imageKeys?.length || text.startsWith('!') || (!e.group && (e.parent || e.root || e.threadId)))
@@ -480,13 +514,6 @@ export class CodeSharing {
           const repositories = reselect(turn, choices)
           if (!repositories) return unavailable
           prior = { ...turn, repositories }
-        } else if (e.group && this.hub.readGroup) {
-          try {
-            prior = await priorGroupQuestion(this.hub.readGroup, e, bot, choices, signal)
-          } catch {
-            signal.throwIfAborted()
-            // A history outage must not block a standalone question.
-          }
         }
       }
       if (!valid()) return

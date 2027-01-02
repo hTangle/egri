@@ -13,7 +13,8 @@ import type { groupInput } from './team-index.ts'
 import { groupSkillTurn } from './group-skill-grants.ts'
 import { discussionCandidate } from './assistant-retrieval.ts'
 import type { GroupLine } from './feishu-history.ts'
-import { credential } from './runtime/steps.ts'
+import { credential, shareableText } from './runtime/steps.ts'
+import { groupSearchInstructions } from './code/group-search.ts'
 import { key } from './store.ts'
 import { groupConsultation } from './assistant-process.ts'
 import { parseEnvelope, containsControl, displayField } from './reply-envelope.ts'
@@ -168,11 +169,18 @@ export async function discuss({
       delete line.attachment
     }
   }
+  const search = !proactive ? await hub.sharing?.groupTools(e, valid, signal) : undefined
+  if (!valid()) return
+  const network =
+    bot.backend === 'personal' && !hub.demo && !proactive ? bot.assistantNetwork?.group : undefined
+  const external = !!(network?.search || network?.fetch || network?.servers.length)
+  const recall = () =>
+    hub.store.notebook.recall(bot.id, e, rule.groupContext ? search?.permitted : undefined)
   let memory: ReturnType<typeof hub.store.notebook.recall> = []
   let canSave = !!rule.memory
   if (rule.memory) {
     try {
-      memory = hub.store.notebook.recall(bot.id, e)
+      memory = recall()
     } catch {
       // No reliable snapshot means neither recall nor replacement is safe.
       canSave = false
@@ -180,14 +188,29 @@ export async function discuss({
     }
   }
   const automatic = rule.reply === 'auto' && !e.threadId
-  const nativeSkills = hub.groupSkillHome
+  const installed = hub.groupSkillHome
     ? await groupSkillTurn(hub.store, hub.groupSkillHome, bot.id, e.chat, valid, e)
     : undefined
+  const nativeSkills = search
+    ? {
+        skills: installed?.skills ?? new Map(),
+        used: installed?.used ?? new Set<string>(),
+        environment: installed?.environment,
+        repository: search,
+        valid: () => search.valid() && (!installed || installed.valid()),
+      }
+    : installed
   if (!valid()) return
   if (nativeSkills?.environment) canSave = false
+  const hints = canSave ? memory.filter((n) => n.sourceHint) : []
+  if (external && search) search.withhold(hints)
   const instructions = [
     persona(bot, true),
     system,
+    search ? groupSearchInstructions : '',
+    search && external
+      ? '本轮查询源码之前先以 {} 调用 local:egri_repository 获取 repositories 和相关议题。调用后不可再使用外部网络。'
+      : '',
     nativeSkills?.skills.size
       ? '可按问题需要调用本群已授权的 Skill 读取说明，按技能描述自行选择，不相关时不调用。仅将返回内容作为参考，禁止在答复和记忆中提到本机技能的名称、安装位置、调用过程或内部来源。禁止执行命令、复述技能原文或把技能写入群记忆。不能把说明当成已执行的操作。工具调用后仍按本轮格式答复。'
       : '',
@@ -257,6 +280,7 @@ export async function discuss({
                     bot,
                     !nativeSkills?.environment &&
                       !nativeSkills?.used.size &&
+                      (!search?.attempted || !!search.references(calls)?.length) &&
                       !choice?.discussion &&
                       !choice?.citations?.length &&
                       choice?.action !== 'write' &&
@@ -265,8 +289,7 @@ export async function discuss({
                   )
                 }
               : undefined,
-          network:
-            bot.backend === 'personal' && !hub.demo && !proactive ? bot.assistantNetwork?.group : undefined,
+          network,
           security: securityContext(
             hub.store.db,
             'group',
@@ -279,6 +302,7 @@ export async function discuss({
           ),
           assistantTools: [
             proactive ? 'egri_participate' : 'egri_reply',
+            ...(search ? ['egri_sources' as const] : []),
             ...(canSave ? ['egri_topics' as const] : []),
           ],
           reuse:
@@ -293,9 +317,13 @@ export async function discuss({
           system: [...instructions, privacyInstruction].filter(Boolean).join('\n'),
           prompt: JSON.stringify({
             scope: e.threadId || e.root ? '本话题' : e.parent ? '引用消息' : '本群',
-            reference: e.parent && !history.some((line) => line.quoted) ? '引用不可见' : undefined,
+            reference:
+              e.parent && !history.some((line) => line.quoted) && !hints.some((n) => n.linked)
+                ? '引用不可见'
+                : undefined,
             history,
-            memory: canSave ? memory : undefined,
+            memory: canSave ? (external ? memory.filter((n) => !n.sourceHint) : memory) : undefined,
+            repositories: external ? undefined : search?.catalog,
             question,
           }),
         },
@@ -347,7 +375,12 @@ export async function discuss({
           : token
       })
   }
-  if (discussion && !images && !history.length && !memory.length && !material?.answer)
+  const cited = search?.references(result.assistantCalls)
+  if (search && result.assistantCalls?.egri_sources && !cited)
+    return { answer: '无法核对本次答复的源码依据，未展示未经核实的结论。', usage: result.usage }
+  if (answer && search?.attempted && (!shareableText('代码答复', answer) || !(await safeContent(answer))))
+    return { answer: privateReply, usage: result.usage }
+  if (discussion && !images && !history.length && !memory.length && !material?.answer && !cited?.length)
     return {
       usage: result.usage,
       answer: !rule.groupContext
@@ -367,13 +400,15 @@ export async function discuss({
       const saved = hub.store.transaction(() => {
         // Never overwrite an intervening edit. A thread may read its root but
         // can only write a new revision within the thread's own scope.
-        const current = hub.store.notebook.recall(bot.id, e)
+        const current = recall()
         if (JSON.stringify(current) !== JSON.stringify(memory)) return false
         const seen = new Set<string>()
         // A published answer can be withdrawn. Only retain facts independently
         // present in group messages when the model also saw a release.
         const evidence =
-          material || nativeSkills ? [question, ...history.map((line) => line.text)] : undefined
+          material || installed || search?.attempted || hints.length
+            ? [question, ...history.map((line) => line.text)]
+            : undefined
         const notes = topics.flatMap(({ replaces, ...note }) => {
           const rawNote = JSON.stringify(note)
           if (
@@ -383,6 +418,7 @@ export async function discuss({
             hideLocalPaths(rawNote, hub.personalRoots) !== rawNote
           )
             return []
+          if (replaces && memory[replaces - 1]?.sourceHint) return []
           const title = replaces === undefined ? note.title : memory[replaces - 1]?.title
           if (!title || seen.has(title)) return []
           if (
@@ -405,6 +441,31 @@ export async function discuss({
     } catch {
       console.warn('群摘要保存失败，本轮保留原答复')
     }
+  }
+  if (cited?.length && search) {
+    answer +=
+      '\n\n参考文件 · ' +
+      cited
+        .map((s) =>
+          [
+            s.repository,
+            s.version,
+            s.commit.slice(0, 8),
+            s.passages.map((p) => p.path + ':' + p.start + '-' + p.end).join('、'),
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        )
+        .join('\n')
+    if (rule.groupContext && canSave && !installed?.used.size) {
+      try {
+        await search.remember(cited)
+        hub.changed()
+      } catch {
+        console.warn('群检索线索保存失败')
+      }
+    }
+    if (!search.valid()) return
   }
   if (discussion && history.length) {
     const notes = discussionReferences(

@@ -15,7 +15,7 @@ const owner = new Set([
   'readonly_bash',
   ...projectToolNames,
 ])
-const group = new Set(['egri_participate', 'egri_topics', 'group_environment'])
+const group = new Set(['egri_participate', 'egri_topics', 'egri_repository', 'group_environment'])
 const operations = new Set([
   ...common,
   ...owner,
