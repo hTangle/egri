@@ -180,10 +180,11 @@ export function feishuHistory(
             if (item.thread_id !== thread && !(item.message_id === event.root && !item.thread_id)) continue
             if (event.root && item.root_id && item.root_id !== event.root) continue
           } else if (event.root) {
+            if (item.thread_id && item.message_id !== event.root) continue
             if (item.message_id !== event.root && item.root_id !== event.root) continue
           } else if (event.parent) {
             // Without a verified root, a quote does not authorize unrelated chat context.
-            if (item.message_id !== event.parent) continue
+            if (item.message_id !== event.parent || item.thread_id) continue
           } else if ((item.root_id || item.thread_id) && item.root_id !== item.message_id) continue
           const parsed = feishuContent(item.msg_type, item.body?.content || '')
           if (!parsed) continue

@@ -80,6 +80,23 @@ const auditObjects = new Map([
         BEGIN DELETE FROM assistant_audit WHERE seq <= NEW.seq - 10000; END`,
   ],
 ])
+// Disposable local index. The same triggers invalidate cached vectors on
+// updates and deletes by an older binary after a rollback.
+const topicObjects = new Map([
+  ['topic_scope', 'CREATE INDEX topic_scope ON group_memory(bot,chat,scope,updated)'],
+  [
+    'topic_vectors',
+    'CREATE TABLE topic_vectors(id TEXT PRIMARY KEY, updated INTEGER NOT NULL, model TEXT NOT NULL, vector BLOB NOT NULL)',
+  ],
+  [
+    'topic_delete',
+    'CREATE TRIGGER topic_delete AFTER DELETE ON group_memory BEGIN DELETE FROM topic_vectors WHERE id=old.id; END',
+  ],
+  [
+    'topic_edit',
+    'CREATE TRIGGER topic_edit AFTER UPDATE OF updated ON group_memory BEGIN DELETE FROM topic_vectors WHERE id=old.id; END',
+  ],
+])
 const fingerprint = (rows: unknown[]) => createHash('sha256').update(JSON.stringify(rows)).digest('hex')
 export const schema = (home: string) =>
   inspect(home, (db) => {
@@ -90,9 +107,12 @@ export const schema = (home: string) =>
       .all()
     rows.sort((a, b) => String(a.name).localeCompare(String(b.name), 'en'))
     const withoutAudit = rows.filter((r) => auditObjects.get(String(r.name)) !== r.sql)
+    const withoutTopics = rows.filter((r) => topicObjects.get(String(r.name)) !== r.sql)
     const prior = rows.filter((r) => r.name !== 'preview_shares' || r.sql !== previewTable)
     return {
       full: fingerprint(rows),
+      beforeTopics:
+        withoutTopics.length === rows.length - topicObjects.size ? fingerprint(withoutTopics) : undefined,
       beforeAudit:
         withoutAudit.length === rows.length - auditObjects.size ? fingerprint(withoutAudit) : undefined,
       beforeSharing: prior.length === rows.length - 1 ? fingerprint(prior) : undefined,
@@ -106,7 +126,11 @@ export function compatibleSchema(
 ) {
   if (from.full === to.full) return true
   const [older, newer] = action === 'deploy' ? [from, to] : [to, from]
-  return older.full === newer.beforeSharing || older.full === newer.beforeAudit
+  return (
+    older.full === newer.beforeSharing ||
+    older.full === newer.beforeAudit ||
+    older.full === newer.beforeTopics
+  )
 }
 
 async function hashes(dir: string) {

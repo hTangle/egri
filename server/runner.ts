@@ -360,6 +360,7 @@ export async function execute(
   const dispatch = reads?.tools.find((tool) => tool.schema.name === 'egri_dispatch' && tool.selected)
   const meter = dispatch || turn.tools.length ? new ClaudeMeter() : undefined
   let terminal: 'selected' | 'invalid' | 'receipt' | undefined
+  let groupText = ''
   let usageFinal = false
   let flushTimer: NodeJS.Timeout | undefined
   if (bin === 'claude' && (onProgress || onText || meter)) args.push('--include-partial-messages')
@@ -497,6 +498,7 @@ export async function execute(
         if (meter && event.type === 'stream_event' && !event.parent_tool_use_id) {
           const part = event.event
           if (!terminal && part?.type === 'message_start') {
+            groupText = ''
             usageFinal = false
             meter.start(part.message?.usage ?? {})
           }
@@ -508,7 +510,7 @@ export async function execute(
         }
         if (terminal) continue
         if (
-          onText &&
+          (onText || bot === 'group') &&
           event.type === 'stream_event' &&
           !event.parent_tool_use_id &&
           !event.parent_agent_id &&
@@ -518,8 +520,10 @@ export async function execute(
           event.event.delta?.type === 'text_delta' &&
           typeof event.event.delta.text === 'string' &&
           (!online || security?.valid())
-        )
-          onText(event.event.delta.text, turn.preview())
+        ) {
+          if (bot === 'group') groupText += event.event.delta.text
+          onText?.(event.event.delta.text, turn.preview())
+        }
         // Renew only on work, never on retries, usage reports or transport heartbeats.
         if (onProgress && event.type === 'stream_event' && event.event?.type === 'content_block_delta') {
           const delta = event.event.delta
@@ -587,7 +591,12 @@ export async function execute(
           // A rejected MR-only choice is terminal too. Returning the denial
           // to the CLI would spend another model request to reconsider it.
           const selected = reply.behavior === 'allow' && dispatch?.selected?.()
-          const receipt = reply.behavior === 'allow' && turn.terminal()
+          // A topic update follows the complete answer in the same generation.
+          // Never ask the model to repeat it, even if the optional note was invalid.
+          const answered = bot === 'group' && internal && skill === 'egri_topics' && groupText.trim()
+          if (answered) result.answer = answered
+          const receipt = answered || (reply.behavior === 'allow' && turn.terminal())
+          groupText = ''
           if (
             selected ||
             receipt ||
@@ -699,7 +708,8 @@ export async function execute(
     if (terminal && !result.usage?.input && !result.usage?.output) delete result.usage
     if (retries && !result.usage) result.usage = { retries }
     const partial = result.usage ? { usage: result.usage } : {}
-    if (terminal === 'receipt' && !signal.aborted) return turn.finish(partial)
+    if (terminal === 'receipt' && !signal.aborted)
+      return turn.finish(result.answer ? failedToolReply(result) : partial)
     if (terminal && !signal.aborted)
       return terminal === 'selected'
         ? { ...partial, answer: '已选择编程任务，等待审批。' }

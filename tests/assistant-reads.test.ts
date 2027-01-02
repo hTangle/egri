@@ -382,3 +382,47 @@ test(
     assert.equal(result.trim(), 'source\nnotes\ndemo $test')
   },
 )
+
+test('群摘要跟随完整正文时本轮即结束，参数损坏也不触发第二轮', async (t) => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'egri-group-answer-')))
+  const previous = process.env.PATH
+  t.after(() => {
+    process.env.PATH = previous
+    rmSync(cwd, { recursive: true, force: true })
+  })
+  process.env.PATH = cwd + ':' + previous
+  for (const valid of [true, false]) {
+    const args = valid ? JSON.stringify({ topics: [{ title: '演练', summary: '周四' }] }) : '{}'
+    writeFileSync(
+      join(cwd, 'claude'),
+      `#!${process.execPath}
+const line = require('node:readline').createInterface({input:process.stdin})
+const send = frame=>console.log(JSON.stringify(frame))
+line.on('line',l=>{
+  const f=JSON.parse(l)
+  if(f.type==='control_response') { require('node:fs').writeFileSync('unexpected','extra request');process.exit(1) }
+  if(f.type!=='user')return
+  const stream=event=>send({type:'stream_event',event})
+  stream({type:'message_start',message:{usage:{input_tokens:12}}})
+  const text=t=>stream({type:'content_block_delta',delta:{type:'text_delta',text:t}})
+  text('已确定')
+  text('**周四**')
+  stream({type:'message_delta',usage:{output_tokens:8}})
+  send({type:'control_request',request_id:'p',request:{subtype:'can_use_tool',tool_name:'Skill',input:{skill:'local:egri_topics',args:${JSON.stringify(args)}}}})
+})
+`,
+      { mode: 0o700 },
+    )
+    const result = await execute(
+      { agent: 'claude', session: 's', id: 'j', prompt: 'test', assistantTools: ['egri_topics'] },
+      'group',
+      cwd,
+      AbortSignal.timeout(5000),
+      () => {},
+    )
+    assert.equal(result.answer, '已确定**周四**')
+    assert.equal(!!result.assistantCalls?.egri_topics, valid)
+    assert.equal(result.usage?.output, 8)
+    assert.ok(!existsSync(join(cwd, 'unexpected')))
+  }
+})

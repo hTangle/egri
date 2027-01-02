@@ -1604,8 +1604,8 @@ export const english: Readonly<Record<string, string>> = {
   '需飞书群消息读取权限。@ 时可读取引用的图片，或按提问者要求读取其 5 分钟内发的最近一条图片消息。':
     'Requires group read permission. Mentions can include quoted images or, on request, the sender’s latest image within five minutes.',
   群聊记忆: 'Group memory',
-  '在本机保存话题摘要、决定和待办。开启群上下文后也会记下已核实的仓库、版本和相对路径。每群最多 24 条，保留 30 天。关闭记忆并保存会清除对应记录。':
-    'Keep topic summaries, decisions and tasks locally. With group context enabled, notes can also include verified repositories, versions and relative paths. Each group keeps up to 24 notes for 30 days. Saving with memory off deletes them.',
+  '在本机保存话题摘要、决定和待办。开启群上下文后也会记下已核实的仓库、版本和相对路径。助手按需检索、更新、合并和遗忘，不按数量或时间自动清理。关闭记忆并保存会清除对应记录。':
+    'Keep topic summaries, decisions and tasks locally. With group context enabled, notes can also include verified repositories, versions and relative paths. The assistant retrieves, updates, merges and forgets topics as needed. Notes do not expire by age or count. Saving with memory off deletes them.',
   主动参与频率设置: 'Proactive frequency',
   默认群规则: 'Default group rules',
   '适用于当前和以后加入的所有群，单独设置的群除外。':
@@ -1911,8 +1911,8 @@ export const english: Readonly<Record<string, string>> = {
   已决定: 'Decisions',
   待办: 'To do',
   保存摘要: 'Save summary',
-  '仅你可查看最近 200 条摘要。删除后不会再用于回答，飞书原消息仍保留。':
-    'Only you can see the latest 200 summaries. Deleting one excludes it from replies and leaves Feishu messages intact.',
+  '仅你可在工作台管理全部群摘要。删除后不会再用于回答，飞书原消息仍保留。':
+    'Only you can manage all group summaries in the workspace. Deleting one excludes it from replies and leaves Feishu messages intact.',
   暂无群聊记忆: 'No group memories',
   话题内: 'Thread',
   群内: 'Group',

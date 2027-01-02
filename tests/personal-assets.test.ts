@@ -91,7 +91,7 @@ test('本人网页和普通私聊正常召回及整理记忆，指定群、默�
     assert.equal(replies.at(-1)!.text.includes('知识乙'), chat === 'oc_blue')
   }
   assert.equal(jobs.length, 5)
-  assert.equal(store.notebook.recall(bot, event('oc_blue', '问题')).length, 0)
+  assert.equal((await store.notebook.recall(bot, event('oc_blue', '问题'))).memory.length, 0)
   assert.ok((await view()).groups.some((r) => r.chat === 'oc_other'))
   const room = store.sessions.group(bot, 'feishu', 'oc_blue', 'admin', undefined, true)!
   assert.equal(teamInput(store, { ...room, links: [] }, store.bots.get(bot)!, '蓝桉演练'), undefined)

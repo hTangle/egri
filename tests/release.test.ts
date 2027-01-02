@@ -245,3 +245,24 @@ test('audit migration checks both tables and the exact trigger in both direction
   db.exec('CREATE INDEX unrelated ON received(time)')
   assert.ok(!compatibleSchema(schema(home), next, 'deploy'))
 })
+
+test('话题索引只接受完整的增量结构，升级回滚均校验触发器', (t) => {
+  const home = temp(t)
+  const { db } = new Store(dbPath(home), secret())
+  t.after(() => db.close())
+  const next = schema(home)
+  db.exec('DROP TRIGGER topic_edit')
+  const incomplete = schema(home)
+  db.exec('CREATE TRIGGER topic_edit AFTER UPDATE OF updated ON group_memory BEGIN SELECT 1; END')
+  const changed = schema(home)
+  db.exec(
+    'DROP TRIGGER topic_edit; DROP TRIGGER topic_delete; DROP INDEX topic_scope; DROP TABLE topic_vectors',
+  )
+  const old = schema(home)
+  assert.ok(compatibleSchema(old, next, 'deploy'))
+  assert.ok(compatibleSchema(next, old, 'rollback'))
+  for (const bad of [changed, incomplete]) {
+    assert.ok(!compatibleSchema(old, bad, 'deploy'))
+    assert.ok(!compatibleSchema(bad, old, 'rollback'))
+  }
+})

@@ -336,7 +336,11 @@ export function appFor(
     app.get('/api/group-memories', async (req) => {
       ensure(nativeOwner(account(req)), '仅工作台所有者可查看群记忆', 403)
       const bot = hub.platformBots.feishu
-      return { bot, items: bot ? hub.store.notebook.list(bot) : [] }
+      const { page } = z
+        .object({ page: z.coerce.number().int().min(0).max(1000000000).default(0) })
+        .parse(req.query)
+      const items = bot ? hub.store.notebook.list(bot, page * 50, 51) : []
+      return { bot, items: items.slice(0, 50), page, more: items.length > 50 }
     })
     app.post('/api/group-forget', async (req) => {
       ensure(nativeOwner(account(req)), '仅工作台所有者可删除群记忆', 403)

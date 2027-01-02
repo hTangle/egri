@@ -186,10 +186,16 @@ export function GroupMemories() {
   const { data, act } = useUI()
   const [expanded, toggle] = useState(false)
   const [pending, confirm] = useState('')
-  const { result, error, retry } = useRecords<{ bot: string; items: GroupMemory[] }>(
-    expanded ? 'group-memories' : '',
+  const [page, setPage] = useState(0)
+  const {
+    result: loaded,
+    error,
+    retry,
+  } = useRecords<{ bot: string; items: GroupMemory[]; page: number; more: boolean }>(
+    expanded ? 'group-memories?page=' + page : '',
     data.revision,
   )
+  const result = loaded?.page === page ? loaded : undefined
   return (
     <section className="platform-records">
       <button
@@ -197,6 +203,7 @@ export function GroupMemories() {
         aria-expanded={expanded}
         onClick={() => {
           toggle(!expanded)
+          setPage(0)
           confirm('')
         }}
       >
@@ -205,7 +212,32 @@ export function GroupMemories() {
       </button>
       {expanded && (
         <div className="records-list">
-          <p>{tr('仅你可查看最近 200 条摘要。删除后不会再用于回答，飞书原消息仍保留。')}</p>
+          <p>{tr('仅你可在工作台管理全部群摘要。删除后不会再用于回答，飞书原消息仍保留。')}</p>
+          {(page > 0 || result?.more) && (
+            <div className="between">
+              <button
+                className="btn"
+                disabled={!page}
+                onClick={() => {
+                  confirm('')
+                  setPage(page - 1)
+                }}
+              >
+                {tr('上一页')}
+              </button>
+              <span>{page + 1}</span>
+              <button
+                className="btn"
+                disabled={!result?.more}
+                onClick={() => {
+                  confirm('')
+                  setPage(page + 1)
+                }}
+              >
+                {tr('下一页')}
+              </button>
+            </div>
+          )}
           {error ? (
             <button className="link" onClick={retry}>
               {tr('读取失败，重试')}

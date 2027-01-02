@@ -118,7 +118,7 @@ try {
   assert.ok(note?.answer)
   assert.match(
     JSON.stringify(
-      store.notebook.recall(id, {
+      await store.notebook.recall(id, {
         chat: 'synthetic',
         platform: 'feishu',
         group: true,

@@ -783,6 +783,8 @@ test('只有引用 ID 时不会混入其他群消息，引用不可见时不拿�
   assert.deepEqual(prompt.history, [])
   items[1] = { ...row, thread_id: 'thread', root_id: 'conflicting' } as typeof row
   assert.deepEqual(await hub.readGroup({ ...source, threadId: 'thread', root: 'root' }, signal), [])
+  assert.deepEqual(await hub.readGroup(source, signal), [])
+  assert.deepEqual(await hub.readGroup({ ...source, root: 'conflicting' }, signal), [])
 })
 
 test('消息记录在工作台之外按归属和权限分页，仅显式选中才读取原文', async (t) => {

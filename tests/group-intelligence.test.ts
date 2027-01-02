@@ -6,6 +6,7 @@ import { realpathSync } from 'node:fs'
 import type { Bot, Source, GroupPolicy, Channel, Job } from '../shared.ts'
 import { AssistantRetrieval } from '../server/assistant-retrieval.ts'
 import { Hub } from '../server/hub.ts'
+import { discuss } from '../server/group-topics.ts'
 import { Store, secret, profile, key } from '../server/store.ts'
 import { appFor } from '../server/app.ts'
 import { Runtime } from '../server/runtime/manager.ts'
@@ -386,9 +387,9 @@ test('同范围摘要可供追问，群、智能体、话题及引用之间不�
   assert.equal(JSON.parse(jobs[1].prompt).memory[0].title, topic.title)
   assert.equal(book.list(bot.id).length, 1)
   for (const patch of [{ chat: 'other' }, { threadId: 't2' }, { threadId: undefined, root: 'r' }]) {
-    assert.deepEqual(book.recall(bot.id, message('回顾', { ...same, ...patch })), [])
+    assert.deepEqual((await book.recall(bot.id, message('回顾', { ...same, ...patch }))).memory, [])
   }
-  assert.deepEqual(book.recall('other', message('回顾', same)), [])
+  assert.deepEqual((await book.recall('other', message('回顾', same))).memory, [])
   const main = message('青松验收')
   book.save(bot.id, main, [
     topic,
@@ -396,45 +397,42 @@ test('同范围摘要可供追问，群、智能体、话题及引用之间不�
     { ...topic, title: '苹果采购', summary: '采购中', decisions: [], tasks: [] },
   ])
   assert.deepEqual(
-    book
-      .recall(bot.id, main)
-      .map((n) => n.title)
-      .sort(),
+    (await book.recall(bot.id, main)).memory.map((n) => n.title).sort(),
     ['青松验收', '苹果采购'].sort(),
   )
-  assert.equal(book.recall(bot.id, message('总结')).length, 2)
-  assert.deepEqual(book.recall(bot.id, message('总结', { parent: 'quote' })), [])
+  assert.equal((await book.recall(bot.id, message('总结'))).memory.length, 2)
+  assert.deepEqual((await book.recall(bot.id, message('总结', { parent: 'quote' }))).memory, [])
   assert.equal(book.list(bot.id).length, 3)
 })
 
-test('在群里首次提问后转话题追问，仅接续根消息对应的摘要', () => {
+test('在群里首次提问后转话题追问，仅接续根消息对应的摘要', async () => {
   const { bot, store } = setup()
   const book = store.notebook
   book.save(bot.id, message('青松验收', { id: 'root' }), [topic])
   book.save(bot.id, message('别的讨论'), [{ ...topic, title: '别的项目' }])
   const next = message('继续', { threadId: 'thread', root: 'root' })
   assert.deepEqual(
-    book.recall(bot.id, next).map((n) => n.title),
+    (await book.recall(bot.id, next)).memory.map((n) => n.title),
     ['青松验收'],
   )
   book.save(bot.id, next, [{ ...topic, summary: '最终验收通过' }])
   assert.deepEqual(
-    book.recall(bot.id, next).map((n) => n.summary),
+    (await book.recall(bot.id, next)).memory.map((n) => n.summary),
     ['最终验收通过'],
   )
-  assert.deepEqual(book.recall(bot.id, { ...next, threadId: 'other', root: 'other' }), [])
+  assert.deepEqual((await book.recall(bot.id, { ...next, threadId: 'other', root: 'other' })).memory, [])
 })
 
-test('每群只保留 24 个话题，过期不召回，单群关记忆和换应用清除对应摘要', () => {
+test('按需召回历史话题，不按条数或时间淘汰，单群关记忆和换应用清除对应摘要', async () => {
   const { bot, store, hub, owner } = setup()
   const book = store.notebook
   for (let i = 0; i < 30; i++) book.save(bot.id, message(), [{ ...topic, title: '标题' + i }])
-  assert.equal(book.list(bot.id).length, 24)
-  assert.ok(!book.list(bot.id).some((m) => m.title === '标题0'))
+  assert.equal(book.list(bot.id).length, 30)
+  assert.ok(book.list(bot.id).some((m) => m.title === '标题0'))
   store.db.exec('UPDATE group_memory SET updated=1')
-  assert.deepEqual(book.recall(bot.id, message('总结')), [])
+  assert.ok((await book.recall(bot.id, message('标题0'))).memory.some((n) => n.title === '标题0'))
   store.cleanup()
-  assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM group_memory').get()?.n, 0)
+  assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM group_memory').get()?.n, 30)
   for (const chat of ['team', 'other']) book.save(bot.id, message(question, { chat }), [topic])
   hub.saveBot(owner, { ...bot, rules: [{ ...policy, platform: 'feishu', chat: 'team', memory: false }] })
   assert.deepEqual(
@@ -562,6 +560,14 @@ test('群摘要接口仅原生所有者可查看和删除，不能跨接入删�
   assert.equal((await forget()).statusCode, 200)
   assert.equal((await forget()).statusCode, 409)
   assert.deepEqual(store.notebook.list(bot.id), [])
+  for (let i = 0; i <= 200; i++) store.notebook.save(bot.id, message(), [{ ...topic, title: '记录' + i }])
+  const first = (await app.inject({ url, cookies })).json()
+  assert.ok(first.more)
+  assert.equal(first.items.length, 50)
+  const last = (await app.inject({ url: url + '?page=4', cookies })).json()
+  assert.equal(last.items[0].title, '记录0')
+  assert.equal(last.more, false)
+  assert.equal((await app.inject({ url: url + '?page=4', cookies: forbidden })).statusCode, 403)
 })
 
 test('单独 @ 可获得帮助，含凭据的请求不入库，模型超时只回安全提示', async () => {
@@ -605,9 +611,9 @@ test('群记忆保存在本机，重建连接后仍可召回，逐条删除立�
   first.db.close()
   const second = new Store(db, token)
   try {
-    assert.equal(second.notebook.recall('bot', e)[0].title, topic.title)
+    assert.equal((await second.notebook.recall('bot', e)).memory[0].title, topic.title)
     second.notebook.delete('bot', second.notebook.list('bot')[0].id)
-    assert.deepEqual(second.notebook.recall('bot', e), [])
+    assert.deepEqual((await second.notebook.recall('bot', e)).memory, [])
   } finally {
     second.db.close()
   }
@@ -620,7 +626,7 @@ test('群内同义改写按范围内的编号合并，越界编号和并发编�
   book.save(bot.id, message(), [topic])
   book.save(bot.id, message('', { chat: 'other' }), [{ ...topic, title: 'OTHER_GROUP' }])
   book.save(bot.id, message('', { threadId: 'remote' }), [{ ...topic, title: 'OTHER_THREAD' }])
-  const current = () => book.recall(bot.id, message())
+  const current = async () => (await book.recall(bot.id, message())).memory
   const inputs: string[] = []
   let target = 1
   hub.personal = async (job) => {
@@ -632,19 +638,19 @@ test('群内同义改写按范围内的编号合并，越界编号和并发编�
   await send('何时投产？', { mention: true })
   assert.match(inputs[0], /青松验收/)
   assert.doesNotMatch(inputs[0], /PRIVATE_ENTRY|OTHER_GROUP|OTHER_THREAD/)
-  assert.equal(current().length, 1)
-  assert.equal(current()[0].title, topic.title)
-  assert.equal(current()[0].summary, '周四确认上线')
+  assert.equal((await current()).length, 1)
+  assert.equal((await current())[0].title, topic.title)
+  assert.equal((await current())[0].summary, '周四确认上线')
   target = 2
   await send('重新确认', { mention: true })
-  assert.equal(current().length, 1)
+  assert.equal((await current()).length, 1)
   hub.personal = async () => {
     const item = book.list(bot.id).find((n) => n.title === topic.title)!
     book.edit(bot.id, item.id, item.updated, { summary: '管理员确认', decisions: [], tasks: [] })
     return output()
   }
   await send('请更新', { mention: true })
-  assert.equal(current()[0].summary, '管理员确认')
+  assert.equal((await current())[0].summary, '管理员确认')
 })
 
 test('群总结只按当前快照补可核对的引用、时间及缺失说明，无二次调用', async (t) => {
@@ -938,4 +944,181 @@ test('旧版完整群答复只能显示给直接提问者，不能主动发言�
   await send('请改代码', { mention: true, sender: 'owner' })
   assert.equal(store.groupRequests.all().length, 0)
   assert.deepEqual(store.notebook.list(bot.id), [])
+})
+
+test('同轮合并、更新和遗忘使用可见编号与本轮证据，保留正文，拒绝整批冲突', async (t) => {
+  const { hub, store, bot, answers, send } = setup()
+  t.after(async () => {
+    await hub.close()
+    store.db.close()
+  })
+  const book = store.notebook
+  const event = message('迁移', { mention: true })
+  const record = (title: string) => ({ ...topic, title })
+  book.save(bot.id, event, [record('北馆'), record('演练'), record('旧活动')])
+  const merged = { ...record('北馆演练'), summary: '周四' }
+  let calls = 0
+  hub.personal = async (job) => {
+    calls++
+    const hits = JSON.parse(job.prompt).memory as { title: string; n: number }[]
+    const ref = (title: string) => hits.find((n) => n.title === title)!.n
+    const update =
+      calls === 1
+        ? {
+            topics: [{ ...merged, merge: [ref('北馆'), ref('演练')] }],
+            forget: [{ n: ref('旧活动'), evidence: '旧活动已取消' }],
+          }
+        : calls === 2
+          ? { topics: [{ ...merged, replaces: ref('北馆演练'), summary: '周五' }] }
+          : {
+              topics: [record('无效批次')],
+              forget: [
+                { n: 1, evidence: calls === 3 ? '伪造引文' : '已失效' },
+                ...(calls === 4 ? [{ n: 1, evidence: '已失效' }] : []),
+              ],
+            }
+    return { answer: '**答复**', assistantCalls: { egri_topics: update } }
+  }
+  await send('北馆和演练是同一件事，旧活动已取消', { mention: true })
+  assert.deepEqual(
+    book.list(bot.id).map((n) => n.summary),
+    ['周四'],
+  )
+  await send('改周五', { mention: true })
+  const kept = book.list(bot.id)
+  assert.deepEqual(
+    kept.map((n) => n.summary),
+    ['周五'],
+  )
+  for (let i = 0; i < 2; i++) {
+    await send('旧活动已失效', { mention: true })
+    assert.deepEqual(book.list(bot.id), kept)
+  }
+  await send('已失效', { mention: true, threadId: 'child', root: event.id })
+  assert.deepEqual(book.list(bot.id), kept)
+  assert.equal(answers.length, 5)
+  assert.ok(answers.every((a) => a.text === '**答复**'))
+  assert.equal(calls, 5)
+})
+
+test('向量召回跨页、跨重启，仅在授权分区索引，撤权和删除立刻生效', async (t) => {
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'egri-index-'))
+  const file = join(dir, 'test.db')
+  const token = secret()
+  let store = new Store(file, token)
+  t.after(() => {
+    store.db.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const e = message('出差报销额度')
+  const data = { ...topic, title: '异地住宿', summary: '每晚四百元' }
+  const excluded = { ...topic, title: '不可见' }
+  const save = (patch: Partial<Source>, bot = 'b') =>
+    store.notebook.save(bot, { ...message(), ...patch }, [excluded])
+  store.notebook.save('b', message(), [data])
+  store.db.exec('UPDATE group_memory SET updated=1')
+  for (let i = 0; i < 260; i++) store.notebook.save('b', message(), [{ ...topic, title: '构建' + i }])
+  save({ threadId: 'other' })
+  save({ chat: 'elsewhere' })
+  save({}, 'other')
+  save({ group: false })
+  store.notebook.save('b', message(), [excluded], [{ name: 'project', stamp: 'old' }])
+  store.memory.add('b', 'admin', 'project', '不可见', 'manual')
+  const encoded: string[] = []
+  const local = new AssistantRetrieval(async (texts) =>
+    texts.map((s) => {
+      encoded.push(s)
+      const v = new Float32Array(512)
+      v[s === e.text || s.includes(data.summary) ? 0 : 1] = 1
+      return v
+    }),
+  )
+  const recall = () => store.notebook.recall('b', e, () => false, local)
+  const first = await recall()
+  assert.ok(first.memory.length <= 8)
+  assert.ok(first.memory.some((n) => n.title === data.title))
+  assert.doesNotMatch(JSON.stringify(first.memory), /不可见|replies|stamp|origin|vector/)
+  assert.equal(encoded.length, 262)
+  assert.ok(!encoded.some((s) => s.includes('不可见')))
+  const count = () => store.db.prepare('SELECT COUNT(*) n FROM topic_vectors').get()!.n
+  assert.equal(count(), 261)
+  store.db.close()
+  store = new Store(file, token)
+  assert.deepEqual((await recall()).memory, first.memory)
+  assert.equal(encoded.length, 263)
+  assert.deepEqual((await store.notebook.recall('b', { ...e, group: false })).memory, [])
+  const cached = await store.notebook.recall('b', e, () => true, local)
+  const hint = cached.memory.find((n) => n.sourceHint)!
+  assert.ok(hint)
+  assert.ok(!cached.apply({ forget: [], topics: [{ ...topic, replaces: hint.n }] }, () => true))
+  assert.doesNotMatch(JSON.stringify((await recall()).memory), /不可见/)
+  const old = store.notebook.list('b', 0, 300).find((n) => n.title === data.title)!
+  const snapshot = await recall()
+  assert.ok(
+    store.notebook.edit('b', old.id, old.updated, { summary: '另外安排', tasks: [], decisions: [] }),
+  )
+  assert.ok(!snapshot.current())
+  assert.equal(count(), 261)
+  assert.ok(!(await recall()).memory.some((n) => n.summary === data.summary))
+  assert.equal(count(), 262)
+  store.notebook.delete('b', old.id)
+  assert.equal(count(), 261)
+  store.notebook.prune('b', () => false)
+  assert.equal(count(), 0)
+})
+
+test('检索时删除的记录不能回填向量，离线时仍可按标题查旧记录', async (t) => {
+  const { store, bot } = setup()
+  t.after(() => store.db.close())
+  const book = store.notebook
+  book.save(bot.id, message(), [
+    topic,
+    ...Array.from({ length: 15 }, (_, i) => ({ ...topic, title: '其他' + i })),
+  ])
+  const old = book.list(bot.id).at(-1)!
+  const e = message(topic.title)
+  const offline = new AssistantRetrieval(async () => {
+    throw Error('offline')
+  })
+  assert.ok((await book.recall(bot.id, e, undefined, offline)).memory.some((n) => n.title === topic.title))
+  const local = new AssistantRetrieval(async (texts) => {
+    if (texts.length > 1) book.delete(bot.id, old.id)
+    return texts.map(() => new Float32Array(512))
+  })
+  const stale = await book.recall(bot.id, e, undefined, local)
+  assert.equal(stale.current(), false)
+  assert.equal(store.db.prepare('SELECT 1 FROM topic_vectors WHERE id=?').get(old.id), undefined)
+})
+
+test('同轮含受限资料时按公开证据更新日期并保留旧地点，不能转存受限内容', async (t) => {
+  const { hub, store, bot } = setup()
+  t.after(async () => {
+    await hub.close()
+    store.db.close()
+  })
+  const e = message('读书会改到周五，地点不变', { mention: true })
+  const note = { title: '读书会', summary: '读书会周四在南楼举办', tasks: [], decisions: [] }
+  store.notebook.save(bot.id, message(), [note])
+  const signal = AbortSignal.timeout(3000)
+  const material = {
+    system: '受限资料',
+    sources: [],
+    answer: '受限资料',
+    skills: [],
+    refs: [],
+    scope: 'group:team',
+  }
+  for (const text of ['在南楼举办', '受限资料']) {
+    hub.personal = async () => ({
+      answer: '周五在南楼举办',
+      assistantCalls: {
+        egri_topics: { topics: [{ title: note.title, replaces: 1, summary: ['读书会改到周五', text] }] },
+      },
+    })
+    const result = await discuss({ hub, bot, rule: policy, e, material, signal, valid: () => true })
+    assert.equal(result?.answer, '周五在南楼举办')
+    assert.equal(store.notebook.list(bot.id)[0].summary, '读书会改到周五\n在南楼举办')
+  }
 })

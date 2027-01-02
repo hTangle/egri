@@ -1,19 +1,36 @@
 import { createHash } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { GroupMemory, Source } from '../shared.ts'
+import type { AssistantRetrieval } from './assistant-retrieval.ts'
+import { findTopics, topicSchema, type TopicHit } from './topic-index.ts'
 import { credential } from './runtime/steps.ts'
 
 export type TopicNote = Pick<GroupMemory, 'title' | 'summary' | 'decisions' | 'tasks'>
 export type RepositoryPin = { name: string; stamp: string }
-type StoredNote = TopicNote & { repositories?: RepositoryPin[]; replies?: string[] }
+export type StoredNote = TopicNote & { repositories?: RepositoryPin[]; replies?: string[] }
 function visible({ title, summary, decisions, tasks }: StoredNote): TopicNote {
   return { title, summary, decisions, tasks }
 }
-const retention = 30 * 86400000
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
 function scope(e: Source) {
   // Never fall back from a Feishu thread, root or quote to an entire chat.
   return e.threadId ? 'thread:' + e.threadId : e.root || e.parent ? 'root:' + (e.root || e.parent) : ''
+}
+
+function noteId(bot: string, e: Source, note: TopicNote, repositories?: RepositoryPin[]) {
+  return digest(
+    JSON.stringify([
+      bot,
+      e.chat,
+      scope(e),
+      note.title.normalize('NFKC').toLowerCase().trim(),
+      ...(repositories ? [repositories, note.summary] : []),
+    ]),
+  )
+}
+type Change = {
+  topics: (TopicNote & { replaces?: number; merge?: number[] })[]
+  forget: { n: number; evidence: string }[]
 }
 
 export function safe(note: TopicNote) {
@@ -34,42 +51,47 @@ export class GroupNotebook {
     );
     CREATE INDEX IF NOT EXISTS memory_chat ON group_memory(bot,chat,updated DESC);
     CREATE INDEX IF NOT EXISTS memory_age ON group_memory(updated);`)
+    db.exec(topicSchema.join(';'))
   }
   save(bot: string, e: Source, notes: TopicNote[], repositories?: RepositoryPin[]) {
-    const topic = scope(e)
-    const now = Date.now()
-    for (const note of notes.slice(0, 3)) {
-      if (!safe(note)) continue
-      const id = digest(
-        JSON.stringify([
-          bot,
-          e.chat,
-          topic,
-          note.title.normalize('NFKC').toLowerCase().trim(),
-          ...(repositories ? [repositories, note.summary] : []),
-        ]),
-      )
-      const stored: StoredNote = { ...visible(note), repositories }
-      // Refreshing the same investigation must not orphan a thread started
-      // from its first question or a quote of an earlier answer.
-      const old = this.db
-        .prepare('SELECT origin,note FROM group_memory WHERE id=? AND updated>?')
-        .get(id, now - retention)
-      if (old?.origin) {
-        const previous = JSON.parse(String(old.note)) as StoredNote
-        stored.replies = [...new Set([...(previous.replies ?? []), String(old.origin)])].slice(-16)
-      }
-      this.db
-        .prepare(
-          'INSERT OR REPLACE INTO group_memory(id,bot,chat,scope,origin,updated,note) VALUES(?,?,?,?,?,?,?)',
-        )
-        .run(id, bot, e.chat, topic, digest(e.id), now, JSON.stringify(stored))
+    if (!e.group || !e.chat || e.platform !== 'feishu') return
+    for (const note of notes) if (safe(note)) this.put(bot, e, note, repositories)
+  }
+  private put(
+    bot: string,
+    e: Source,
+    note: TopicNote,
+    repositories?: RepositoryPin[],
+    merged: TopicHit[] = [],
+  ) {
+    const id = noteId(bot, e, note, repositories)
+    const stored: StoredNote = { ...visible(note), repositories }
+    const old = this.db.prepare('SELECT origin,updated,note FROM group_memory WHERE id=?').get(id)
+    const aliases = new Set<string>()
+    for (const h of merged) {
+      if (h.origin) aliases.add(h.origin)
+      for (const link of h.data.replies ?? []) aliases.add(link)
     }
+    if (old?.origin) {
+      const previous = JSON.parse(String(old.note)) as StoredNote
+      for (const link of previous.replies ?? []) aliases.add(link)
+      aliases.add(String(old.origin))
+    }
+    if (aliases.size) stored.replies = [...aliases].slice(-16)
     this.db
       .prepare(
-        'DELETE FROM group_memory WHERE id IN (SELECT id FROM group_memory WHERE bot=? AND chat=? ORDER BY updated DESC,rowid DESC LIMIT -1 OFFSET 24)',
+        `INSERT INTO group_memory(id,bot,chat,scope,origin,updated,note) VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET origin=excluded.origin,updated=excluded.updated,note=excluded.note`,
       )
-      .run(bot, e.chat)
+      .run(
+        id,
+        bot,
+        e.chat,
+        scope(e),
+        digest(e.id),
+        Math.max(Date.now(), Number(old?.updated ?? 0) + 1),
+        JSON.stringify(stored),
+      )
   }
   // A quote can refer to our reply instead of the question. Store only hashes,
   // on the managed note itself, so deletion also forgets the reply relationship.
@@ -90,48 +112,113 @@ export class GroupNotebook {
       console.warn('群摘要关联失败')
     }
   }
-  recall(bot: string, e: Source, permitted?: (pins: RepositoryPin[]) => boolean) {
-    const topic = scope(e)
-    // Feishu can create the thread only after our first reply. Include its
-    // originating question, never the other discussions from the main chat.
+  async recall(
+    bot: string,
+    e: Source,
+    permitted?: (pins: RepositoryPin[]) => boolean,
+    retrieval?: AssistantRetrieval,
+    signal?: AbortSignal,
+  ) {
     const anchor = e.root || e.parent
-    const rows = this.db
-      .prepare(
-        "SELECT scope,origin,note,updated FROM group_memory WHERE bot=? AND chat=? AND (scope=? OR scope='') AND updated>? ORDER BY (scope=?) DESC,updated DESC,rowid DESC LIMIT 24",
+    const hits = await findTopics(
+      this.db,
+      bot,
+      e,
+      {
+        scope: scope(e),
+        anchor: anchor ? digest(anchor) : '',
+        parent: e.parent ? digest(e.parent) : anchor ? digest(anchor) : '',
+        shadowed: (note) =>
+          !!this.db
+            .prepare('SELECT 1 FROM group_memory WHERE id=?')
+            .get(noteId(bot, e, note, note.repositories)),
+      },
+      permitted,
+      retrieval,
+      signal,
+    )
+    const memory = hits.map(({ data, root, linked, updated }, i) => ({
+      ...visible(data),
+      ...(data.repositories ? { sourceHint: true } : {}),
+      ...(root ? { readOnly: true } : {}),
+      ...(linked ? { linked: true } : {}),
+      updated: new Date(updated).toISOString(),
+      n: i + 1,
+    }))
+    const current = () =>
+      hits.every(
+        (h) =>
+          this.db
+            .prepare(
+              'SELECT 1 FROM group_memory WHERE bot=? AND chat=? AND scope=? AND id=? AND updated=? AND note=?',
+            )
+            .get(bot, e.chat, h.root ? '' : scope(e), h.id, h.updated, h.note) &&
+          (!h.data.repositories || permitted?.(h.data.repositories)),
       )
-      .all(bot, e.chat, topic, Date.now() - retention, topic)
-    // All scoped candidates fit the per-chat bound. Let the discussion model
-    // match paraphrases instead of dropping topics without a lexical overlap.
-    const seen = new Set<string>()
-    return rows.flatMap((row) => {
-      if (row.scope !== topic && !anchor) return []
-      const note = JSON.parse(String(row.note)) as StoredNote
-      const id = row.scope === topic ? e.parent || anchor : anchor
-      const linked = id && (row.origin === digest(id) || note.replies?.includes(digest(id)))
-      if (row.scope !== topic && !linked) return []
-      if (note.repositories && !permitted?.(note.repositories)) return []
-      const title = note.repositories
-        ? JSON.stringify([note.title, note.summary])
-        : note.title.normalize('NFKC').toLowerCase()
-      if (seen.has(title)) return []
-      seen.add(title)
-      return [
-        {
-          ...visible(note),
-          ...(note.repositories ? { sourceHint: true } : {}),
-          ...(linked && note.repositories ? { linked: true } : {}),
-          updated: new Date(Number(row.updated)).toISOString(),
-          n: seen.size,
-        },
-      ]
-    })
+    return {
+      memory,
+      current,
+      apply: (change: Change, acceptable: (n: TopicNote, prior: TopicNote[]) => boolean) => {
+        if (!e.group || !e.chat || e.platform !== 'feishu' || !current()) return false
+        // Resolve only turn-local numbers. An omitted candidate, a second
+        // reference or an unseen title collision invalidates the entire batch.
+        const claimed = new Set<string>()
+        const take = (n: number) => {
+          const h = hits[n - 1]
+          if (!h || h.root || h.data.repositories || claimed.has(h.id)) return
+          claimed.add(h.id)
+          return h
+        }
+        const remove: TopicHit[] = []
+        for (const { n, evidence } of change.forget) {
+          const h = take(n)
+          if (!h || !e.text.includes(evidence)) return false
+          remove.push(h)
+        }
+        const writes: { note: TopicNote; merged: TopicHit[] }[] = []
+        const targets = new Set<string>()
+        for (const { replaces, merge, ...data } of change.topics) {
+          if (replaces && merge) return false
+          const merged: TopicHit[] = []
+          for (const n of merge ?? (replaces ? [replaces] : [])) {
+            const h = take(n)
+            if (!h) return false
+            merged.push(h)
+          }
+          const note = visible(data)
+          if (replaces) note.title = merged[0].data.title
+          if (
+            !safe(note) ||
+            !acceptable(
+              note,
+              merged.map((h) => visible(h.data)),
+            )
+          )
+            return false
+          const id = noteId(bot, e, note)
+          if (targets.has(id)) return false
+          targets.add(id)
+          if (
+            this.db.prepare('SELECT 1 FROM group_memory WHERE id=?').get(id) &&
+            !merged.some((h) => h.id === id)
+          )
+            return false
+          remove.push(...merged.filter((h) => h.id !== id))
+          writes.push({ note, merged })
+        }
+        // The caller owns the transaction. A failed write rolls back removals.
+        for (const h of remove) this.delete(bot, h.id)
+        for (const w of writes) this.put(bot, e, w.note, undefined, w.merged)
+        return !!(writes.length || remove.length)
+      },
+    }
   }
-  list(bot: string): GroupMemory[] {
+  list(bot: string, offset = 0, limit = 200): GroupMemory[] {
     return this.db
       .prepare(
-        'SELECT id,chat,scope,updated,note FROM group_memory WHERE bot=? AND updated>? ORDER BY updated DESC,rowid DESC LIMIT 200',
+        'SELECT id,chat,scope,updated,note FROM group_memory WHERE bot=? ORDER BY updated DESC,rowid DESC LIMIT ? OFFSET ?',
       )
-      .all(bot, Date.now() - retention)
+      .all(bot, limit, offset)
       .map((row) => ({
         ...visible(JSON.parse(String(row.note))),
         id: String(row.id),
@@ -142,8 +229,8 @@ export class GroupNotebook {
   }
   edit(bot: string, id: string, updated: number, changes: Omit<TopicNote, 'title'>) {
     const row = this.db
-      .prepare('SELECT chat,note FROM group_memory WHERE bot=? AND id=? AND updated=? AND updated>?')
-      .get(bot, id, updated, Date.now() - retention)
+      .prepare('SELECT chat,note FROM group_memory WHERE bot=? AND id=? AND updated=?')
+      .get(bot, id, updated)
     if (!row) return
     const note = { ...JSON.parse(String(row.note)), ...changes }
     if (!safe(note)) return
@@ -159,8 +246,5 @@ export class GroupNotebook {
     for (const { chat } of this.db.prepare('SELECT DISTINCT chat FROM group_memory WHERE bot=?').all(bot))
       if (!keep(String(chat)))
         this.db.prepare('DELETE FROM group_memory WHERE bot=? AND chat=?').run(bot, chat)
-  }
-  cleanup() {
-    this.db.prepare('DELETE FROM group_memory WHERE updated<=?').run(Date.now() - retention)
   }
 }

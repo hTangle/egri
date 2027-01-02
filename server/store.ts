@@ -451,7 +451,6 @@ export class Store {
           .run(Date.now() - 86400000)
     }
     this.images.cleanup()
-    this.notebook.cleanup()
     this.db.prepare('DELETE FROM preview_shares WHERE expires<=?').run(Date.now())
     this.db.prepare('DELETE FROM tickets WHERE expires<=?').run(Date.now())
     this.db

@@ -25,9 +25,19 @@ export const taskIntent = z.discriminatedUnion('egriTask', [
 
 const fact = z.string().trim().min(1).max(150)
 export const note = z.strictObject({
-  replaces: z.int().min(1).max(24).optional(),
+  replaces: ref.optional(),
+  merge: z.array(ref).min(2).max(8).optional(),
   title: z.string().trim().min(1).max(64),
-  summary: z.string().trim().min(1).max(400),
+  summary: z
+    .union([
+      z.string(),
+      z
+        .array(fact)
+        .min(1)
+        .max(6)
+        .transform((lines) => lines.join('\n')),
+    ])
+    .pipe(z.string().trim().min(1).max(400)),
   decisions: z.array(fact).max(5).default([]),
   tasks: z.array(fact).max(5).default([]),
 })
@@ -62,8 +72,16 @@ const definitions = {
     '决定本轮是否主动参与群讨论。传 action 及相应 participation、replyMode，正文另行输出。',
   ],
   egri_topics: [
-    z.strictObject({ topics: z.array(note).min(1).max(3) }),
-    '提议更新当前群或话题的讨论摘要。传 topics 数组。',
+    z
+      .strictObject({
+        topics: z.array(note).max(3).default([]),
+        forget: z
+          .array(z.strictObject({ n: ref, evidence: z.string().trim().min(2).max(200) }))
+          .max(8)
+          .default([]),
+      })
+      .refine((v) => v.topics.length + v.forget.length > 0),
+    '仅在完整 Markdown 答复之后，最后提议本范围的长期话题变更。topics 新增、replaces 更新或 merge 合并，forget 遗忘。',
   ],
   egri_sources: [
     z.strictObject({ action: z.enum(['code', 'reply', 'clarify']), references: refs }),

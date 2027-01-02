@@ -66,7 +66,7 @@ export class AssistantRetrieval {
   get busy() {
     return this.pending > 0
   }
-  private encode: Embed
+  readonly encode: Embed
   constructor(encode: Embed = embed) {
     this.encode = encode
   }

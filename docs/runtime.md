@@ -121,7 +121,7 @@ The assistant writes the reply in Markdown. It can call tools in the same turn w
 | `egri_privacy` | Requests a separate owner-only view of configuration or activity. The model never receives the report. |
 | `egri_participate` | Proposes a reply to an unmentioned group message or decides to stay silent. Group rules have the final say. Missing or invalid decisions keep the assistant silent. |
 | `egri_reply` | Selects a topic in automatic mode or cites discussion messages. A write request still goes through the original authorization flow. The tool cannot select a recipient. |
-| `egri_topics` | Proposes a batch of notes for the current group or topic when memory is enabled. A failed save rolls back the batch. |
+| `egri_topics` | Proposes new facts, corrections, merges and retirements for the current group or thread. A failed save rolls back the batch without discarding the answer. |
 | `egri_repository` | Lets the assistant choose authorized repositories, versions and search terms during a direct group mention. It only reads approved Git snapshots. |
 | `egri_sources` | Selects supporting passages from the current authorized code search. Egri checks references before attaching source paths. |
 
@@ -131,7 +131,15 @@ In automatic mode, the assistant can move the answer into a topic. A visible pro
 
 In a group, the assistant uses the current message, reply relationships, recent discussion and saved topics to interpret follow-ups from any member. It can answer without searching, inspect several authorized repositories or ask about a specific ambiguity. Each search checks access again. Search and citation tools run within the answer turn and can require a model continuation. There is no separate routing model. External network tools are unavailable after a repository lookup.
 
-When group context and memory are both enabled, verified citations can leave a short topic label, repository names, versions, abbreviated commits, relative paths and symbol names in the group notebook. These hints survive restarts and share the notebook limits of 24 entries per group and 30 days. They contain no source excerpts. A thread can see its own notes and its originating message. A quote can refer to a confirmed reply. Changes to repository access invalidate old hints. Delete a note or disable memory to remove saved context. Recent group messages are read separately under the group history setting.
+### Long-term group topics
+
+With group memory enabled, Egri stores topic summaries, decisions and open tasks locally across restarts. They have no age or count expiry. Enabling this version preserves existing notes but cannot recover notes already deleted. Recent platform messages still follow the separate group history settings.
+
+Each question searches only the current bot, group and thread. A thread may use its directly linked opening message as read-only context. Private memory has its own storage and index. Egri ranks permitted records locally using the offline encoder, exact titles, keyword overlap and reply links. It sends at most eight candidates, including recent context for short follow-ups. Missing vectors are cached on demand. If the encoder is unavailable, text matching and reply links still work.
+
+The assistant chooses which facts matter in the same answer turn. It can issue a final `egri_topics` call after the Markdown answer without another generation. No periodic summarizer or separate routing model runs. Changes refer to the numbers shown in that turn. Updates preserve a topic's title, merges consolidate related records, and forgetting requires evidence quoted from the current message. A stale, conflicting or out-of-scope change cancels the entire batch. The owner can page through all summaries, edit or delete them, or disable memory for a group to clear its records. Edits and deletions invalidate the corresponding vectors immediately.
+
+With group context enabled, the assistant can also label useful repository searches. Only verified citations can leave a repository hint with versions, abbreviated commits, relative paths and symbol names. Hints contain no source excerpts, are checked against current access before retrieval and cannot be rewritten as ordinary group facts by the topic tool.
 
 Private code searches retain separate, sender-specific hints in process memory for up to 30 minutes. Private hints never enter group discussions.
 
