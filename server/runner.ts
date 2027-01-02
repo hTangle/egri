@@ -337,7 +337,12 @@ export async function execute(
   }
   const worker = typeof activity === 'object' ? activity : undefined
   const onProgress = typeof activity === 'function' ? activity : worker?.progress
-  const turn = turnActions(bot ? job.assistantTools : [])
+  const turn = turnActions(
+    bot ? job.assistantTools : [],
+    repository
+      ? (selection) => repository.valid() && !!repository.references({ egri_sources: selection })?.length
+      : undefined,
+  )
   // A tool-only turn gets an empty plugin. It never opts into the owner's
   // local skills, filesystem, shell or scheduling permissions.
   const isolated =

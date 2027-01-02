@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { repositorySearch } from '../server/code/repository-search.ts'
 import { CodeSharing } from '../server/code/sharing.ts'
+import { turnActions } from '../server/assistant-actions.ts'
 import type { Runtime } from '../server/runtime/manager.ts'
 import type { SharedRepository } from '../shared.ts'
 
@@ -82,15 +83,31 @@ test('one live discussion can combine authorized evidence and cite it without le
     })
     const source = JSON.parse(data)[0].passages[0]
     assert.match(source.text, /reserveSlot/)
-    return {
-      answer: 'order-worker 正在运行，预订失败时会返回此错误。',
-      assistantCalls: { egri_sources: { action: 'code', references: [source.id] } },
-    }
+    const turn = turnActions(
+      ['egri_sources'],
+      (selection) => repository.valid() && !!repository.references({ egri_sources: selection })?.length,
+    )
+    const cite = (id: number) => turn.tools[0].call({ action: 'code', references: [id] })
+    await cite(source.id)
+    const same = JSON.parse(
+      await repository.action.call({ targets: [{ repository: repo.name }], query: phrase }),
+    )[0].passages[0]
+    assert.equal(same.seen, true)
+    assert.equal(same.id, source.id)
+    assert.equal(same.text, undefined)
+    const other = JSON.parse(
+      await repository.action.call({ targets: [{ repository: repo.name }], query: 'lookupInvoice' }),
+    )[0].passages[0]
+    await turn.tools[0].call({ action: 'code', references: [source.id, other.id] })
+    await assert.rejects(cite(999))
+    await assert.rejects(turn.tools[0].call({ action: 'reply', references: [] }))
+    return turn.finish({ answer: 'order-worker 正在运行，预订失败时会返回此错误。' })
   }
   const ask = (chat: string) => f.query(chat, signal, '环境 ID ' + envId + '，订单失败是为什么？')
   const result = await ask('oc_blue')
   assert.equal(calls, 1)
   assert.match(result?.answer ?? '', /order-worker.*参考文件.*src\/dispatch.go:/s)
+  assert.match(result?.answer ?? '', /invoice.ts:/)
   assert.deepEqual(f.store.notebook.list(f.bot), [])
   f.hub.personal = async (job) => {
     assert.ok(job.nativeSkills?.repository && !job.nativeSkills.environment)

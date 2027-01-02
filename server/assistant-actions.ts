@@ -105,7 +105,10 @@ export function validated<N extends AssistantAction>(result: Result, name: N) {
 
 // A call is only a proposal. No changes are committed until the surrounding
 // turn succeeds, with its original authorizations and snapshot still current.
-export function turnActions(names: AssistantAction[] = []) {
+export function turnActions(
+  names: AssistantAction[] = [],
+  canReviseSources?: (selection: Record<string, unknown>) => boolean,
+) {
   const calls: NonNullable<Result['assistantCalls']> = {}
   const tools: SkillAction[] = [...new Set(names)]
     .filter((name) => Object.hasOwn(definitions, name))
@@ -121,7 +124,13 @@ export function turnActions(names: AssistantAction[] = []) {
         },
         async call(value) {
           const data = schema.safeParse(value).data
-          if (!data || calls[name] || JSON.stringify(data).length > 8000)
+          // Searches can continue after an initial selection. Only a fresh,
+          // verified citation set may replace it. Side effects stay single-use.
+          if (
+            !data ||
+            JSON.stringify(data).length > 8000 ||
+            (calls[name] && !(name === 'egri_sources' && canReviseSources?.(data)))
+          )
             throw Error('Invalid or repeated action')
           calls[name] = data
           return '本轮参数已接收，工作台在本轮结束时验权处理。不要宣称操作已经完成。直接用 Markdown 回答用户，不展示工具和参数。'

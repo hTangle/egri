@@ -9,7 +9,10 @@ const quoted = /[【“「"`《]([^】”」"`》\n]{4,300})[】”」"`》]/gu
 // Tool queries often contain just the message, without quotation marks.
 export function literals(query: string) {
   const values = Array.from(query.matchAll(quoted), (m) => m[1])
-  if (!values.length && /\S\s+\S|\/[\w-]/u.test(query)) values.push(query)
+  if (!values.length) {
+    if (/\S\s+\S/u.test(query)) values.push(query)
+    for (const match of query.matchAll(/(?:^|\s)(\/[\w./-]+)/g)) values.push(match[1])
+  }
   return [...new Set(values.map((v) => v.trim().toLowerCase()))]
     .filter((v) => v.length >= 4 && v.length <= 300 && !/[\0\r\n]/.test(v))
     .slice(0, 8)
