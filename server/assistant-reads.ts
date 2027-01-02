@@ -9,7 +9,7 @@ import { realpathSync, statSync } from 'node:fs'
 import type { SkillSet } from './assistant-skills.ts'
 import { z } from 'zod'
 import type { SkillAction } from './assistant-skill-control.ts'
-import { environmentId, environmentTool } from './assistant-environment.ts'
+import { diagnosticInstructions, environmentId, environmentTool } from './assistant-environment.ts'
 import { pagedAction } from './query-pages.ts'
 import type { Lookup } from './consultation-history.ts'
 import { projectName } from './assistant-paths.ts'
@@ -32,6 +32,7 @@ export function readInstructionsFor(tools: AssistantTools, question?: string) {
     (tools.bash || targeted) &&
       '长结果自动选首尾和相关页。原查询 JSON 可加 view：size 每页字符数 200–64000，pages 页码数组（从 1 起，-1 末页），match 关键词或数组，previous 上次同工具页码数组，history 本会话检索词，take 历史条数 1–100。项目文件和 Git 用当前查询的 pages 或行号，不取上次结果。禁止为翻页或查历史另调工具、重复执行。',
     '问到具体系统的现状、异常或原因，主动查本轮可访问的真实数据，再依据结果决定还要查什么。优先查最直接的证据。结果为空、范围太大、参数有误或部分查询受限时，自己核对对象、调整范围或换有权限的证据继续查。不要让用户代做你能做的检查。',
+    targeted && tools.bash && diagnosticInstructions,
     environment &&
       !targeted &&
       '查询指定环境需要本人在本轮提供唯一环境编号（含链接）。缺少时询问，禁止通过其他通道访问。',

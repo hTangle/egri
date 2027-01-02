@@ -131,6 +131,10 @@ In automatic mode, the assistant can move the answer into a topic. A visible pro
 
 In a group, the assistant uses the current message, reply relationships, recent discussion and saved topics to interpret follow-ups from any member. It can answer without searching, inspect several authorized repositories or ask about a specific ambiguity. Each search checks access again. Search and citation tools run within the answer turn and can require a model continuation. There is no separate routing model. External network tools are unavailable after a repository lookup.
 
+When both environment and source access are available, the assistant can check a live symptom against the implementation in the same turn. It chooses the evidence to collect and distinguishes a repository snapshot from a verified deployment revision. A status check alone does not require a code search. Environment and repository grants remain independent.
+
+Repository searches prioritize exact error text and include nearby conditions within the existing excerpt budget. Whole-file secret scanning still applies. If the stricter message filter flags a file that passed scanning, only separately checked, complete functions with recognizable boundaries can be returned. Omitted lines retain their positions for citations.
+
 ### Long-term group topics
 
 With group memory enabled, Egri stores topic summaries, decisions and open tasks locally across restarts. They have no age or count expiry. Enabling this version preserves existing notes but cannot recover notes already deleted. Recent platform messages still follow the separate group history settings.

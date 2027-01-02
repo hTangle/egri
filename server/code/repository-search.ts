@@ -7,10 +7,31 @@ import { relative } from 'node:path'
 import { tree, readDocument, type Document } from './collection.ts'
 import { passages, terms } from './search.ts'
 import { snapshot } from './branches.ts'
-import { fragments, diagnosticPaths, diagnosticPassages } from './diagnostics.ts'
+import { fragments, literals, diagnosticPaths, diagnosticPassages } from './diagnostics.ts'
 import { searchQuery } from './questions.ts'
 
 type Trees = Map<string, Awaited<ReturnType<typeof tree>>>
+
+// readDocument has already vetted the entire blob, including secret scanning.
+// The stricter message filter also flags ordinary auth field assignments.
+// In mixed files keep only independently shareable, self-contained functions.
+// Everything else stays blank so citations retain their original line numbers.
+function isolatedFunctions({ path, lines }: Document) {
+  const visible = lines.map(() => '')
+  let start = -1
+  for (const [i, line] of lines.entries()) {
+    if (/^(?:(?:export|default|async|pub)\s+)*(?:func|function|fn)\s+.*\{\s*$/.test(line)) {
+      start = i
+    } else if (start >= 0 && /^}\s*$/.test(line)) {
+      if (shareableText(path, lines.slice(start, i + 1).join('\n'))) {
+        for (let j = start; j <= i; j++) visible[j] = lines[j]
+      }
+      start = -1
+    }
+  }
+  if (visible.some(Boolean) && shareableText(path, visible.join('\n'))) return { path, lines: visible }
+}
+
 // Search a pinned commit, then read blobs only from the filtered regular-file tree.
 // No model-supplied paths, working tree, symlinks, shell or external text converters.
 export async function repositorySearch(
@@ -66,7 +87,8 @@ export async function repositorySearch(
       .map((n) => n.slice(commit.length + 1)),
   )
   const clues = related ? [] : fragments(query)
-  const priority = await diagnosticPaths(directory, commit, clues, files)
+  const exact = related ? [] : literals(query)
+  const priority = await diagnosticPaths(directory, commit, clues, files, exact)
   const declared = await definitions(directory, commit, query, signal)
   signal.throwIfAborted()
   const candidates = [...files.values()].filter((file) => !related?.exclude.has(file.path))
@@ -75,11 +97,11 @@ export async function repositorySearch(
       const path = file.path.toLowerCase()
       const score = words.reduce((n, word) => n + (path.includes(word) ? word.length : 0), 0)
       const base = priority(file.path) + score + (matches.has(file.path) ? 1 : 0)
-      const exact = query.toLowerCase().includes(path)
+      const named = query.toLowerCase().includes(path)
       return {
         file,
-        score: base + (declared.has(file.path) ? (clues.length ? 25 : 80) : 0) + (exact ? 140 : 0),
-        secondary: secondarySource.test(path) && !exact,
+        score: base + (declared.has(file.path) ? (clues.length ? 25 : 80) : 0) + (named ? 140 : 0),
+        secondary: secondarySource.test(path) && !named,
       }
     })
     .filter(({ score }) => score > 0)
@@ -105,7 +127,13 @@ export async function repositorySearch(
     for (const [offset, r] of batch.entries()) {
       if (r.status === 'fulfilled' && shareableText(r.value.path, r.value.lines.join('\n')))
         docs.push(r.value)
-      else filtered?.(selected[i + offset].path)
+      else {
+        filtered?.(selected[i + offset].path)
+        if (r.status === 'fulfilled') {
+          const safe = isolatedFunctions(r.value)
+          if (safe) docs.push(safe)
+        }
+      }
     }
   }
   // A compound symbol supplied on its own is a lookup, not a request for
@@ -113,7 +141,7 @@ export async function repositorySearch(
   if (!related && /^[a-zA-Z_$][\w$]*$/.test(query) && /[a-z][A-Z]|_/.test(query)) {
     return passages(docs, query, true).filter((p) => p.text.includes(query))
   }
-  const diagnostic = diagnosticPassages(docs, query, clues)
+  const diagnostic = diagnosticPassages(docs, query, clues, exact)
   if (diagnostic.length) return diagnostic
   const eligible = related
     ? docs.filter((doc) => doc.lines.some((line) => related.symbols.some((sym) => line.includes(sym))))

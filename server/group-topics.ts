@@ -15,6 +15,7 @@ import { discussionCandidate } from './assistant-retrieval.ts'
 import type { GroupLine } from './feishu-history.ts'
 import { credential, shareableText } from './runtime/steps.ts'
 import { groupSearchInstructions } from './code/group-search.ts'
+import { diagnosticInstructions } from './assistant-environment.ts'
 import { key } from './store.ts'
 import { groupConsultation } from './assistant-process.ts'
 import { parseEnvelope, containsControl, displayField } from './reply-envelope.ts'
@@ -215,6 +216,7 @@ export async function discuss({
     persona(bot, true),
     system,
     search ? groupSearchInstructions : '',
+    search && environment ? diagnosticInstructions : '',
     search && external
       ? '本轮查询源码之前先以 {} 调用 local:egri_repository 获取 repositories 和相关议题。调用后不可再使用外部网络。'
       : '',

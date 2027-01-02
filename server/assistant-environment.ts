@@ -7,6 +7,9 @@ import { prepareLegacy, type LegacyTransport } from './legacy-environment.ts'
 import { RemoteReadError } from './assistant-query.ts'
 import { commandTool } from './environment-command.ts'
 
+export const diagnosticInstructions =
+  '需要解释现场异常时，若结论取决于程序实现，主动结合已授权源码和实测交叉验证。自行判断哪些证据能区分不同解释，例如用脱敏后的报错原文定位调用方，核对实际触发条件，再按需实测关键假设。不要凭名称猜测调用关系，也不要把症状当根因。仅问现状或证据已充分时无需扩大查询。不要将日志原文、标识或敏感值传给其他工具。未核对部署版本时，区分仓库实现与现场已确认的事实。'
+
 // Authorize one explicit ID from this message only. Never use the model's
 // context (history, quoted logs, screenshots, tool results) as an ID source.
 export function environmentId(text: string) {

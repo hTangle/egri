@@ -3,12 +3,24 @@ import { gitRead } from '../runtime/repository.ts'
 import type { Document } from './collection.ts'
 import { terms } from './search.ts'
 
+const quoted = /[【“「"`《]([^】”」"`》\n]{4,300})[】”」"`》]/gu
+
+// Preserve a diagnostic as a single fixed string before tokenizing it.
+// Tool queries often contain just the message, without quotation marks.
+export function literals(query: string) {
+  const values = Array.from(query.matchAll(quoted), (m) => m[1])
+  if (!values.length && /\S\s+\S|\/[\w-]/u.test(query)) values.push(query)
+  return [...new Set(values.map((v) => v.trim().toLowerCase()))]
+    .filter((v) => v.length >= 4 && v.length <= 300 && !/[\0\r\n]/.test(v))
+    .slice(0, 8)
+}
+
 // A short literal from an error is usually more discriminating than
 // filenames containing a popular component name. Match overlapping fragments
 // so that a paraphrase does not have to reproduce the diagnostic verbatim.
 export function fragments(query: string) {
   const fragments = new Set<string>()
-  for (const m of query.matchAll(/[【“「"`《]([^】”」"`》\n]{4,300})[】”」"`》]/gu)) {
+  for (const m of query.matchAll(quoted)) {
     for (const [part] of m[1].matchAll(/[\p{Script=Han}]{4,}|[a-zA-Z_0-9.-]{5,}/gu)) {
       if (/^[\p{Script=Han}]/u.test(part)) {
         for (let i = 0; i <= part.length - 4 && fragments.size < 24; i++)
@@ -27,10 +39,12 @@ export async function diagnosticPaths(
   commit: string,
   clues: string[],
   allowed: Map<string, unknown>,
+  exact: string[],
 ) {
   const matches = new Set<string>()
   const nearby = new Set<string>()
-  if (clues.length) {
+  async function locate(needles: string[]) {
+    if (!needles.length) return
     const result = await gitRead(
       directory,
       [
@@ -42,7 +56,7 @@ export async function diagnosticPaths(
         '-F',
         '-l',
         '-z',
-        ...clues.flatMap((w) => ['-e', w]),
+        ...needles.flatMap((w) => ['-e', w]),
         commit,
         '--',
       ],
@@ -56,16 +70,19 @@ export async function diagnosticPaths(
       if (!secondary.test(path)) nearby.add(dirname(path))
     }
   }
+  await locate(exact)
+  const literal = matches.size > 0
+  if (!literal) await locate(clues)
   return (path: string) =>
-    (matches.has(path) ? 100 : 0) +
+    (matches.has(path) ? (literal && !secondary.test(path) ? 500 : 100) : 0) +
     (nearby.has(dirname(path)) ? 30 : 0) -
     (nearby.size && secondary.test(path) ? 110 : 0)
 }
 
 // Expand around the exact throw site and nearby operation definitions. Use
 // only the already filtered documents, preserving the evidence byte budget.
-export function diagnosticPassages(docs: Document[], query: string, clues: string[]) {
-  if (!clues.length) return []
+export function diagnosticPassages(docs: Document[], query: string, clues: string[], exact: string[]) {
+  if (!clues.length && !exact.length) return []
   const words = terms(query)
   const actions = words.filter((w) =>
     ['delete', 'remove', 'create', 'update', 'upload', 'download', 'publish', 'restore', 'save'].includes(
@@ -78,7 +95,9 @@ export function diagnosticPassages(docs: Document[], query: string, clues: strin
       if (secondary.test(doc.path)) return []
       const rows = doc.lines.map((line, at) => {
         const text = line.toLowerCase()
-        const hits = clues.filter((w) => text.includes(w)).length
+        const hits = exact.some((v) => text.includes(v))
+          ? clues.length + 1
+          : clues.filter((w) => text.includes(w)).length
         const wordsHit = words.filter((w) => text.includes(w)).length
         const action = actions.some((w) => text.includes(w))
         const score =
@@ -139,6 +158,21 @@ export function diagnosticPassages(docs: Document[], query: string, clues: strin
     const cap = Math.min(budget, site.kind === 'helper' ? 1000 : 2100)
     let size = doc.lines[at].length
     if (size > cap) continue
+    // An error return often comes after the conditions that explain it.
+    // Include its enclosing declaration when it fits the existing budget.
+    if (site.hits > clues.length) {
+      const start = doc.lines
+        .slice(Math.max(0, at - 40), at + 1)
+        .findLastIndex((line) => declaration.test(line))
+      if (start >= 0) {
+        const from = Math.max(0, at - 40) + start
+        const length = doc.lines.slice(from, hi).join('\n').length
+        if (length <= cap) {
+          lo = from
+          size = length
+        }
+      }
+    }
     while (hi - lo < 48) {
       const before =
         lo > 0 && (at - lo < (hi - at) * (site.kind === 'caller' ? 1.5 : 0.45) || hi === doc.lines.length)
