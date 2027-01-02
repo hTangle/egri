@@ -45,7 +45,12 @@ export const reviewPlugin = plugin('EGRI_REVIEW_PLUGIN', (value) =>
 type Resolve = (id: string, signal: AbortSignal, request: typeof fetch) => Promise<unknown>
 type ExecuteRead = (
   command: string,
-  context: { scope: 'group' | 'owner'; read: (pipeline: string[][]) => Promise<string> },
+  context: {
+    scope: 'group' | 'owner'
+    groupKey?: string
+    read: (pipeline: string[][]) => Promise<string>
+    snapshot: (pipeline: string[][]) => Promise<string>
+  },
 ) => Promise<string>
 
 // A command policy belongs to the reviewed server module, never to the

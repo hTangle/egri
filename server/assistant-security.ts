@@ -82,7 +82,7 @@ export async function guardedCall(
     const message =
       (reason === 'invalid' || reason === 'unavailable') &&
       (name === 'group_environment' || name === 'environment_status')
-        ? '本次环境查询未获准或未取得结果。传 help 核对只读能力，按定义调整参数或选择其他已授权证据。不得改用其他连接，不要把查询转成写入。'
+        ? '此操作或参数不在可用范围内，未取得证据。不要重复相同尝试；需要时传 help 查看只读能力。不能由此推断目标不存在、连接失败或需要写入。'
         : reason === 'invalid' && projectToolNames.includes(name)
           ? '查询参数无效或路径受限。可用 help 核对定义，project 为项目编号，path 为项目内相对路径。'
           : reason === 'unavailable'

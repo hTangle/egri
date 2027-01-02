@@ -57,6 +57,10 @@ export const readOnly = {
 
 The policy is trusted server code. Keep it self-contained in the reviewed file. Its description is visible to the model. Use a least-privileged account and enforce read access at the destination. Validate the executable, arguments, selected fields and any network destination before calling `read`. Never pass model text to a shell, interpreter or unvalidated program. Egri quotes arguments for Bash, but the policy must also prevent unsafe program options, writes and credential reads. Limit results at the source before Egri filters them. A successful command must perform at least one read.
 
+For reusable data, `execute` also receives `snapshot(pipeline)`. Use it to filter a previously sanitized data set several ways in one turn. The cache belongs to the current action and target. Egri rechecks authorization on every use, labels reused evidence and discards snapshots on `fresh: true`. Keep using `read` for independent measurements and destination validation. Remove sensitive fields before transport and before filtering. Report which records were searched, omitted or truncated so the assistant can distinguish missing evidence from an absent event.
+
+To restrict a sensitive operation to a subset of authorized rooms, a policy may check `groupKey`, a server-supplied SHA-256 digest of `JSON.stringify([botId, chatId])`. Never accept this key from the model. Deny room-specific access if it is missing. Log excerpts may contain business information even after masking. Review visibility separately from access to aggregate counts.
+
 The module fingerprint is part of the group grant. After a policy edit, restart Egri, review the new scope and renew the group grant. An active turn cannot pick up a replacement module. Command policies replace the built-in query catalog for both scopes and cannot be combined with `groupProbePaths` or `groupDiagnostics`.
 
 ### Legacy registry adapters

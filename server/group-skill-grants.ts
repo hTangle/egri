@@ -175,6 +175,7 @@ export async function groupSkillTurn(
         check,
         assistantLimits(item),
         target,
+        hash(JSON.stringify([bot, chat])),
       )
     }
   }

@@ -28,7 +28,8 @@ test(
     export const transport='skill'
     export const readOnly={
       description:'Inspect the sample.',
-      async execute(command,{scope, read}) {
+      async execute(command,{scope, read, snapshot}) {
+        if(command.startsWith('view ')) return (await snapshot([['date']]))+' '+command.slice(5)
         if(command==='sample') return read([['printf','%s',scope]])
         if(command==='quoted') return read([['printf','%s',"it's $(false)"],['cat']])
         if(command==='empty') return 'not evidence'
@@ -87,6 +88,23 @@ test(
     )
     assert.ok(group)
     const normal = group.action(signal)
+    let samples = 0
+    const observe = async () => 'reading ' + ++samples
+    const first = group.action(signal, observe)
+    assert.match(await first.call({ command: 'help' }), /Inspect the sample/)
+    assert.equal(await first.call({ command: 'view a' }), 'reading 1 a')
+    assert.match(await first.call({ command: 'view b' }), /复用[^\n]*\nreading 1 b/)
+    assert.equal(await first.call({ command: 'view c', fresh: true }), 'reading 2 c')
+    assert.equal(await group.action(signal, observe).call({ command: 'view d' }), 'reading 3 d')
+    assert.equal(await first.call({ command: 'sample' }), 'reading 4')
+    assert.equal(await first.call({ command: 'sample' }), 'reading 5')
+    live = false
+    await assert.rejects(first.call({ command: 'view a' }), /grant revoked/)
+    live = true
+    let failed = 0
+    const retry = group.action(signal, async () => (failed++ ? 'safe' : 'password=example'))
+    await assert.rejects(retry.call({ command: 'view a' }), /unsafe output/)
+    assert.equal(await retry.call({ command: 'view b' }), 'safe b')
     assert.equal((await normal.call({ command: 'sample' })).trim(), 'group')
     let calls = 0
     const tool = group.action(signal, async (_script, _root, target, command) => {

@@ -132,16 +132,7 @@ export function assistantReads(access: ReadAccess, signal: AbortSignal, cwd: str
           signal,
           (views, command) => {
             check()
-            return localQuery(
-              prelude + command,
-              views,
-              signal,
-              cwd,
-              views,
-              false,
-              limits,
-              bashNetwork,
-            )
+            return localQuery(prelude + command, views, signal, cwd, views, false, limits, bashNetwork)
           },
           (root, filtered) => access.security?.log('project', filtered ? 'filtered' : 'allowed', root),
           access.views,

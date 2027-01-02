@@ -107,6 +107,7 @@ export async function bindGroupEnvironment(
   valid: () => boolean,
   limits: AssistantLimits,
   target?: ReturnType<typeof import('./group-targets.ts').groupTarget>,
+  groupKey?: string,
 ) {
   const id = environmentId(question) ?? target?.id
   if (!id) return
@@ -125,6 +126,7 @@ export async function bindGroupEnvironment(
     if (environmentPlugin?.readOnly)
       return commandTool({
         scope: 'group',
+        groupKey,
         root,
         id,
         signal,
