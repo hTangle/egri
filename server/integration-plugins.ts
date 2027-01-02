@@ -1,5 +1,6 @@
 import { projectToolNames } from './project-tools.ts'
-import { lstatSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 import { createRequire } from 'node:module'
 import { z } from 'zod'
@@ -8,18 +9,21 @@ import type { ReadDiff } from './code/merge-request.ts'
 // Server operators can opt into trusted code. Never discover executable
 // plugins from a project, a browser request, or a workspace's saved data.
 const load = createRequire(import.meta.url)
+function checkModule(file: string) {
+  if (!isAbsolute(file) || !file.endsWith('.mjs')) throw Error()
+  const stat = lstatSync(file)
+  if (
+    !stat.isFile() ||
+    (process.platform !== 'win32' &&
+      (stat.mode & 0o022 || (stat.uid !== 0 && stat.uid !== process.getuid?.())))
+  )
+    throw Error()
+}
 function plugin<T>(key: string, parse: (module: unknown) => T): T | undefined {
   const file = process.env[key]
   if (!file) return
   try {
-    if (!isAbsolute(file) || !file.endsWith('.mjs')) throw Error()
-    const stat = lstatSync(file)
-    if (
-      !stat.isFile() ||
-      (process.platform !== 'win32' &&
-        (stat.mode & 0o022 || (stat.uid !== 0 && stat.uid !== process.getuid?.())))
-    )
-      throw Error()
+    checkModule(file)
     return Object.freeze(parse(load(file)))
   } catch {
     throw Error('Invalid or unavailable server plugin for ' + key)
@@ -39,6 +43,24 @@ export const reviewPlugin = plugin('EGRI_REVIEW_PLUGIN', (value) =>
 )
 
 type Resolve = (id: string, signal: AbortSignal, request: typeof fetch) => Promise<unknown>
+type ExecuteRead = (
+  command: string,
+  context: { scope: 'group' | 'owner'; read: (pipeline: string[][]) => Promise<string> },
+) => Promise<string>
+
+// A command policy belongs to the reviewed server module, never to the
+// assistant or the project. Pin the actual file, not a self-reported version.
+const environmentFile = process.env.EGRI_ENVIRONMENT_PLUGIN
+function policyHash() {
+  if (!environmentFile) return
+  try {
+    checkModule(environmentFile)
+    return createHash('sha256').update(readFileSync(environmentFile)).digest('hex')
+  } catch {
+    throw Error('Invalid or unavailable server plugin for EGRI_ENVIRONMENT_PLUGIN')
+  }
+}
+const initialHash = policyHash()
 export const environmentPlugin = plugin('EGRI_ENVIRONMENT_PLUGIN', (value) =>
   z
     .object({
@@ -70,6 +92,13 @@ export const environmentPlugin = plugin('EGRI_ENVIRONMENT_PLUGIN', (value) =>
         )
         .optional(),
       transport: z.enum(['skill', 'legacy']).default('legacy'),
+      readOnly: z
+        .strictObject({
+          description: z.string().trim().min(1).max(1800),
+          execute: z.custom<ExecuteRead>((fn) => typeof fn === 'function'),
+        })
+        .readonly()
+        .optional(),
       groupDiagnostics: z
         .record(
           z.string().regex(/^[a-z][a-z0-9_-]{0,30}$/),
@@ -95,8 +124,21 @@ export const environmentPlugin = plugin('EGRI_ENVIRONMENT_PLUGIN', (value) =>
       resolveTarget: z.custom<Resolve>((fn) => typeof fn === 'function').optional(),
     })
     .refine((p) => (p.transport === 'skill' ? p.allowNative : !!p.resolveTarget))
+    .refine(
+      (p) =>
+        !p.readOnly ||
+        (p.transport === 'skill' &&
+          !p.groupProbePaths &&
+          !p.groupDiagnostics &&
+          initialHash === policyHash()),
+    )
     .parse(value),
 )
+export function commandFingerprint() {
+  if (!environmentPlugin?.readOnly) return
+  if (!initialHash || policyHash() !== initialHash) throw Error('environment adapter changed')
+  return initialHash
+}
 
 // A site can preserve its existing CLI provider names and persisted routing
 // fields. No plugin may select an arbitrary gateway URL or change a model.

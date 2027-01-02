@@ -41,6 +41,8 @@ function catalogEntry(schema: SkillAction['schema']) {
     case 'group_environment':
       return 'args 传 JSON 字符串。传 help 只查定义。' + schema.description
     case 'environment_status':
+      if ('command' in ((schema.inputSchema as { properties?: object }).properties ?? {}))
+        return '可选 view，传 help 只查定义。' + schema.description
       return (
         'args 传 JSON 字符串，必填 query，可选 view、container、lines（1 至 300）、previous。传 help 只查定义。' +
         schema.description
@@ -131,7 +133,12 @@ export async function skillPermission(
       try {
         args = await action.call(value)
       } catch (error) {
-        if (projectToolNames.includes(name) || name === 'readonly_bash' || name === 'group_environment') {
+        if (
+          projectToolNames.includes(name) ||
+          name === 'readonly_bash' ||
+          name === 'group_environment' ||
+          name === 'environment_status'
+        ) {
           const failure =
             error instanceof z.ZodError
               ? ('invalid' as const)

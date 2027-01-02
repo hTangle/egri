@@ -1,4 +1,4 @@
-import { environmentPlugin } from './integration-plugins.ts'
+import { commandFingerprint, environmentPlugin } from './integration-plugins.ts'
 import type { AssistantLimits } from '../shared.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { lstatSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs'
@@ -14,6 +14,7 @@ import { runQuery, RemoteReadError, queryFailure } from './assistant-query.ts'
 // Hand the verified bytes to Bash: a concurrent skill update cannot replace them.
 export function nativeEnvironmentScript(root: string, home = homedir()) {
   if (!environmentPlugin?.allowNative) return
+  commandFingerprint()
   // A registry approval must never authorize a change of trust boundary.
   const suffix = environmentPlugin.transport === 'skill' ? '.skill.sha256' : '.sha256'
   const pin = join(home, '.config', 'egri', environmentPlugin.skill + suffix)

@@ -7,7 +7,8 @@ import { admissible, safeContent } from './assistant-content.ts'
 import { environmentId, environmentInput, remoteQuery } from './assistant-environment.ts'
 import { discoverSkills } from './assistant-skills.ts'
 import { nativeEnvironmentScript, runEnvironmentScript } from './environment-skill.ts'
-import { environmentPlugin } from './integration-plugins.ts'
+import { commandFingerprint, environmentPlugin } from './integration-plugins.ts'
+import { commandTool } from './environment-command.ts'
 import { checkDescription, checkInput, checkPod } from './environment-checks.ts'
 import { RemoteReadError, displayQuery } from './assistant-query.ts'
 import { hideLocalPaths } from './assistant-paths.ts'
@@ -36,6 +37,7 @@ function pinned(home: string, root: string) {
           p.script,
           root,
           script,
+          ...(p.readOnly ? ['command-policy-v1', commandFingerprint()] : []),
           ...(p.groupProbePaths ? [p.groupProbePaths] : []),
           ...(p.groupDiagnostics ? [p.groupDiagnostics] : []),
         ]),
@@ -120,6 +122,20 @@ export async function bindGroupEnvironment(
     return approval.script
   }
   const action = (signal: AbortSignal, run = runEnvironmentScript): SkillAction => {
+    if (environmentPlugin?.readOnly)
+      return commandTool({
+        scope: 'group',
+        root,
+        id,
+        signal,
+        limits,
+        current,
+        run,
+        attempted: () => {
+          attempted = true
+        },
+        confirm: target?.confirm,
+      })
     let blocked: string | undefined
     return {
       attempted: () => {

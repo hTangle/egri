@@ -73,8 +73,8 @@ export const english: Readonly<Record<string, string>> = {
     'Verify the plugin, skill installation and script fingerprint before granting access.',
   '原授权与当前查询能力不匹配，请单独确认。':
     'The existing grant does not cover this adapter version. Review the new access separately.',
-  '首次 @ 助手时指定一个环境 ID。启用群上下文和记忆后，查询成功即可在同一话题继续 @ 追问。支持只读诊断和健康检查，不允许任意命令、写入或读取凭据。':
-    'Mention the assistant with one environment ID. With group context and memory enabled, mention it again in the same thread after a successful query. Read-only diagnostics and health checks are available. No custom commands, writes or credential access.',
+  '首次 @ 助手时指定一个环境 ID。启用群上下文和记忆后，查询成功即可在同一话题继续 @ 追问。可用的只读操作由服务器插件决定。禁止写入和读取凭据。':
+    'Mention the assistant with one environment ID. With group context and memory enabled, mention it again in the same thread after a successful query. The server plugin defines the available read-only operations. Writes and credential access are blocked.',
   服务重启: 'Service restarted',
   执行器异常退出: 'Agent exited unexpectedly',
   正在核对原生会话与工作区: 'Checking the native session and workspace',
@@ -1270,8 +1270,8 @@ export const english: Readonly<Record<string, string>> = {
   '按需读取技能说明。运行随附脚本还需开启只读 Bash。':
     'Read instructions on demand. Bundled scripts also need read-only Bash.',
   环境查询: 'Environment queries',
-  '仅本人在当条消息中提供唯一环境 ID 时，可查状态和日志。':
-    'Status and logs require the owner to supply one environment ID in the current message.',
+  '仅本人在当条消息中提供唯一环境 ID 后，助手可按需执行插件允许的只读查询。':
+    'The assistant can use the plugin’s read-only operations when the owner supplies one environment ID in the current message.',
   '编程派发与 MR 评审': 'Coding tasks and MR review',
   '本人网页点名项目并明确要求开发时自动启动，私聊保留首次授权。自动验证、修复并回传，仍按工具权限审批。':
     'Explicit web development requests naming a project start automatically. Private chats require initial approval. Verification, fixes and replies continue automatically with tool approvals.',

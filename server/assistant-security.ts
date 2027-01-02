@@ -80,8 +80,9 @@ export async function guardedCall(
     security?.log(name, reason, resource)
     // Never forward an exception or arbitrary tool-provided text to the model.
     const message =
-      reason === 'invalid' && name === 'group_environment'
-        ? '未能执行本次查询。可传 help 核对参数。仅用工具定义的字段，不传命令、目标地址或路径。'
+      (reason === 'invalid' || reason === 'unavailable') &&
+      (name === 'group_environment' || name === 'environment_status')
+        ? '本次环境查询未获准或未取得结果。传 help 核对只读能力，按定义调整参数或选择其他已授权证据。不得改用其他连接，不要把查询转成写入。'
         : reason === 'invalid' && projectToolNames.includes(name)
           ? '查询参数无效或路径受限。可用 help 核对定义，project 为项目编号，path 为项目内相对路径。'
           : reason === 'unavailable'

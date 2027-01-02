@@ -307,6 +307,7 @@ export async function execute(
   // or the authorized catalog to a subsequent external network tool.
   const repository = access && 'kind' in access ? access.turn.repository : undefined
   const environment = access && 'kind' in access ? access.turn.environment : undefined
+  let environmentRead = false
   const online =
     network &&
     security &&
@@ -315,12 +316,11 @@ export async function execute(
     (network.search || network.fetch || network.servers.length)
       ? networkBridge(
           network,
-          repository || environment
-            ? {
-                ...security,
-                valid: () => !repository?.attempted && !environment?.attempted && security.valid(),
-              }
-            : security,
+          {
+            ...security,
+            valid: () =>
+              !environmentRead && !repository?.attempted && !environment?.attempted && security.valid(),
+          },
           signal,
           access && 'toolChars' in access ? access.toolChars : 24000,
         )
@@ -576,6 +576,8 @@ export async function execute(
         if (grants && actions && event.type === 'control_request') {
           const internal = actions.some((a) => 'local:' + a.schema.name === event.request?.input?.skill)
           const requested = event.request?.input?.skill
+          if (requested === 'local:environment_status' || requested === 'local:group_environment')
+            environmentRead = true
           const skill =
             typeof requested === 'string' && requested.startsWith('local:') ? requested.slice(6) : ''
           const grantedSkill = group?.turn.skills.has(skill) || reads?.skills.names.has(skill)

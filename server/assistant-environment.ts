@@ -5,6 +5,7 @@ import type { SkillAction } from './assistant-skill-control.ts'
 import { nativeEnvironmentScript, runEnvironmentScript } from './environment-skill.ts'
 import { prepareLegacy, type LegacyTransport } from './legacy-environment.ts'
 import { RemoteReadError } from './assistant-query.ts'
+import { commandTool } from './environment-command.ts'
 
 // Authorize one explicit ID from this message only. Never use the model's
 // context (history, quoted logs, screenshots, tool results) as an ID source.
@@ -138,6 +139,28 @@ export function environmentTool(
   transport?: LegacyTransport,
   limits?: AssistantLimits,
 ): SkillAction {
+  if (environmentPlugin?.readOnly) {
+    let initial: string | undefined
+    try {
+      initial = nativeEnvironmentScript(root)
+    } catch {
+      // A changed adapter must not prevent the assistant from answering
+      // the rest of the question. The tool remains closed for this turn.
+      initial = undefined
+    }
+    return commandTool({
+      scope: 'owner',
+      id,
+      root,
+      signal,
+      limits,
+      current() {
+        check()
+        if (!initial || nativeEnvironmentScript(root) !== initial) throw Error('environment changed')
+        return initial
+      },
+    })
+  }
   let blocked: string | undefined
   return {
     schema: {

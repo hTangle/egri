@@ -109,6 +109,12 @@ export function runQuery(
       if (signal.aborted) return reject(signal.reason)
       if (gitOutput)
         return stopped || code !== 0 ? reject(Error('Git 读取失败或超过安全上限')) : resolve(stdout)
+      if (adapter && stopped)
+        return reject(
+          new RemoteReadError(
+            stopped === 'size' ? '查询结果过长，请缩小范围。' : '等待查询结果超时，未取得完整结果。',
+          ),
+        )
       if (stopped === 'size') return resolve('查询结果过长，请缩小范围。')
       if (stopped) return resolve('等待查询结果超时，未取得完整结果。')
       if (adapter) {

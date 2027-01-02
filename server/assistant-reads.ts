@@ -36,7 +36,9 @@ export function readInstructionsFor(tools: AssistantTools, question?: string) {
       !targeted &&
       '查询指定环境需要本人在本轮提供唯一环境编号（含链接）。缺少时询问，禁止通过其他通道访问。',
     targeted &&
-      '涉及指定环境的排查，首先调用 Skill local:environment_status，通过该技能只读核实状态、调度和日志。args 传 JSON 字符串，如 {"query":"pods","filter":"服务名"}。链接中的 env_id 已算本人提供的编号。缺少唯一编号才询问编号，已给编号但工具缺失就说明本轮无法访问。仅查主机概况不能证明服务状态。连接或身份校验被阻断时，不重复尝试或改走其他通道。单条仓库查询失败不代表仓库权限被拒。仅根据工具明确返回的失败阶段解释原因，未进入认证不可称为账号或凭据故障，不承诺本轮结束后自动重试。若未取得任何现场证据，直接用一句话说明具体阻碍和下一步，不重复提问内容或环境 ID，不展开推测或未核实的原因。',
+      (environmentPlugin?.readOnly
+        ? '涉及指定环境现场排查，使用 Skill local:environment_status，按本轮工具说明传 {"command":"只读命令"}，按需要自行组合命令、评估证据和继续实测。禁止读取凭据、向任意地址请求或让其他工具代连。查询被拒时区分操作范围与连接故障。'
+        : '涉及指定环境的排查，首先调用 Skill local:environment_status，通过该技能只读核实状态、调度和日志。args 传 JSON 字符串，如 {"query":"pods","filter":"服务名"}。链接中的 env_id 已算本人提供的编号。缺少唯一编号才询问编号，已给编号但工具缺失就说明本轮无法访问。仅查主机概况不能证明服务状态。连接或身份校验被阻断时，不重复尝试或改走其他通道。单条仓库查询失败不代表仓库权限被拒。仅根据工具明确返回的失败阶段解释原因，未进入认证不可称为账号或凭据故障，不承诺本轮结束后自动重试。若未取得任何现场证据，直接用一句话说明具体阻碍和下一步，不重复提问内容或环境 ID，不展开推测或未核实的原因。'),
     '回答先说实际查到了什么，再给有依据的结论。区分实测、推断和未核实项。没有可继续的查询时，简短说明已确认的事实、具体阻碍和解除阻碍所需的最小一步。除非用户要求通用教程，不要罗列常见原因、排查清单或占位命令。',
   ]
     .filter(Boolean)
@@ -83,6 +85,9 @@ export function assistantReads(access: ReadAccess, signal: AbortSignal, cwd: str
     environmentSkill: permissions.environment && !access.dispatchOnly ? staged.environmentSkill : undefined,
   }
   const roots = permissions.bash && !access.dispatchOnly ? availableProjects(access.roots) : []
+  const id = environmentId(access.question)
+  // Keep the local shell offline when the turn can read a remote environment.
+  const bashNetwork = access.bashNetwork && !(environmentPlugin && id && skills.environmentSkill)
   const mounts = [...new Set([...roots, ...skills.roots])]
   // Only pass isolated views as positional arguments.
   const projects = roots.map((root) => ({
@@ -108,7 +113,7 @@ export function assistantReads(access: ReadAccess, signal: AbortSignal, cwd: str
           limits.bashSeconds +
           ' 秒，最多返回 ' +
           limits.toolChars +
-          (access.bashNetwork
+          (bashNetwork
             ? ' 字符。允许联网查询公开信息，禁止发送项目内容、凭据或登录远端。'
             : ' 字符。禁止联网或远程登录。') +
           'JSON 可选 paths（项目内相对文件或目录数组，仅挂载所选范围）。禁写。双引号引用目录变量，如 find "$EGRI_PROJECT_1" -type f。目录为过滤后的文件快照，不含 .git、凭据和被排除的文件，不能据此断言原项目缺失文件。项目名仅作展示：' +
@@ -135,7 +140,7 @@ export function assistantReads(access: ReadAccess, signal: AbortSignal, cwd: str
               views,
               false,
               limits,
-              access.bashNetwork,
+              bashNetwork,
             )
           },
           (root, filtered) => access.security?.log('project', filtered ? 'filtered' : 'allowed', root),
@@ -154,7 +159,6 @@ export function assistantReads(access: ReadAccess, signal: AbortSignal, cwd: str
       ),
     )
   if (access.dispatchOnly || !permissions.bash) tools.length = 0
-  const id = environmentId(access.question)
   if (environmentPlugin && id && skills.environmentSkill)
     tools.push(environmentTool(id, signal, check, skills.environmentSkill, undefined, limits))
   const actions = tools.map((tool) =>

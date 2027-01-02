@@ -136,7 +136,7 @@ export function EnvironmentSkillCard({
       </div>
       <p className="skill-description expanded">
         {tr(
-          '首次 @ 助手时指定一个环境 ID。启用群上下文和记忆后，查询成功即可在同一话题继续 @ 追问。支持只读诊断和健康检查，不允许任意命令、写入或读取凭据。',
+          '首次 @ 助手时指定一个环境 ID。启用群上下文和记忆后，查询成功即可在同一话题继续 @ 追问。可用的只读操作由服务器插件决定。禁止写入和读取凭据。',
         )}
       </p>
       {!environment.verified ? (
