@@ -4,6 +4,7 @@ import { key, type Store, type Conversation } from './store.ts'
 
 // A replacement app must never inherit the old app's chat grants, including by rollback.
 export function expirePersonalGroups(store: Store, bot: string) {
+  store.db.prepare('DELETE FROM group_targets WHERE bot=?').run(bot)
   store.db.prepare('DELETE FROM group_skill_grants WHERE bot=?').run(bot)
   store.db.prepare('DELETE FROM group_skill_epochs WHERE bot=?').run(bot)
   store.db.prepare('DELETE FROM team_group_defaults WHERE bot=?').run(bot)

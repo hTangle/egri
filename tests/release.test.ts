@@ -223,6 +223,20 @@ test('发布只接受完整匹配的独立分享表增量，其他字段、索�
   assert.ok(!compatibleSchema(next, schema(home), 'rollback'))
 })
 
+test('only the exact standalone group target table is compatible in both directions', (t) => {
+  const home = temp(t)
+  const { db } = new Store(dbPath(home), secret())
+  t.after(() => db.close())
+  const next = schema(home)
+  db.exec('DROP TABLE group_targets')
+  const prior = schema(home)
+  assert.ok(compatibleSchema(prior, next, 'deploy'))
+  assert.ok(compatibleSchema(next, prior, 'rollback'))
+  db.exec('CREATE TABLE group_targets(target TEXT)')
+  assert.ok(!compatibleSchema(prior, schema(home), 'deploy'))
+  assert.ok(!compatibleSchema(schema(home), prior, 'rollback'))
+})
+
 test('audit migration checks both tables and the exact trigger in both directions', (t) => {
   const home = temp(t)
   const { db } = new Store(dbPath(home), secret())

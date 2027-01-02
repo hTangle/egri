@@ -8,6 +8,7 @@ import { environmentId, environmentInput, remoteQuery } from './assistant-enviro
 import { discoverSkills } from './assistant-skills.ts'
 import { nativeEnvironmentScript, runEnvironmentScript } from './environment-skill.ts'
 import { environmentPlugin } from './integration-plugins.ts'
+import { checkDescription, checkInput, checkPod } from './environment-checks.ts'
 import { RemoteReadError, displayQuery } from './assistant-query.ts'
 import { hideLocalPaths } from './assistant-paths.ts'
 import type { SkillAction } from './assistant-skill-control.ts'
@@ -35,6 +36,8 @@ function pinned(home: string, root: string) {
           p.script,
           root,
           script,
+          ...(p.groupProbePaths ? [p.groupProbePaths] : []),
+          ...(p.groupDiagnostics ? [p.groupDiagnostics] : []),
         ]),
       ),
     }
@@ -80,20 +83,38 @@ export function groupRemoteQuery(raw: unknown) {
   }
 }
 
+// A reviewed adapter can publish additional diagnostics without accepting
+// commands or expressions. Every step uses the same parser and output policy.
+const diagnostics = new Map(Object.entries(environmentPlugin?.groupDiagnostics ?? {}))
+const diagnosticInput = checkInput.omit({ kind: true, container: true }).extend({
+  query: z.literal('diagnose'),
+  name: z.enum([...diagnostics.keys()]),
+})
+const request = diagnostics.size
+  ? z.union([environmentInput, checkInput, diagnosticInput])
+  : z.union([environmentInput, checkInput])
+const catalog = diagnostics.size
+  ? '也可传 query=diagnose、namespace、pod 和 name 执行本机定义的只读诊断。可用 name 及查询项为 ' +
+    JSON.stringify(Object.fromEntries(diagnostics)) +
+    '。'
+  : ''
 export async function bindGroupEnvironment(
   home: string,
   expected: string,
   question: string,
   valid: () => boolean,
   limits: AssistantLimits,
+  target?: ReturnType<typeof import('./group-targets.ts').groupTarget>,
 ) {
-  const id = environmentId(question)
+  const id = environmentId(question) ?? target?.id
   if (!id) return
+  const live = () => valid() && (!target || target.valid())
   const binding = await groupEnvironment(home)
-  if (!binding || binding.digest !== expected || !valid()) return
+  if (!binding || binding.digest !== expected || !live()) return
   const { root, digest } = binding
+  let attempted = false
   const current = () => {
-    if (!valid()) throw Error('grant revoked')
+    if (!live()) throw Error('grant revoked')
     const approval = pinned(home, root)
     if (approval?.digest !== digest) throw Error('environment changed')
     return approval.script
@@ -101,21 +122,56 @@ export async function bindGroupEnvironment(
   const action = (signal: AbortSignal, run = runEnvironmentScript): SkillAction => {
     let blocked: string | undefined
     return {
+      attempted: () => {
+        attempted = true
+      },
       schema: {
         name: 'group_environment',
         description:
-          '仅查询当前群提问中指定的环境。query 可选 status、services、pods（filter 按服务名片段）、placement（必填 namespace、pod）、nodes（可选 selector）、events、logs（必填 namespace、pod）、journal（必填 unit）。日志仅统计错误类别，不返回原文。禁止传入命令、环境编号、路径或主机。',
-        inputSchema: z.toJSONSchema(environmentInput, { target: 'draft-7' }),
+          '查询当前讨论已绑定的环境。query 可选 status、services、pods（filter 按服务名片段）、placement（必填 namespace、pod）、nodes（可选 selector）、events、logs（必填 namespace、pod）、journal（必填 unit）。日志仅统计错误类别，不返回原文。' +
+          checkDescription +
+          catalog +
+          '只传定义的字段，例如 {"query":"pods","filter":"api"} 或 {"query":"probe","namespace":"demo","pod":"api-1"}。禁止传入命令、环境编号、路径或主机。',
+        inputSchema: z.toJSONSchema(request, { target: 'draft-7' }),
       },
       async call(raw) {
+        attempted = true
         signal.throwIfAborted()
-        const input = environmentInput.parse(raw)
-        const command = groupRemoteQuery(input)
-        const script = current()
+        const input = request.parse(raw)
+        current()
         if (blocked) return blocked
+        const read = async (command: string) => {
+          signal.throwIfAborted()
+          const result = await run(current(), root, id, command, signal, limits, 'group')
+          current()
+          signal.throwIfAborted()
+          return result
+        }
+        async function inspect(item: z.infer<typeof environmentInput> | z.infer<typeof checkInput>) {
+          const output =
+            item.query === 'checks' || item.query === 'probe'
+              ? await checkPod(item, read)
+              : await read(groupRemoteQuery(item))
+          if (
+            (item.query === 'logs' || item.query === 'journal') &&
+            !/^lines=\d+ fatal=\d+ error=\d+ warn=\d+ timeout=\d+ oom=\d+$/.test(output.trim())
+          )
+            throw Error('unsafe output')
+          if (credential.test(output) || !(await safeContent(output))) throw Error('unsafe output')
+          return output
+        }
         let output: string
         try {
-          output = await run(script, root, id, command, signal, limits, 'group')
+          if (input.query === 'diagnose') {
+            const steps = diagnostics.get(input.name)
+            if (!steps) throw Error('unknown diagnostic')
+            const results = []
+            for (const query of steps)
+              results.push(
+                query + '\n' + (await inspect({ query, namespace: input.namespace, pod: input.pod })),
+              )
+            output = results.join('\n')
+          } else output = await inspect(input)
         } catch (error) {
           current()
           if (!(error instanceof RemoteReadError)) throw error
@@ -124,16 +180,17 @@ export async function bindGroupEnvironment(
         }
         current()
         signal.throwIfAborted()
-        if (
-          (input.query === 'logs' || input.query === 'journal') &&
-          !/^lines=\d+ fatal=\d+ error=\d+ warn=\d+ timeout=\d+ oom=\d+$/.test(output.trim())
-        )
-          throw Error('unsafe output')
-        if (credential.test(output) || !(await safeContent(output))) throw Error('unsafe output')
-        current()
+        if (output.trim()) target?.confirm?.()
         return displayQuery(hideLocalPaths(output).replaceAll(id, '[环境编号]'), limits.toolChars)
       },
     }
   }
-  return { action, valid: () => pinned(home, root)?.digest === digest }
+  return {
+    action,
+    inherited: !!target?.id,
+    get attempted() {
+      return attempted
+    },
+    valid: () => live() && pinned(home, root)?.digest === digest,
+  }
 }

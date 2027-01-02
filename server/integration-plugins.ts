@@ -70,6 +70,27 @@ export const environmentPlugin = plugin('EGRI_ENVIRONMENT_PLUGIN', (value) =>
         )
         .optional(),
       transport: z.enum(['skill', 'legacy']).default('legacy'),
+      groupDiagnostics: z
+        .record(
+          z.string().regex(/^[a-z][a-z0-9_-]{0,30}$/),
+          z
+            .array(z.enum(['checks', 'probe', 'placement', 'events', 'logs']))
+            .min(1)
+            .max(5)
+            .refine((steps) => new Set(steps).size === steps.length),
+        )
+        .refine((items) => Object.keys(items).length <= 8)
+        .optional(),
+      groupProbePaths: z
+        .array(
+          z
+            .string()
+            .max(128)
+            .regex(/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/),
+        )
+        .min(1)
+        .max(24)
+        .optional(),
       scratchRoot: z.string().refine(isAbsolute).optional(),
       resolveTarget: z.custom<Resolve>((fn) => typeof fn === 'function').optional(),
     })

@@ -80,13 +80,15 @@ export async function guardedCall(
     security?.log(name, reason, resource)
     // Never forward an exception or arbitrary tool-provided text to the model.
     const message =
-      reason === 'invalid' && projectToolNames.includes(name)
-        ? '查询参数无效或路径受限。可用 help 核对定义，project 为项目编号，path 为项目内相对路径。'
-        : reason === 'unavailable'
-          ? '未取得本次只读结果。目标可能不可用、被过滤或超出查询范围，不能推断整个项目无权访问。'
-          : reason === 'sensitive'
-            ? '结果受保护，未返回内容，请勿重试。'
-            : '本轮无此权限、参数无效或内容受保护，请勿重试。'
+      reason === 'invalid' && name === 'group_environment'
+        ? '未能执行本次查询。可传 help 核对参数。仅用工具定义的字段，不传命令、目标地址或路径。'
+        : reason === 'invalid' && projectToolNames.includes(name)
+          ? '查询参数无效或路径受限。可用 help 核对定义，project 为项目编号，path 为项目内相对路径。'
+          : reason === 'unavailable'
+            ? '未取得本次只读结果。目标可能不可用、被过滤或超出查询范围，不能推断整个项目无权访问。'
+            : reason === 'sensitive'
+              ? '结果受保护，未返回内容，请勿重试。'
+              : '本轮无此权限、参数无效或内容受保护，请勿重试。'
     return { behavior: 'deny', message }
   }
   function current() {

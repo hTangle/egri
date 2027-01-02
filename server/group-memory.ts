@@ -12,7 +12,7 @@ function visible({ title, summary, decisions, tasks }: StoredNote): TopicNote {
   return { title, summary, decisions, tasks }
 }
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
-function scope(e: Source) {
+export function scope(e: Source) {
   // Never fall back from a Feishu thread, root or quote to an entire chat.
   return e.threadId ? 'thread:' + e.threadId : e.root || e.parent ? 'root:' + (e.root || e.parent) : ''
 }
@@ -98,6 +98,11 @@ export class GroupNotebook {
   link(bot: string, chat: string, origin: string, reply: string) {
     try {
       const id = digest(reply)
+      this.db
+        .prepare(
+          "UPDATE group_targets SET reply=? WHERE bot=? AND chat=? AND origin=? AND scope LIKE 'sender:%' AND target IS NOT NULL",
+        )
+        .run(id, bot, chat, origin)
       for (const row of this.db
         .prepare('SELECT id,note FROM group_memory WHERE bot=? AND chat=? AND origin=?')
         .all(bot, chat, origin)) {

@@ -318,6 +318,7 @@ export class Store {
         exceptions TEXT NOT NULL, revision TEXT NOT NULL, PRIMARY KEY(bot,name));
       CREATE TABLE IF NOT EXISTS group_skill_epochs(bot TEXT NOT NULL, scope TEXT NOT NULL, epoch TEXT NOT NULL,
         PRIMARY KEY(bot,scope));
+      CREATE TABLE IF NOT EXISTS group_targets(bot TEXT NOT NULL, chat TEXT NOT NULL, scope TEXT NOT NULL, pin TEXT NOT NULL, origin TEXT NOT NULL, reply TEXT, created INTEGER NOT NULL, target TEXT, PRIMARY KEY(bot,chat,scope));
       CREATE TABLE IF NOT EXISTS team_live(bot TEXT NOT NULL, scope TEXT NOT NULL, asset TEXT NOT NULL, version INTEGER NOT NULL,
         pin TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, skill TEXT NOT NULL,PRIMARY KEY(bot,scope,asset));
       CREATE VIRTUAL TABLE IF NOT EXISTS team_parts USING fts5(terms,asset UNINDEXED,line UNINDEXED,body UNINDEXED);

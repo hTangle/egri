@@ -407,6 +407,7 @@ export class Hub {
         this.store.accounts.put(owner)
       }
       if (this.platformBots.feishu) this.groups.cancel(this.platformBots.feishu)
+      this.store.db.exec('DELETE FROM group_targets')
       for (const row of this.store.groupRequests.all()) this.store.groupRequests.delete(row.id)
     }
     if (remove && p === 'feishu') {
@@ -748,6 +749,13 @@ export class Hub {
             JSON.stringify(groupRule(old, chat)) !== JSON.stringify(groupRule(bot, chat)),
         )
         this.store.notebook.prune(bot.id, (chat) => !!groupRule(bot, chat)?.memory)
+        for (const { chat } of this.store.db
+          .prepare('SELECT DISTINCT chat FROM group_targets WHERE bot=?')
+          .all(bot.id)) {
+          const rule = groupRule(bot, String(chat))
+          if (!bot.enabled || rule?.activity !== 'mention' || !rule.groupContext || !rule.memory)
+            this.store.db.prepare('DELETE FROM group_targets WHERE bot=? AND chat=?').run(bot.id, chat)
+        }
       }
       for (const row of this.store.groupRequests.all()) {
         if (

@@ -131,7 +131,7 @@ export async function skillPermission(
       try {
         args = await action.call(value)
       } catch (error) {
-        if (projectToolNames.includes(name) || name === 'readonly_bash') {
+        if (projectToolNames.includes(name) || name === 'readonly_bash' || name === 'group_environment') {
           const failure =
             error instanceof z.ZodError
               ? ('invalid' as const)

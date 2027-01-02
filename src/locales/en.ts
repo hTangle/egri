@@ -73,8 +73,8 @@ export const english: Readonly<Record<string, string>> = {
     'Verify the plugin, skill installation and script fingerprint before granting access.',
   '原授权与当前查询能力不匹配，请单独确认。':
     'The existing grant does not cover this adapter version. Review the new access separately.',
-  '群成员须 @ 助手并在本条消息中指定一个环境 ID。仅查状态、调度信息和日志统计，不能执行任意命令、写入或读取凭据。':
-    'Mention the assistant with one environment ID. Only status, scheduling details and log counts are available. No custom commands, writes or credential access.',
+  '首次 @ 助手时指定一个环境 ID。启用群上下文和记忆后，查询成功即可在同一话题继续 @ 追问。支持只读诊断和健康检查，不允许任意命令、写入或读取凭据。':
+    'Mention the assistant with one environment ID. With group context and memory enabled, mention it again in the same thread after a successful query. Read-only diagnostics and health checks are available. No custom commands, writes or credential access.',
   服务重启: 'Service restarted',
   执行器异常退出: 'Agent exited unexpectedly',
   正在核对原生会话与工作区: 'Checking the native session and workspace',

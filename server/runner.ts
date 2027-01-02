@@ -306,6 +306,7 @@ export async function execute(
   // A group search can return private source material. Never pass its results
   // or the authorized catalog to a subsequent external network tool.
   const repository = access && 'kind' in access ? access.turn.repository : undefined
+  const environment = access && 'kind' in access ? access.turn.environment : undefined
   const online =
     network &&
     security &&
@@ -314,7 +315,12 @@ export async function execute(
     (network.search || network.fetch || network.servers.length)
       ? networkBridge(
           network,
-          repository ? { ...security, valid: () => !repository.attempted && security.valid() } : security,
+          repository || environment
+            ? {
+                ...security,
+                valid: () => !repository?.attempted && !environment?.attempted && security.valid(),
+              }
+            : security,
           signal,
           access && 'toolChars' in access ? access.toolChars : 24000,
         )

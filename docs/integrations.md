@@ -39,7 +39,7 @@ export const allowNative = true
 
 Install the skill in `~/.claude/skills/<skill>/` with a `SKILL.md` and `scripts/<script>`. Review the script and its dependencies before approving them. The script runs as the service account and must resolve the exact requested ID, enforce access on the target, protect credentials and handle cleanup. Keep all executables outside untrusted worktrees. Store the reviewed script’s lowercase SHA-256 digest alone in `~/.config/egri/<skill>.skill.sha256` with mode 0600. Missing or changed approvals block execution. Do not automatically approve file changes.
 
-Egri requires permission and a single explicit 24-character hexadecimal environment ID in the current message. It passes that ID and a fixed read-only shell query as two separate arguments to the verified Bash script. The skill chooses how to connect and must execute the second argument intact, preserve stdout and return its exit status. Egri accepts one complete result between per-call markers, removes connection banners and filters sensitive output. A failed call cannot fall back to a direct connection. The script gets a private temporary HOME and TMPDIR for each call, with a minimal system PATH. Set the optional `scratchRoot` to an existing absolute directory for these temporary folders.
+An initial query requires permission and one explicit 24-character hexadecimal environment ID. Private queries always require this ID in the current message. Egri passes the bound ID and a validated read-only query as two separate arguments to the verified Bash script. The skill chooses how to connect and must execute the second argument intact, preserve stdout and return its exit status. Egri accepts one complete result between per-call markers, removes connection banners and filters sensitive output. A failed call cannot fall back to a direct connection. The script gets a private temporary HOME and TMPDIR for each call, with a minimal system PATH. Set the optional `scratchRoot` to an existing absolute directory for these temporary folders.
 
 ### Legacy registry adapters
 
@@ -61,7 +61,20 @@ Leave native mode disabled unless the operator reviewed the entire script and it
 
 When native mode and the script pin are configured, the owner can grant group queries from **Local Skills → Configure group queries**. A legacy document grant or a bulk selection cannot enable this capability. It inherits the skill defaults for current and future enabled groups. Additional group exclusions survive disabling access. A new script fingerprint requires a new grant.
 
-The current message must mention the assistant and specify one environment ID. The server binds the ID and the reviewed script version, limits the query to permitted fields and rechecks authorization before returning results. Changing the transport requires separate approval. Groups can check host and service status, pod placement, node capacity and pod event summaries. Log queries return remote aggregate counts only. There is no shell input, arbitrary host selection, file or credential access, or write operation. Grant access only if group members may see these details for environments reachable by the adapter.
+Mention the assistant and supply one environment ID in the first request. When both group history and memory are enabled, a successful query records the target separately from the assistant’s notes. Further mentions in that group thread can reuse it. In an unthreaded conversation the binding is specific to the sender. A thread rooted at the original request or the assistant’s confirmed answer can carry the binding forward. An explicit switch replaces it. Ambiguous targets require clarification. Previous chat text alone cannot establish access, including messages from before this feature was installed.
+
+Each operation checks the current group grant, exclusions and script fingerprint before and after use. Revoking the grant, disabling context or memory, or excluding the room clears its bindings. Changing the transport, script or custom diagnostics requires renewed approval. The assistant can choose host and service status, pod placement, node capacity, event summaries and log counts. Raw logs stay on the target.
+
+For a specific namespace and pod, `checks` discovers eligible HTTP probes. `probe` sends read-only GETs and returns only the container, probe kind, path, status code and elapsed time. Checks require a running pod with a separate private IPv4 address and a declared HTTP probe without a host override or custom headers. They never follow redirects. Missing coverage is reported without guessing a port or URL. A single status sample does not establish the pod’s readiness condition.
+
+An operator can export these optional settings from the reviewed environment adapter. Both settings affect the group grant fingerprint.
+
+```js
+export const groupProbePaths = ['/healthz', '/readyz']
+export const groupDiagnostics = { availability: ['events', 'probe', 'logs'] }
+```
+
+`groupProbePaths` replaces the default list of `/healthz`, `/readyz`, `/livez`, `/health` and `/ready`. A path must also be declared on the live pod. Each entry in `groupDiagnostics` combines unique steps from `checks`, `probe`, `events`, `placement` and `logs`. The assistant can select a named diagnostic or choose individual operations as it gathers evidence. Only the server resolves the destination and builds commands. Changes still require owner review and never run through this tool.
 
 The [test fixtures](../tests/fixtures) demonstrate the module exports with synthetic data. They are for offline testing only.
 

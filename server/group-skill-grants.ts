@@ -5,6 +5,7 @@ import type { LocalSkill } from '../team.ts'
 import { groupIdPattern } from '../team.ts'
 import { hash, key, type Store } from './store.ts'
 import { groupEnabled } from './team-index.ts'
+import { groupTarget } from './group-targets.ts'
 import { discoverGroupSkills, type GroupSkill, type GroupSkillTurn } from './group-skills.ts'
 
 export function grants(store: Store, bot: string) {
@@ -79,6 +80,12 @@ export function saveGrant(
   excluded: string[],
   revision = key(),
 ) {
+  if (name === environmentPlugin?.skill) {
+    const prior = store.db
+      .prepare('SELECT revision FROM group_skill_grants WHERE bot=? AND name=?')
+      .get(bot, name)
+    if (prior?.revision !== revision) store.db.prepare('DELETE FROM group_targets WHERE bot=?').run(bot)
+  }
   store.db
     .prepare(
       `INSERT INTO group_skill_grants (bot,name,digest,exceptions,revision) VALUES(?,?,?,?,?)
@@ -90,6 +97,10 @@ export function saveGrant(
 // A temporary exclusion invalidates outstanding deliveries even after re-enabling.
 // Changing another room's exceptions must leave this room's active turn alone.
 export function expireGroupSkills(store: Store, bot: string, rooms: string[] | null) {
+  if (!rooms) store.db.prepare('DELETE FROM group_targets WHERE bot=?').run(bot)
+  else
+    for (const room of rooms)
+      store.db.prepare('DELETE FROM group_targets WHERE bot=? AND chat=?').run(bot, room)
   const put = store.db.prepare('INSERT OR REPLACE INTO group_skill_epochs VALUES(?,?,?)')
   for (const chat of rooms ?? ['*']) put.run(bot, chat === '*' ? '*' : hash(chat), key())
 }
@@ -145,8 +156,27 @@ export async function groupSkillTurn(
     check()
   ) {
     const item = current()
-    if (item)
-      environment = await bindGroupEnvironment(home, digest, event.text, check, assistantLimits(item))
+    if (item) {
+      const target = groupTarget(
+        store,
+        item,
+        event,
+        groupSkillPin(
+          store,
+          bot,
+          chat,
+          rows.filter((r) => r.name === environmentPlugin?.skill),
+        )!,
+      )
+      environment = await bindGroupEnvironment(
+        home,
+        digest,
+        event.text,
+        check,
+        assistantLimits(item),
+        target,
+      )
+    }
   }
   if ((!skills.size && !environment) || !check()) return
   return {

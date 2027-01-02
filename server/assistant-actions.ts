@@ -58,7 +58,7 @@ const definitions = {
       citations: refs.optional(),
       insufficient: z.boolean().optional(),
     }),
-    '设置本条回复的 replyMode、讨论引用或声明写入请求。只传需要的字段，不传答复或收件人。',
+    '设置本条回复的 replyMode、讨论引用或声明写入请求。仅明确要求改变外部状态时使用 write，只读实测、诊断和查询不申请写入。只传需要的字段，不传答复或收件人。',
   ],
   egri_participate: [
     z.discriminatedUnion('action', [

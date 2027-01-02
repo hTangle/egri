@@ -97,6 +97,8 @@ const topicObjects = new Map([
     'CREATE TRIGGER topic_edit AFTER UPDATE OF updated ON group_memory BEGIN DELETE FROM topic_vectors WHERE id=old.id; END',
   ],
 ])
+const targetTable =
+  'CREATE TABLE group_targets(bot TEXT NOT NULL, chat TEXT NOT NULL, scope TEXT NOT NULL, pin TEXT NOT NULL, origin TEXT NOT NULL, reply TEXT, created INTEGER NOT NULL, target TEXT, PRIMARY KEY(bot,chat,scope))'
 const fingerprint = (rows: unknown[]) => createHash('sha256').update(JSON.stringify(rows)).digest('hex')
 export const schema = (home: string) =>
   inspect(home, (db) => {
@@ -108,9 +110,11 @@ export const schema = (home: string) =>
     rows.sort((a, b) => String(a.name).localeCompare(String(b.name), 'en'))
     const withoutAudit = rows.filter((r) => auditObjects.get(String(r.name)) !== r.sql)
     const withoutTopics = rows.filter((r) => topicObjects.get(String(r.name)) !== r.sql)
+    const withoutTargets = rows.filter((r) => r.name !== 'group_targets' || r.sql !== targetTable)
     const prior = rows.filter((r) => r.name !== 'preview_shares' || r.sql !== previewTable)
     return {
       full: fingerprint(rows),
+      beforeTargets: withoutTargets.length === rows.length - 1 ? fingerprint(withoutTargets) : undefined,
       beforeTopics:
         withoutTopics.length === rows.length - topicObjects.size ? fingerprint(withoutTopics) : undefined,
       beforeAudit:
@@ -129,7 +133,8 @@ export function compatibleSchema(
   return (
     older.full === newer.beforeSharing ||
     older.full === newer.beforeAudit ||
-    older.full === newer.beforeTopics
+    older.full === newer.beforeTopics ||
+    older.full === newer.beforeTargets
   )
 }
 

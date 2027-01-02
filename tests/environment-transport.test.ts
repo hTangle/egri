@@ -144,6 +144,12 @@ test('group queries through the same adapter exclude disk details, raw log lines
     assistantDefaults,
   )
   const a = binding!.action(AbortSignal.timeout(5000))
+  assert.match(a.schema.description, /availability/)
+  const diagnostic = { query: 'diagnose', name: 'availability', pod: 'demo', namespace: 'web' }
+  assert.match(await a.call(diagnostic), /events\n[\s\S]*logs\nlines=3 fatal=0 error=1/)
+  for (const patch of [{ command: 'date' }, { steps: ['status'] }, { name: 'unknown' }, { pod: ';true' }]) {
+    await assert.rejects(a.call({ ...diagnostic, ...patch }))
+  }
   assert.equal((await a.call({ query: 'status', includeDisk: true })).trim(), 'running\nmemory')
   assert.equal(
     (await a.call({ query: 'logs', pod: 'demo', namespace: 'web' })).trim(),
